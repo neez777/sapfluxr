@@ -825,3 +825,26 @@ test_that("Wound correction with temporal tracking integration works", {
   expect_equal(wound_diameters[10], 0.36, tolerance = 0.01)  # Final
   expect_true(all(diff(wound_diameters) >= 0))  # Should be increasing
 })
+
+test_that("calc_wound_diameter() follows the calendar, not the span of the timestamps", {
+  wood <- load_wood_properties("generic_sw")
+  wood$wound_correction$drill_bit_diameter_mm <- 2.0
+  wood$wound_correction$wound_addition_mm <- 0.3
+  wood$wound_correction$initial_date <- as.POSIXct("2024-07-11", tz = "Australia/Perth")
+  wood$wound_correction$final_date <- as.POSIXct("2025-06-18", tz = "Australia/Perth")  # 342 days
+  wood$wound_correction$final_diameter_mm <- 3.6  # 2.6 mm at installation
+
+  # A trimmed 18-day window in the middle of the season
+  window <- seq(as.POSIXct("2024-12-01", tz = "Australia/Perth"), by = "1 day", length.out = 18)
+  in_window <- calc_wound_diameter(window, wood)
+  all_days <- seq(wood$wound_correction$initial_date, wood$wound_correction$final_date, by = "1 day")
+  whole <- calc_wound_diameter(all_days, wood)
+
+  # Same values whether or not the rest of the record is present
+  expect_equal(in_window, whole[match(as.numeric(window), as.numeric(all_days))])
+  # The wound has grown from 2.6 mm to well past the start but is far from the final size
+  expect_gt(in_window[1], 0.28)
+  expect_lt(in_window[18], 0.34)
+  # Over 18 days it changes by about 18/342 of the 1.0 mm total growth, not all of it
+  expect_lt(diff(range(in_window)), 0.01)
+})

@@ -10,7 +10,8 @@ calc_vpd(
   rh_col = "relative_humidity",
   magnus_coef = 17.27,
   magnus_base_temp = 237.7,
-  return_components = FALSE
+  return_components = FALSE,
+  overwrite = TRUE
 )
 }
 \arguments{
@@ -31,6 +32,11 @@ Default is 237.7degC (Alduchov & Eskridge 1996).}
 
 \item{return_components}{Logical. If TRUE, returns saturated vapor pressure
 and actual vapor pressure in addition to VPD. Default is FALSE.}
+
+\item{overwrite}{Logical. If FALSE and the data already has a \code{vpd_kpa}
+column (for example one read from the file), the data are returned
+unchanged. Default is TRUE, which recalculates VPD from temperature and
+humidity.}
 }
 \value{
 If \code{return_components = FALSE}, returns the input data frame with

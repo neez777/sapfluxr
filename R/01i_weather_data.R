@@ -19,6 +19,14 @@
 #'   If NULL (default), function will attempt to auto-detect.
 #' @param pressure_col Character string or NULL. Name or index of atmospheric pressure column.
 #'   If NULL (default), function will attempt to auto-detect.
+#' @param vpd_col Character string or NULL. Name or index of a vapour pressure
+#'   deficit column. If NULL (default), a column named like "VPD" or "vapour
+#'   pressure deficit" is used when present. When a VPD column is found,
+#'   temperature and relative humidity become optional.
+#' @param vpd_units Units of the VPD column: `"auto"` (default), `"kPa"`,
+#'   `"hPa"` (also millibars) or `"Pa"`. `"auto"` reads the unit from the column
+#'   name and otherwise assumes hPa when values exceed 15, since daytime VPD
+#'   rarely exceeds 8 kPa.
 #' @param confirm Logical. If TRUE and auto-detection is ambiguous, prompts user
 #'   for confirmation. Default is TRUE.
 #' @param timezone IANA timezone string (e.g., \code{"Australia/Perth"}). When the
@@ -32,6 +40,8 @@
 #'   \item{air_temp_c}{Air temperature in degrees Celsius}
 #'   \item{relative_humidity}{Relative humidity as percentage (0-100)}
 #'   \item{pressure_kpa}{Atmospheric pressure in kPa (optional)}
+#'   \item{vpd_kpa}{Vapour pressure deficit in kPa, only when the file has a
+#'     VPD column. Otherwise add it with [calc_vpd()].}
 #'
 #' @details
 #' The function uses the following heuristics for auto-detection:
@@ -64,7 +74,11 @@ read_weather_data <- function(file_path,
                               rh_col = NULL,
                               pressure_col = NULL,
                               confirm = TRUE,
-                              timezone = NULL) {
+                              timezone = NULL,
+                              vpd_col = NULL,
+                              vpd_units = c("auto", "kPa", "hPa", "Pa")) {
+
+  vpd_units <- match.arg(vpd_units)
 
   # Check file exists
   if (!file.exists(file_path)) {
@@ -83,16 +97,23 @@ read_weather_data <- function(file_path,
     datetime_col <- detect_datetime_column(raw_data)
   }
 
+  # A VPD column is found first and hidden from the other detectors, so a
+  # column such as "VPD_kPa" is never mistaken for temperature or pressure.
+  if (is.null(vpd_col)) {
+    vpd_col <- detect_vpd_column(raw_data)
+  }
+  searchable <- raw_data[, setdiff(names(raw_data), vpd_col), drop = FALSE]
+
   if (is.null(temp_col)) {
-    temp_col <- detect_temperature_column(raw_data)
+    temp_col <- detect_temperature_column(searchable)
   }
 
   if (is.null(rh_col)) {
-    rh_col <- detect_humidity_column(raw_data)
+    rh_col <- detect_humidity_column(searchable)
   }
 
   if (is.null(pressure_col)) {
-    pressure_col <- detect_pressure_column(raw_data)
+    pressure_col <- detect_pressure_column(searchable)
   }
 
   # Validate detections
@@ -100,24 +121,32 @@ read_weather_data <- function(file_path,
     stop("Could not auto-detect datetime column. Please specify datetime_col parameter.")
   }
 
-  if (is.null(temp_col)) {
-    stop("Could not auto-detect temperature column. Please specify temp_col parameter.")
-  }
-
-  if (is.null(rh_col)) {
-    stop("Could not auto-detect relative humidity column. Please specify rh_col parameter.")
+  # Temperature and humidity are only needed to calculate VPD, so they are
+  # optional when the file already carries it.
+  if (is.null(vpd_col)) {
+    if (is.null(temp_col)) {
+      stop("Could not auto-detect temperature column. Please specify temp_col parameter.")
+    }
+    if (is.null(rh_col)) {
+      stop("Could not auto-detect relative humidity column. Please specify rh_col parameter.")
+    }
   }
 
   # Extract and rename columns
   result <- tibble::tibble(
-    datetime = parse_datetime_column(raw_data[[datetime_col]]),
-    air_temp_c = as.numeric(raw_data[[temp_col]]),
-    relative_humidity = as.numeric(raw_data[[rh_col]])
+    datetime = parse_datetime_column(raw_data[[datetime_col]])
   )
+  if (!is.null(temp_col)) result$air_temp_c <- as.numeric(raw_data[[temp_col]])
+  if (!is.null(rh_col)) result$relative_humidity <- as.numeric(raw_data[[rh_col]])
 
   # Add pressure if detected
   if (!is.null(pressure_col)) {
     result$pressure_kpa <- as.numeric(raw_data[[pressure_col]])
+  }
+
+  # Add VPD if the file has it (always stored in kPa)
+  if (!is.null(vpd_col)) {
+    result$vpd_kpa <- convert_vpd_to_kpa(raw_data[[vpd_col]], vpd_units, vpd_col)
   }
 
   # Validate data ranges
@@ -130,8 +159,10 @@ read_weather_data <- function(file_path,
     datetime = datetime_col,
     temperature = temp_col,
     humidity = rh_col,
-    pressure = pressure_col
+    pressure = pressure_col,
+    vpd = vpd_col
   )
+  attr(result, "vpd_source") <- if (is.null(vpd_col)) "none" else "file"
 
   # Re-label datetime timezone if requested (force_tz preserves clock values).
   if (!is.null(timezone) && nzchar(timezone) && inherits(result$datetime, "POSIXct")) {
@@ -143,6 +174,53 @@ read_weather_data <- function(file_path,
   return(result)
 }
 
+
+#' Detect a vapour pressure deficit column in weather data
+#'
+#' Matches column names such as "VPD", "VPD_kPa" and "Vapour Pressure Deficit".
+#'
+#' @param data A data frame
+#' @return Character string of column name, or NULL if not found
+#' @keywords internal
+detect_vpd_column <- function(data) {
+  nms <- names(data)
+  low <- tolower(nms)
+  hit <- grepl("(^|[^a-z])vpd([^a-z]|$)", low) |
+    grepl("vap[ou]*r.?pressure.?deficit", low) |
+    grepl("vp.?deficit", low)
+  for (i in which(hit)) {
+    if (is.numeric(data[[i]]) || !all(is.na(suppressWarnings(as.numeric(data[[i]]))))) {
+      return(nms[i])
+    }
+  }
+  NULL
+}
+
+#' Convert a VPD column to kPa
+#'
+#' @param x Numeric (or numeric-like) values.
+#' @param units One of "auto", "kPa", "hPa", "Pa".
+#' @param col_name Column name, used to read the unit when `units = "auto"`.
+#' @return Numeric vector in kPa.
+#' @keywords internal
+convert_vpd_to_kpa <- function(x, units = "auto", col_name = "") {
+  x <- suppressWarnings(as.numeric(x))
+  if (identical(units, "auto")) {
+    nm <- tolower(col_name)
+    units <- if (grepl("kpa", nm)) {
+      "kPa"
+    } else if (grepl("hpa|mbar|(^|[^a-z])mb([^a-z]|$)", nm)) {
+      "hPa"
+    } else if (grepl("(^|[^a-z])pa([^a-z]|$)", nm)) {
+      "Pa"
+    } else if (any(x > 15, na.rm = TRUE)) {
+      "hPa"
+    } else {
+      "kPa"
+    }
+  }
+  switch(units, kPa = x, hPa = x / 10, Pa = x / 1000, x)
+}
 
 #' Detect datetime column in weather data
 #'
@@ -373,33 +451,44 @@ parse_datetime_column <- function(datetime_vec) {
 validate_weather_data <- function(data) {
   issues <- character()
 
-  # Check for NAs
-  na_temp <- sum(is.na(data$air_temp_c))
-  na_rh <- sum(is.na(data$relative_humidity))
+  # Temperature and humidity are absent when the file only carries VPD
+  if ("air_temp_c" %in% names(data)) {
+    na_temp <- sum(is.na(data$air_temp_c))
+    if (na_temp > 0) {
+      issues <- c(issues, sprintf("%d missing temperature values", na_temp))
+    }
 
-  if (na_temp > 0) {
-    issues <- c(issues, sprintf("%d missing temperature values", na_temp))
+    # Check temperature range
+    if (na_temp < nrow(data)) {
+      temp_range <- range(data$air_temp_c, na.rm = TRUE)
+      if (temp_range[1] < -40 || temp_range[2] > 50) {
+        issues <- c(issues, sprintf("Temperature outside expected range: %.1f to %.1fdegC",
+                                   temp_range[1], temp_range[2]))
+      }
+    }
   }
 
-  if (na_rh > 0) {
-    issues <- c(issues, sprintf("%d missing relative humidity values", na_rh))
+  if ("relative_humidity" %in% names(data)) {
+    na_rh <- sum(is.na(data$relative_humidity))
+    if (na_rh > 0) {
+      issues <- c(issues, sprintf("%d missing relative humidity values", na_rh))
+    }
+
+    # Check RH range (allow slight overshoot to 105% for fog/condensation conditions)
+    if (na_rh < nrow(data)) {
+      rh_range <- range(data$relative_humidity, na.rm = TRUE)
+      if (rh_range[1] < 0 || rh_range[2] > 105) {
+        issues <- c(issues, sprintf("Relative humidity outside valid range: %.1f to %.1f%%",
+                                   rh_range[1], rh_range[2]))
+      } else if (rh_range[2] > 100 && rh_range[2] <= 105) {
+        issues <- c(issues, sprintf("Relative humidity slightly exceeds 100%% (max: %.1f%%). This can occur during fog or condensation.",
+                                   rh_range[2]))
+      }
+    }
   }
 
-  # Check temperature range
-  temp_range <- range(data$air_temp_c, na.rm = TRUE)
-  if (temp_range[1] < -40 || temp_range[2] > 50) {
-    issues <- c(issues, sprintf("Temperature outside expected range: %.1f to %.1fdegC",
-                               temp_range[1], temp_range[2]))
-  }
-
-  # Check RH range (allow slight overshoot to 105% for fog/condensation conditions)
-  rh_range <- range(data$relative_humidity, na.rm = TRUE)
-  if (rh_range[1] < 0 || rh_range[2] > 105) {
-    issues <- c(issues, sprintf("Relative humidity outside valid range: %.1f to %.1f%%",
-                               rh_range[1], rh_range[2]))
-  } else if (rh_range[2] > 100 && rh_range[2] <= 105) {
-    issues <- c(issues, sprintf("Relative humidity slightly exceeds 100%% (max: %.1f%%). This can occur during fog or condensation.",
-                               rh_range[2]))
+  if ("vpd_kpa" %in% names(data) && any(data$vpd_kpa < 0 | data$vpd_kpa > 15, na.rm = TRUE)) {
+    issues <- c(issues, "VPD values outside 0 to 15 kPa; check the VPD units")
   }
 
   # Check for duplicate timestamps
@@ -442,6 +531,10 @@ validate_weather_data <- function(data) {
 #'   Default is 237.7degC (Alduchov & Eskridge 1996).
 #' @param return_components Logical. If TRUE, returns saturated vapor pressure
 #'   and actual vapor pressure in addition to VPD. Default is FALSE.
+#' @param overwrite Logical. If FALSE and the data already has a `vpd_kpa`
+#'   column (for example one read from the file), the data are returned
+#'   unchanged. Default is TRUE, which recalculates VPD from temperature and
+#'   humidity.
 #'
 #' @return If \code{return_components = FALSE}, returns the input data frame with
 #'   an additional column \code{vpd_kpa} (vapor pressure deficit in kPa).
@@ -500,7 +593,13 @@ calc_vpd <- function(weather_data,
                      rh_col = "relative_humidity",
                      magnus_coef = 17.27,
                      magnus_base_temp = 237.7,
-                     return_components = FALSE) {
+                     return_components = FALSE,
+                     overwrite = TRUE) {
+
+  # A VPD supplied by the file is kept when the caller asks not to overwrite it
+  if (!overwrite && is.data.frame(weather_data) && "vpd_kpa" %in% names(weather_data)) {
+    return(weather_data)
+  }
 
   # Validate inputs
   if (!is.data.frame(weather_data)) {

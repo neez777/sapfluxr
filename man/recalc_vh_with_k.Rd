@@ -7,53 +7,47 @@
 recalc_vh_with_k(vh_results, k_new, k_old = NULL, probe_spacing = NULL)
 }
 \arguments{
-\item{vh_results}{A vh_results object from calc_heat_pulse_velocity() containing
-the temp_ratio column}
+\item{vh_results}{A \code{vh_results} object containing the \code{temp_ratio} column.}
 
-\item{k_new}{New thermal diffusivity value (cm^2/s)}
+\item{k_new}{New thermal diffusivity value (cm^2/s).}
 
-\item{k_old}{Original thermal diffusivity value used in initial calculation (cm^2/s).
-If NULL, attempts to extract from attributes.}
+\item{k_old}{Thermal diffusivity used in the original calculation (cm^2/s).
+If \code{NULL}, taken from the \code{diffusivity} attribute.}
 
-\item{probe_spacing}{Probe spacing (cm). If NULL, attempts to extract from attributes.}
+\item{probe_spacing}{Probe spacing (cm). If \code{NULL}, taken from the
+\code{probe_spacing} attribute.}
 }
 \value{
-A vh_results tibble with recalculated velocities and Peclet numbers
+The \code{vh_results} object with recalculated velocities and the
+attributes \code{diffusivity}, \code{recalculated}, \code{original_k} and
+\code{k_change_percent} updated.
 }
 \description{
-Efficiently recalculates velocities from existing results using a new thermal
-diffusivity value, without needing to go back to raw temperature data. This is
-particularly useful for Phase 3 corrections when estimated k differs from assumed k.
+Recalculates velocities from the stored temperature ratios using a new
+thermal diffusivity (or probe spacing), without going back to raw
+temperature data. Works for results from \code{\link[=calc_heat_pulse_velocity]{calc_heat_pulse_velocity()}} and
+for logger-summary imports from \code{\link[=read_vh_summary]{read_vh_summary()}}.
 }
 \details{
-This function uses stored temperature ratios and times to recalculate velocities:
+For the ratio-based methods (HRM, MHR) the velocity is
+\code{Vh = (k_new / x) * ln(temp_ratio) * 3600}.
 
-\strong{For ratio-based methods (HRM, MHR):}
-\code{Vh_new = (k_new / x) \* ln(temp_ratio) \* 3600}
+The new velocity is written to \code{Vh_cm_hr_raw}, \code{Vh_cm_hr} and \code{Vs_cm_hr}
+together, because spacing and wound correction start from these columns and
+would otherwise discard the new k. For that reason the function stops if
+any correction has already been applied: recalculate first, then correct.
 
-\strong{For Tmax_Coh:}
-\code{Vh_new = sqrt(x^2 - 4 \* k_new \*t_max) / t_max \* 3600}
-
-\strong{For Tmax_Klu:}
-\code{Vh_new = (x/t_max - sqrt(k_new/t_max)) \* 3600}
-
-Peclet numbers are automatically recalculated for HRM results.
+Rows without a usable ratio (missing or not positive) are left unchanged,
+so values the logger or quality control already set to \code{NA} are not
+resurrected. Methods that are not ratio-based (Tmax) are not recalculated
+and a warning names them. Peclet numbers are not recalculated here; use
+\code{\link[=recalculate_peclet]{recalculate_peclet()}} after correction.
 }
 \examples{
 \dontrun{
-# Initial calculation with assumed k
-vh_phase1 <- calc_heat_pulse_velocity(hpd, diffusivity = 0.0025)
-
-# Phase 2: estimate actual k
-k_result <- estimate_k_from_tmax(hpd, zero_periods, ...)
-
-# Phase 3: efficiently recalculate with new k
-vh_phase3 <- recalc_vh_with_k(
-  vh_results = vh_phase1,
-  k_new = k_result$k_mean,
-  k_old = 0.0025,
-  probe_spacing = 0.5
-)
+x <- read_vh_summary("SFM1_download.CSV")
+d <- select_deployment(x, "SFM1MB06_20230717")
+d <- recalc_vh_with_k(d, k_new = 0.0028)
 }
 
 }

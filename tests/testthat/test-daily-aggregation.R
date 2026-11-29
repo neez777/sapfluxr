@@ -158,6 +158,27 @@ test_that("aggregate_daily handles multiple days", {
   expect_equal(daily_data$date[5], as.Date("2024-01-05"))
 })
 
+test_that("aggregate_daily returns Date and local-midnight POSIXct day columns", {
+  datetime <- seq(as.POSIXct("2024-01-01 00:00:00", tz = "Australia/Perth"),
+                  by = "1 hour", length.out = 72)
+  flux_data <- data.frame(datetime = datetime, Qps_cm_hr = 1, Q_cm3_hr = 10)
+
+  invisible(capture.output(
+    out <- aggregate_daily(flux_data)))
+  expect_s3_class(out$date, "Date")
+  expect_equal(out$date, as.Date(c("2024-01-01", "2024-01-02", "2024-01-03")))
+  expect_s3_class(out$datetime, "POSIXct")
+  expect_equal(format(out$datetime, "%Y-%m-%d %H:%M"),
+               paste(c("2024-01-01", "2024-01-02", "2024-01-03"), "00:00"))
+  expect_equal(attr(out$datetime, "tzone"), "Australia/Perth")
+
+  # Grouped by method: the day columns keep their classes too
+  flux_data$method <- "HRM"
+  invisible(capture.output(grouped <- aggregate_daily(flux_data)))
+  expect_s3_class(grouped$date, "Date")
+  expect_equal(format(grouped$datetime[1], "%Y-%m-%d"), "2024-01-01")
+})
+
 test_that("aggregate_daily handles incomplete days", {
   # Day 1: complete (24 hours)
   # Day 2: incomplete (12 hours)

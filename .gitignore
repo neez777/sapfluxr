@@ -1,0 +1,27 @@
+# R session state
+.Rproj.user/
+.Rhistory
+.RData
+.RDataTmp
+.httr-oauth
+.DS_Store
+.quarto
+Rplots.pdf
+
+# Tooling
+.claude
+.positai
+
+# Local working notes and private data (not published)
+/knowledge_docs/*
+/inst/extdata/SF*
+/inst/extdata/SX*
+/inst/extdata/thu*
+/_archive/
+
+# Build output
+/doc/
+/Meta/
+src/*.o
+src/*.so
+src/*.dll

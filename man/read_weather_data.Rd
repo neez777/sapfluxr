@@ -11,7 +11,9 @@ read_weather_data(
   rh_col = NULL,
   pressure_col = NULL,
   confirm = TRUE,
-  timezone = NULL
+  timezone = NULL,
+  vpd_col = NULL,
+  vpd_units = c("auto", "kPa", "hPa", "Pa")
 )
 }
 \arguments{
@@ -37,6 +39,16 @@ weather station records local time but the file carries a UTC-format timestamp,
 supply the site timezone here. The datetime column will be re-labelled with
 \code{lubridate::force_tz()} — clock values are preserved, only the tz attribute
 is corrected. Leave \code{NULL} (default) to keep whatever timezone the parser assigns.}
+
+\item{vpd_col}{Character string or NULL. Name or index of a vapour pressure
+deficit column. If NULL (default), a column named like "VPD" or "vapour
+pressure deficit" is used when present. When a VPD column is found,
+temperature and relative humidity become optional.}
+
+\item{vpd_units}{Units of the VPD column: \code{"auto"} (default), \code{"kPa"},
+\code{"hPa"} (also millibars) or \code{"Pa"}. \code{"auto"} reads the unit from the column
+name and otherwise assumes hPa when values exceed 15, since daytime VPD
+rarely exceeds 8 kPa.}
 }
 \value{
 A tibble with standardised column names:
@@ -44,6 +56,8 @@ A tibble with standardised column names:
 \item{air_temp_c}{Air temperature in degrees Celsius}
 \item{relative_humidity}{Relative humidity as percentage (0-100)}
 \item{pressure_kpa}{Atmospheric pressure in kPa (optional)}
+\item{vpd_kpa}{Vapour pressure deficit in kPa, only when the file has a
+VPD column. Otherwise add it with \code{\link[=calc_vpd]{calc_vpd()}}.}
 }
 \description{
 Intelligently imports weather data from CSV files, automatically detecting
