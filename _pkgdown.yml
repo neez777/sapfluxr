@@ -1,0 +1,22 @@
+url: ~
+
+template:
+  bootstrap: 5
+
+navbar:
+  structure:
+    left: [intro, reference, articles]
+    right: [search, github]
+
+articles:
+- title: Pipeline stages
+  navbar: ~
+  contents:
+  - vignette-01-data-import
+  - vignette-02-configuration
+  - vignette-03-hpv-calculation
+  - vignette-04-spacing-correction
+  - vignette-05-wound-correction
+  - vignette-06-calibration-and-sdma
+  - vignette-07-flux-and-integration
+  - vignette-08-aggregation-and-visualisation

@@ -456,6 +456,15 @@ detect_format <- function(file_path) {
   # Convert to character
   sample_text <- rawToChar(raw_bytes)
 
+  # Logger-summary exports (processed pulses, no raw temperature traces) are
+  # not heat_pulse_data. Checked on bytes, before any text handling, because
+  # these files use a single-byte degree symbol.
+  if (grepl("#SFM_R", sample_text, fixed = TRUE, useBytes = TRUE)) {
+    stop("'", basename(file_path), "' is a logger-summary export (processed ",
+         "pulses with no raw temperature traces). Use read_vh_summary() instead.",
+         call. = FALSE)
+  }
+
   # Check if file is empty or contains only whitespace
   if (nchar(sample_text) == 0 || nchar(trimws(sample_text)) == 0) {
     stop("File appears to be empty")

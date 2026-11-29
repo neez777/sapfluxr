@@ -10,7 +10,9 @@ apply_sap_flux_integration(
   sapwood_thickness_col = "sapwood_thickness",
   bark_thickness_dbh_col = "bark_thickness_dbh",
   bark_thickness_probe_col = "bark_thickness_probe",
-  method = c("linear_decay", "constant_velocity")
+  method = c("linear_decay", "constant_velocity"),
+  sensor_positions = c("outer", "inner"),
+  probe_config = NULL
 )
 }
 \arguments{
@@ -30,6 +32,18 @@ installation site after shaving (cm). Default: "bark_thickness_probe".}
 \item{method}{Radial integration method for sensorless annuli. One of
 \code{"linear_decay"} (default, Pausch et al. 2000) or
 \code{"constant_velocity"}. See \code{\link{calc_sap_flux}}.}
+
+\item{sensor_positions}{Sensors that carry flux. Default both. Use \code{"outer"}
+when the inner sensor has failed or sits in heartwood: the inner sensor is
+then excluded and the outer sensor is extended to the heartwood. See
+\code{\link[=calc_sapwood_areas]{calc_sapwood_areas()}}.}
+
+\item{probe_config}{Optional probe configuration (a \code{ProbeConfiguration}
+object or list) giving the needle length and sensor positions, passed to
+\code{\link[=calc_sapwood_areas]{calc_sapwood_areas()}}. If \code{NULL} (default), the standard 35 mm needle with
+sensors 22.5 mm and 7.5 mm from the tip is assumed. Pass your own probe
+whenever it differs, because the sensor depths decide which sensors lie in
+the sapwood.}
 }
 \value{
 Data frame with added Q columns

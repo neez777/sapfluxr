@@ -417,7 +417,7 @@ test_that("calc_sap_flux handles NA values in Jv", {
     Jv_cm3_cm2_hr = c(10.0, NA)
   )
 
-  result <- calc_sap_flux(flux_data, areas)
+  expect_warning(result <- calc_sap_flux(flux_data, areas), "treated as zero")
 
   A_outer <- areas$rings$area_cm2[1]
   A_inner <- areas$rings$area_cm2[2]
@@ -438,7 +438,7 @@ test_that("calc_sap_flux handles missing sensor data", {
     Jv_cm3_cm2_hr = 10.0
   )
 
-  result <- calc_sap_flux(flux_data, areas)
+  expect_warning(result <- calc_sap_flux(flux_data, areas), "treated as zero")
 
   expect_true(!is.na(result$Q_total_cm3_hr[1]))
   expect_true(result$Q_total_cm3_hr[1] > 0)
@@ -535,7 +535,8 @@ test_that("apply_sap_flux_integration handles custom column names", {
     bark_probe = 0.5
   )
 
-  result <- suppressMessages(
+  # Outer-only fixture: the unused inner sensor is zero-filled by design
+  result <- suppressWarnings(suppressMessages(
     apply_sap_flux_integration(
       flux_data,
       dbh_col                  = "tree_dbh",
@@ -543,7 +544,7 @@ test_that("apply_sap_flux_integration handles custom column names", {
       bark_thickness_dbh_col   = "bark_dbh",
       bark_thickness_probe_col = "bark_probe"
     )
-  )
+  ))
 
   expect_true("Q_total_L_hr" %in% names(result))
   expect_true(result$Q_total_L_hr[1] > 0)
@@ -751,7 +752,8 @@ test_that("aggregate_daily_flux produces correct daily totals for hourly data", 
     sensor_position = rep("outer", n),
     Jv_cm3_cm2_hr   = rep(10.0, n)
   )
-  q <- calc_sap_flux(flux_data, areas)
+  # Outer-only fixture: the unused inner sensor is zero-filled by design
+  q <- suppressWarnings(calc_sap_flux(flux_data, areas))
   daily <- aggregate_daily_flux(q)
 
   expect_equal(nrow(daily), 1)
@@ -801,7 +803,7 @@ test_that("aggregate_daily_flux detects interval from shared timestamps across m
   )
 
   single <- aggregate_daily_flux(
-    calc_sap_flux(transform(base, method_label = "HRM"), areas),
+    suppressWarnings(calc_sap_flux(transform(base, method_label = "HRM"), areas)),
     group_cols = "method_label"
   )
 
@@ -809,7 +811,8 @@ test_that("aggregate_daily_flux detects interval from shared timestamps across m
     transform(base, method_label = "HRM"),
     transform(base, method_label = "sDMA: MHR")
   )
-  multi <- aggregate_daily_flux(calc_sap_flux(two_methods, areas), group_cols = "method_label")
+  multi <- aggregate_daily_flux(
+    suppressWarnings(calc_sap_flux(two_methods, areas)), group_cols = "method_label")
 
   # Two distinct method rows, full completeness, non-zero totals
   expect_equal(nrow(multi), 2)
@@ -831,4 +834,32 @@ test_that("aggregate_daily_flux errors rather than silently zeroing when no inte
     Q_total_L_hr  = c(1, 1, 1)
   )
   expect_error(aggregate_daily_flux(q))
+})
+
+test_that("apply_sap_flux_integration() uses the supplied probe geometry", {
+  # Sapwood 2.6 cm, probe-site bark 0: the standard needle puts the inner sensor
+  # at 2.75 cm, which is beyond the sapwood, so only the outer sensor is live.
+  # A probe with the inner sensor 10 mm from the tip puts it at 2.5 cm, inside.
+  default_areas <- calc_sapwood_areas(dbh = 20, bark_thickness_dbh = 0.5,
+                                      bark_thickness_probe = 0, sapwood_thickness = 2.6)
+  custom_probe <- list(length = 35, outer_sensor = 22.5, inner_sensor = 10)
+  custom_areas <- calc_sapwood_areas(dbh = 20, bark_thickness_dbh = 0.5,
+                                     bark_thickness_probe = 0, sapwood_thickness = 2.6,
+                                     probe_config = custom_probe)
+  expect_equal(default_areas$probe_landmarks$active_sensors, "outer")
+  expect_setequal(custom_areas$probe_landmarks$active_sensors, c("outer", "inner"))
+
+  flux <- data.frame(
+    datetime = rep(as.POSIXct("2024-01-01 12:00:00", tz = "UTC") + 3600 * 0:1, each = 2),
+    sensor_position = rep(c("outer", "inner"), 2),
+    Jv_cm3_cm2_hr = c(10, 5, 10, 5),
+    dbh = 20, sapwood_thickness = 2.6, bark_thickness_dbh = 0.5, bark_thickness_probe = 0
+  )
+  invisible(capture.output({
+    with_default <- apply_sap_flux_integration(flux)
+    with_custom  <- apply_sap_flux_integration(flux, probe_config = custom_probe)
+  }))
+  # The inner sensor only contributes when the probe geometry puts it in sapwood
+  expect_true(all(with_default$Q_inner_cm3_hr == 0))
+  expect_true(all(with_custom$Q_inner_cm3_hr > 0))
 })

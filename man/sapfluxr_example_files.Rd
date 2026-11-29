@@ -20,6 +20,18 @@ temperature, relative humidity, atmospheric pressure). Read with
 \item{\code{Sample_Wood_Config.yml}}{An example wood/tree/site configuration for
 \emph{Eucalyptus marginata}, including wood properties, sapwood and tree
 measurements, wound-correction parameters, and site location.}
+\item{\code{Sample_SFM1_Summary.csv}}{A synthetic ICT SFM1 logger-summary export
+(processed pulses with no raw traces), built to reproduce the structure and
+the hazards of real exports: four deployments, two header sections,
+floor clamps, a failed thermistor and a dead inner sensor. All values are
+invented. Read with \code{\link[=read_vh_summary]{read_vh_summary()}}.}
+\item{\code{Sample_Dendrometer_Data.csv}}{A synthetic TOMST-style dendrometer
+export (two series, 15-minute readings, UTC logger time) for 1 to 10
+November 2024 in Perth, the same days as the heat pulse and weather
+examples. Values are invented raw units. Read with
+\code{\link[=read_dendrometer_data]{read_dendrometer_data()}}.}
+\item{\code{Sample_SoilMoisture_Data.csv}}{The same layout for one soil moisture
+series. Read with \code{\link[=read_soil_moisture_data]{read_soil_moisture_data()}}.}
 }
 }
 \examples{
@@ -34,6 +46,12 @@ wx_file <- system.file(
   package = "sapfluxr"
 )
 wx <- read_weather_data(wx_file, confirm = FALSE, timezone = "Australia/Perth")
+
+sfm_file <- system.file(
+  "extdata", "Sample_SFM1_Summary.csv",
+  package = "sapfluxr"
+)
+summarise_deployments(read_vh_summary(sfm_file, verbose = FALSE))
 
 }
 \seealso{

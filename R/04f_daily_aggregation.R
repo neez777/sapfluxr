@@ -147,7 +147,11 @@ aggregate_daily <- function(data, datetime_col = "datetime",
   }
 
   # Create date column
-  data$date <- as.Date(data[[datetime_col]], tz = attr(data[[datetime_col]], "tzone"))
+  # Time zone of the data (first element if several, "UTC" if none)
+  orig_tz <- attr(data[[datetime_col]], "tzone")
+  if (is.null(orig_tz) || length(orig_tz) == 0 || !nzchar(orig_tz[1])) orig_tz <- "UTC"
+  orig_tz <- orig_tz[1]
+  data$date <- as.Date(data[[datetime_col]], tz = orig_tz)
 
   # Calculate expected measurements per day
   expected_per_day <- 24 / interval_hours
@@ -173,7 +177,9 @@ aggregate_daily <- function(data, datetime_col = "datetime",
 
   for (grp in groups) {
     grp_data <- grp$data
-  for (d in unique(grp_data$date)) {
+  days <- unique(grp_data$date)
+  for (i in seq_along(days)) {
+    d <- days[i]  # index (not for-in) so d stays a Date
     day_data <- grp_data[grp_data$date == d, ]
     n_obs <- nrow(day_data)
 
@@ -186,18 +192,9 @@ aggregate_daily <- function(data, datetime_col = "datetime",
       next  # Skip days with insufficient data
     }
 
-    # Calculate daily totals
-    # Get timezone from original data
-    orig_tz <- attr(data[[datetime_col]], "tzone")
-    if (is.null(orig_tz) || length(orig_tz) == 0) {
-      orig_tz <- "UTC"
-    } else if (length(orig_tz) > 1) {
-      orig_tz <- orig_tz[1]  # Use first element if vector
-    }
-
     result <- data.frame(
       date = d,
-      datetime = as.POSIXct(d, tz = orig_tz),  # Convert Date to POSIXct at midnight
+      datetime = as.POSIXct(format(d), tz = orig_tz),  # Local midnight of the day
       n_measurements = n_obs,
       stringsAsFactors = FALSE
     )

@@ -562,6 +562,22 @@ calc_sap_flux <- function(flux_data,
 
   Jv_outer <- wide[["Jv_outer"]]
   Jv_inner <- wide[["Jv_inner"]]
+  # Missing flux density is treated as zero flow below. Say so, but only for a
+  # sensor that actually carries sapwood area (an outer-only geometry gives the
+  # inner sensor no area, so its missing values are irrelevant).
+  n_missing <- c(outer = sum(is.na(Jv_outer)), inner = sum(is.na(Jv_inner)))
+  needs <- c(outer = (A_outer_measured + A_sensorless_outer) > 0,
+             inner = (A_inner_measured + A_sensorless_inner) > 0)
+  short <- names(n_missing)[needs & n_missing > 0]
+  if (length(short) > 0L) {
+    detail <- paste(sprintf("%s: %d of %d timestamps", short, n_missing[short],
+                            length(Jv_outer)), collapse = "; ")
+    warning("Missing flux density was treated as zero flow (", detail, "), so Q is ",
+            "under-estimated at those timestamps. If a sensor has failed, integrate ",
+            "with the working sensor only, e.g. ",
+            "calc_sapwood_areas(sensor_positions = \"outer\").", call. = FALSE)
+  }
+
   Jv_outer[is.na(Jv_outer)] <- 0
   Jv_inner[is.na(Jv_inner)] <- 0
 
@@ -607,6 +623,17 @@ calc_sap_flux <- function(flux_data,
 #'   \code{"linear_decay"} (default, Pausch et al. 2000) or
 #'   \code{"constant_velocity"}. See \code{\link{calc_sap_flux}}.
 #'
+#' @param sensor_positions Sensors that carry flux. Default both. Use `"outer"`
+#'   when the inner sensor has failed or sits in heartwood: the inner sensor is
+#'   then excluded and the outer sensor is extended to the heartwood. See
+#'   [calc_sapwood_areas()].
+#' @param probe_config Optional probe configuration (a `ProbeConfiguration`
+#'   object or list) giving the needle length and sensor positions, passed to
+#'   [calc_sapwood_areas()]. If `NULL` (default), the standard 35 mm needle with
+#'   sensors 22.5 mm and 7.5 mm from the tip is assumed. Pass your own probe
+#'   whenever it differs, because the sensor depths decide which sensors lie in
+#'   the sapwood.
+#'
 #' @return Data frame with added Q columns
 #'
 #' @examples
@@ -627,9 +654,12 @@ apply_sap_flux_integration <- function(flux_data,
                                         sapwood_thickness_col = "sapwood_thickness",
                                         bark_thickness_dbh_col = "bark_thickness_dbh",
                                         bark_thickness_probe_col = "bark_thickness_probe",
-                                        method = c("linear_decay", "constant_velocity")) {
+                                        method = c("linear_decay", "constant_velocity"),
+                                        sensor_positions = c("outer", "inner"),
+                                        probe_config = NULL) {
 
   method <- match.arg(method)
+  sensor_positions <- match.arg(sensor_positions, c("outer", "inner"), several.ok = TRUE)
 
   # Validate columns exist
   if (!dbh_col %in% names(flux_data)) {
@@ -662,7 +692,9 @@ apply_sap_flux_integration <- function(flux_data,
     dbh                  = dbh,
     bark_thickness_dbh   = bark_thickness_dbh,
     bark_thickness_probe = bark_thickness_probe,
-    sapwood_thickness    = sapwood_thickness
+    sapwood_thickness    = sapwood_thickness,
+    sensor_positions     = sensor_positions,
+    probe_config         = probe_config
   )
 
   # Integrate flux

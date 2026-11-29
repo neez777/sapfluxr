@@ -1034,63 +1034,62 @@ calc_tmax_klu <- function(deltaT_do, deltaT_di, diffusivity, probe_spacing, tp_1
 
 #' Recalculate Heat Pulse Velocity with New Thermal Diffusivity
 #'
-#' Efficiently recalculates velocities from existing results using a new thermal
-#' diffusivity value, without needing to go back to raw temperature data. This is
-#' particularly useful for Phase 3 corrections when estimated k differs from assumed k.
+#' Recalculates velocities from the stored temperature ratios using a new
+#' thermal diffusivity (or probe spacing), without going back to raw
+#' temperature data. Works for results from [calc_heat_pulse_velocity()] and
+#' for logger-summary imports from [read_vh_summary()].
 #'
-#' @param vh_results A vh_results object from calc_heat_pulse_velocity() containing
-#'   the temp_ratio column
-#' @param k_new New thermal diffusivity value (cm^2/s)
-#' @param k_old Original thermal diffusivity value used in initial calculation (cm^2/s).
-#'   If NULL, attempts to extract from attributes.
-#' @param probe_spacing Probe spacing (cm). If NULL, attempts to extract from attributes.
+#' @param vh_results A `vh_results` object containing the `temp_ratio` column.
+#' @param k_new New thermal diffusivity value (cm^2/s).
+#' @param k_old Thermal diffusivity used in the original calculation (cm^2/s).
+#'   If `NULL`, taken from the `diffusivity` attribute.
+#' @param probe_spacing Probe spacing (cm). If `NULL`, taken from the
+#'   `probe_spacing` attribute.
 #'
 #' @details
-#' This function uses stored temperature ratios and times to recalculate velocities:
+#' For the ratio-based methods (HRM, MHR) the velocity is
+#' \code{Vh = (k_new / x) * ln(temp_ratio) * 3600}.
 #'
-#' **For ratio-based methods (HRM, MHR):**
-#' \code{Vh_new = (k_new / x) \* ln(temp_ratio) \* 3600}
+#' The new velocity is written to `Vh_cm_hr_raw`, `Vh_cm_hr` and `Vs_cm_hr`
+#' together, because spacing and wound correction start from these columns and
+#' would otherwise discard the new k. For that reason the function stops if
+#' any correction has already been applied: recalculate first, then correct.
 #'
-#' **For Tmax_Coh:**
-#' \code{Vh_new = sqrt(x^2 - 4 \* k_new \*t_max) / t_max \* 3600}
+#' Rows without a usable ratio (missing or not positive) are left unchanged,
+#' so values the logger or quality control already set to `NA` are not
+#' resurrected. Methods that are not ratio-based (Tmax) are not recalculated
+#' and a warning names them. Peclet numbers are not recalculated here; use
+#' [recalculate_peclet()] after correction.
 #'
-#' **For Tmax_Klu:**
-#' \code{Vh_new = (x/t_max - sqrt(k_new/t_max)) \* 3600}
-#'
-#' Peclet numbers are automatically recalculated for HRM results.
-#'
-#' @return A vh_results tibble with recalculated velocities and Peclet numbers
+#' @return The `vh_results` object with recalculated velocities and the
+#'   attributes `diffusivity`, `recalculated`, `original_k` and
+#'   `k_change_percent` updated.
 #'
 #' @examples
 #' \dontrun{
-#' # Initial calculation with assumed k
-#' vh_phase1 <- calc_heat_pulse_velocity(hpd, diffusivity = 0.0025)
-#'
-#' # Phase 2: estimate actual k
-#' k_result <- estimate_k_from_tmax(hpd, zero_periods, ...)
-#'
-#' # Phase 3: efficiently recalculate with new k
-#' vh_phase3 <- recalc_vh_with_k(
-#'   vh_results = vh_phase1,
-#'   k_new = k_result$k_mean,
-#'   k_old = 0.0025,
-#'   probe_spacing = 0.5
-#' )
+#' x <- read_vh_summary("SFM1_download.CSV")
+#' d <- select_deployment(x, "SFM1MB06_20230717")
+#' d <- recalc_vh_with_k(d, k_new = 0.0028)
 #' }
 #'
 #' @export
 recalc_vh_with_k <- function(vh_results, k_new, k_old = NULL, probe_spacing = NULL) {
 
-  # Validate input
   if (!inherits(vh_results, "vh_results")) {
-    stop("vh_results must be a vh_results object from calc_heat_pulse_velocity()")
+    stop("vh_results must be a vh_results object from calc_heat_pulse_velocity() ",
+         "or read_vh_summary()")
   }
-
-  if (!is.numeric(k_new) || k_new <= 0) {
+  if (!is.numeric(k_new) || length(k_new) != 1L || is.na(k_new) || k_new <= 0) {
     stop("k_new must be a positive number")
   }
 
-  # Try to extract k_old from attributes if not provided
+  applied <- attr(vh_results, "corrections_applied")
+  if (length(applied) > 0L) {
+    stop("Corrections (", paste(applied, collapse = ", "), ") have already been ",
+         "applied. Recalculate with recalc_vh_with_k() before spacing or wound ",
+         "correction, otherwise the new k would be lost.")
+  }
+
   if (is.null(k_old)) {
     k_old <- attr(vh_results, "diffusivity")
     if (is.null(k_old)) {
@@ -1098,73 +1097,47 @@ recalc_vh_with_k <- function(vh_results, k_new, k_old = NULL, probe_spacing = NU
            "Please provide k_old parameter.")
     }
   }
-
-  # Try to extract probe_spacing from attributes if not provided
   if (is.null(probe_spacing)) {
     probe_spacing <- attr(vh_results, "probe_spacing")
     if (is.null(probe_spacing)) {
-      stop("probe_spacing not provided and could not be extracted from vh_results attributes. ",
-           "Please provide probe_spacing parameter.")
+      stop("probe_spacing not provided and could not be extracted from vh_results ",
+           "attributes. Please provide probe_spacing parameter.")
     }
   }
-
-  # Check for required columns
   if (!"temp_ratio" %in% names(vh_results)) {
     stop("vh_results missing 'temp_ratio' column. ",
-         "Ensure you're using results from calc_heat_pulse_velocity() version that includes temp_ratio.")
+         "Use results from calc_heat_pulse_velocity() or read_vh_summary().")
   }
-
   if (!"method" %in% names(vh_results)) {
     stop("vh_results missing 'method' column")
   }
 
-  # Create copy for modification
   vh_new <- vh_results
+  if (!"Vh_cm_hr_raw" %in% names(vh_new)) vh_new$Vh_cm_hr_raw <- vh_new$Vh_cm_hr
+  if (!"Vs_cm_hr" %in% names(vh_new)) vh_new$Vs_cm_hr <- vh_new$Vh_cm_hr
 
-  # Recalculate based on method
-  for (i in seq_len(nrow(vh_new))) {
-    method <- vh_new$method[i]
+  ratio_based <- vh_new$method %in% c("HRM", "MHR")
+  usable <- ratio_based & !is.na(vh_new$temp_ratio) & vh_new$temp_ratio > 0
+  new_vh <- (k_new / probe_spacing) * log(vh_new$temp_ratio[usable]) * 3600
+  vh_new$Vh_cm_hr_raw[usable] <- new_vh
+  vh_new$Vh_cm_hr[usable] <- new_vh
+  vh_new$Vs_cm_hr[usable] <- new_vh
 
-    if (method %in% c("HRM", "MHR")) {
-      # Ratio-based methods: Vh = (k/x) * ln(ratio) \* 3600
-      if (!is.na(vh_new$temp_ratio[i]) && vh_new$temp_ratio[i] > 0) {
-        vh_new$Vh_cm_hr[i] <- (k_new / probe_spacing) * log(vh_new$temp_ratio[i]) * 3600
-      }
-
-    } else if (method == "Tmax_Coh") {
-      # Tmax_Coh: Vh = sqrt(x^2 - 4 \* k \* t_max) / t_max \* 3600
-      if (!is.na(vh_new$calc_time_sec[i]) && vh_new$calc_time_sec[i] > 0) {
-        t_max <- vh_new$calc_time_sec[i]
-        discriminant <- probe_spacing^2 - 4 * k_new * t_max
-
-        if (discriminant >= 0) {
-          vh_new$Vh_cm_hr[i] <- sqrt(discriminant) / t_max * 3600
-        } else {
-          vh_new$Vh_cm_hr[i] <- NA_real_
-        }
-      }
-
-    } else if (method == "Tmax_Klu") {
-      # Tmax_Klu: Vh = (x/t_max - sqrt(k/t_max)) \* 3600
-      # Note: Full Tmax_Klu formula is complex - simplified here
-      # For full accuracy, may need tp_1 parameter
-      if (!is.na(vh_new$calc_time_sec[i]) && vh_new$calc_time_sec[i] > 0) {
-        t_max <- vh_new$calc_time_sec[i]
-        vh_new$Vh_cm_hr[i] <- (probe_spacing / t_max - sqrt(k_new / t_max)) * 3600
-      }
-    }
+  not_ratio <- setdiff(unique(vh_new$method), c("HRM", "MHR"))
+  if (length(not_ratio) > 0L) {
+    warning("Not recalculated (not ratio-based): ", paste(not_ratio, collapse = ", "),
+            call. = FALSE)
   }
 
-  # Update attributes
   attr(vh_new, "diffusivity") <- k_new
   attr(vh_new, "recalculated") <- TRUE
   attr(vh_new, "original_k") <- k_old
   attr(vh_new, "k_change_percent") <- ((k_new - k_old) / k_old) * 100
 
   message(sprintf("Recalculated velocities with k = %.4f cm^2/s (%.1f%% change from k = %.4f)",
-                 k_new, ((k_new - k_old) / k_old) * 100, k_old))
+                  k_new, ((k_new - k_old) / k_old) * 100, k_old))
 
-  return(vh_new)
+  vh_new
 }
 
 # ==============================================================================

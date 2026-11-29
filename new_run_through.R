@@ -3,6 +3,7 @@ setwd("E:/R/project/sapfluxr")
 devtools::load_all()
 devtools::document()
 devtools::install()
+devtools::build_vignettes()
 
 # After installation completes, load the package:
 library(sapfluxr)
@@ -319,8 +320,8 @@ dual_results <- find_dual_stable_periods(
   vh_data        = vh_results,
   weather_data   = vpd_data,
   vh_col         = "Vs_cm_hr", # Use current best estimate
-  predawn_window = c(4, 0.5),  # 4 to 0.5 hours before dawn
-  mode           = "dynamic",
+  predawn_window = c(2, 6),  # 4 to 0.5 hours before dawn
+  mode           = "static",
   site_location  = wood$site_location, # Dawn times automatically calculated!
   timezone       = NULL,       # Avoid with_tz shifts
   vpd_threshold  = 0.5,
@@ -338,14 +339,14 @@ permutations <- list(
 # Loop through permutations, apply correction, and plot
 for (perm in permutations) {
   cat(sprintf("\nTesting Permutation: %s / %s\n", toupper(perm$model), toupper(perm$math)))
-  
+
   # Set up anchors format based on model
   if (perm$model == "segment") {
     anchors <- dual_results$changepoints$timestamp
   } else {
     anchors <- dual_results$changepoints
   }
-  
+
   # Apply correction
   vh_test <- apply_spacing_correction(
     vh_data = vh_results,
@@ -358,25 +359,31 @@ for (perm in permutations) {
     probe_spacing = probe$probe_spacing,
     verbose = FALSE
   )
-  
+
   # Plot side-by-side comparison of correction stages
-  if (requireNamespace("plotly", quietly = TRUE)) {
+  if (requireNamespace("ggplot2", quietly = TRUE)) {
     p <- plot_correction_steps(
       vh_test,
       sensor_position = "outer",
-      stages = c("raw", "spacing")
+      stages = c("raw", "spacing"),
+      start_date = min(vh_test$datetime, na.rm = TRUE),
+      end_date = max(vh_test$datetime, na.rm = TRUE)
     )
-    
+
     # Add title suffix for the specific permutation
-    p <- p %>% plotly::layout(
-      title = sprintf("Spacing Correction: %s Model / %s Math", 
+    p <- p + ggplot2::ggtitle(
+      sprintf("Spacing Correction: %s Model / %s Math",
                      tools::toTitleCase(perm$model), tools::toTitleCase(perm$math))
     )
-    
+
     print(p)
     if (interactive()) Sys.sleep(1) # Pause slightly between interactive plots
   }
 }
+
+# Assign the final permutation result to vh_results to ensure downstream
+# steps have access to the spacing-corrected data
+vh_results <- vh_test
 
 # ============================================================================
 # 6B. WOUND CORRECTION
@@ -645,60 +652,86 @@ cat("\n")
 # The enhanced function automatically detects U-shaped or non-linear
 # residual patterns and can fit a piecewise linear-quadratic model
 
-cat("Using compare_methods_enhanced() for automatic pattern detection...\n")
+cat("Using compare_methods_enhanced() for automatic pattern detection (Outer Sensor)...\n")
 cat("\n")
 
-enhanced_mhr <- compare_methods_enhanced(
+enhanced_mhr_outer <- compare_methods_enhanced(
   vh_results,
   primary_method = "HRM",
   secondary_method = "MHR",
   sensor_position = "outer",
   try_quadratic = TRUE,
+  create_plots = TRUE,
   verbose = TRUE
 )
 
 # View the standard segmented plot
-if (!is.null(enhanced_mhr$plots$segmented_plot)) {
-  print(enhanced_mhr$plots$segmented_plot)
+if (!is.null(enhanced_mhr_outer$plots$segmented_plot)) {
+  print(enhanced_mhr_outer$plots$segmented_plot)
 }
 
 # View the residuals plot (now with LOESS smoothing and pattern detection)
-if (!is.null(enhanced_mhr$plots$residuals_plot)) {
-  print(enhanced_mhr$plots$residuals_plot)
+if (!is.null(enhanced_mhr_outer$plots$residuals_plot)) {
+  print(enhanced_mhr_outer$plots$residuals_plot)
 }
 
 # If a U-shaped pattern was detected and quadratic model fitted
-if (!is.null(enhanced_mhr$quadratic_model)) {
+if (!is.null(enhanced_mhr_outer$quadratic_model)) {
   cat("\n")
-  cat("QUADRATIC MODEL FITTED\n")
+  cat("QUADRATIC MODEL FITTED (OUTER)\n")
   cat("=====================\n")
-  cat("Recommendation:", enhanced_mhr$recommended_model, "\n")
+  cat("Recommendation:", enhanced_mhr_outer$recommended_model, "\n")
   cat("\n")
 
   # View the quadratic model plot
-  if (!is.null(enhanced_mhr$plots$quadratic_plot)) {
-    print(enhanced_mhr$plots$quadratic_plot)
+  if (!is.null(enhanced_mhr_outer$plots$quadratic_plot)) {
+    print(enhanced_mhr_outer$plots$quadratic_plot)
   }
 
   # Compare models
   cat("Model Comparison:\n")
-  cat("  Linear segmented R²:", round(enhanced_mhr$r_squared, 4), "\n")
-  cat("  Quadratic R²:", round(enhanced_mhr$quadratic_model$r_squared, 4), "\n")
-  cat("  Improvement:", round(enhanced_mhr$quadratic_model$r_squared - enhanced_mhr$r_squared, 4), "\n")
+  cat("  Linear segmented R²:", round(enhanced_mhr_outer$r_squared, 4), "\n")
+  cat("  Quadratic R²:", round(enhanced_mhr_outer$quadratic_model$r_squared, 4), "\n")
+  cat("  Improvement:", round(enhanced_mhr_outer$quadratic_model$r_squared - enhanced_mhr_outer$r_squared, 4), "\n")
   cat("\n")
 }
 
+cat("Using compare_methods_enhanced() for automatic pattern detection (Inner Sensor)...\n")
+cat("\n")
+
+enhanced_mhr_inner <- compare_methods_enhanced(
+  vh_results,
+  primary_method = "HRM",
+  secondary_method = "MHR",
+  sensor_position = "inner",
+  try_quadratic = TRUE,
+  create_plots = TRUE,
+  verbose = TRUE
+)
+
+if (!is.null(enhanced_mhr_inner$plots$segmented_plot)) {
+  print(enhanced_mhr_inner$plots$segmented_plot)
+}
+if (!is.null(enhanced_mhr_inner$plots$residuals_plot)) {
+  print(enhanced_mhr_inner$plots$residuals_plot)
+}
+if (!is.null(enhanced_mhr_inner$quadratic_model)) {
+  cat("\nQUADRATIC MODEL FITTED (INNER)\n=====================\nRecommendation:", enhanced_mhr_inner$recommended_model, "\n\n")
+  if (!is.null(enhanced_mhr_inner$plots$quadratic_plot)) {
+    print(enhanced_mhr_inner$plots$quadratic_plot)
+  }
+}
 # Check residual diagnostics
-if (!is.null(enhanced_mhr$residual_diagnostics)) {
+if (!is.null(enhanced_mhr_outer$residual_diagnostics)) {
   cat("RESIDUAL DIAGNOSTICS\n")
   cat("===================\n")
-  cat("Pattern detected:", enhanced_mhr$residual_diagnostics$pattern_detected, "\n")
-  cat("Pattern type:", enhanced_mhr$residual_diagnostics$pattern_type, "\n")
-  if (!is.na(enhanced_mhr$residual_diagnostics$quad_pvalue)) {
-    cat("Quadratic test p-value:", format.pval(enhanced_mhr$residual_diagnostics$quad_pvalue, digits = 3), "\n")
+  cat("Pattern detected:", enhanced_mhr_outer$residual_diagnostics$pattern_detected, "\n")
+  cat("Pattern type:", enhanced_mhr_outer$residual_diagnostics$pattern_type, "\n")
+  if (!is.na(enhanced_mhr_outer$residual_diagnostics$quad_pvalue)) {
+    cat("Quadratic test p-value:", format.pval(enhanced_mhr_outer$residual_diagnostics$quad_pvalue, digits = 3), "\n")
   }
-  cat("\n")
 }
+cat("\n")
 
 cat("INTERPRETATION:\n")
 cat("---------------\n")
@@ -833,7 +866,7 @@ cat("\nTotal sapwood area:", sapwood_areas$total_sapwood_area_cm2, "cm²\n")
 flux_integrated <- calc_sap_flux(
   flux_data,
   sapwood_areas,
-  method = "weighted_average"
+  method = "linear_decay"
 )
 
 # View total flux results (across all methods)
