@@ -33,3 +33,4 @@
 ^radial_velocity_profile\.py$
 ^cran-comments\.md$
 ^_pkgdown\.yml$
+^tests/testthat/fixtures/golden$
