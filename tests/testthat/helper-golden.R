@@ -51,6 +51,24 @@ golden_flagged <- local({
   }
 })
 
+# The example run through every step, to daily totals.
+golden_full <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      base <- golden_flagged()
+      first_day <- as.Date(min(base$velocity$datetime), tz = "Australia/Perth")
+      x <- find_zero_flow(base, approach = "manual", dates = first_day)
+      x <- correct_wound(correct_spacing(x, model = "segment", math = "burgess"))
+      bp <- golden_stage("calibration_segmented")$breakpoint
+      x <- apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp))
+      x <- suppressWarnings(integrate_flux(calc_flux_density(x)))
+      cache <<- aggregate_flux(x)
+    }
+    cache
+  }
+})
+
 # Legacy rows matched to new rows by pulse, method and sensor.
 match_legacy_rows <- function(new, legacy) {
   real <- !is.na(legacy$pulse_id)
