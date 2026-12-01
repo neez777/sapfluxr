@@ -28,12 +28,28 @@ golden_wood <- function() {
   wood
 }
 
-golden_sapflow <- function() {
+golden_sapflow <- function(weather = FALSE) {
   sapflow(pulses = golden_stage("trim_heat_pulse"), probe = "symmetrical",
           wood = golden_wood(), tree_id = "example",
+          weather = if (weather) golden_stage("vpd"),
           site = list(latitude = -31.95077, longitude = 115.85103,
                       tz = "Australia/Perth"))
 }
+
+# The legacy chain up to quality flags: four methods, then flag_quality().
+golden_flagged <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      x <- suppressWarnings(calc_velocity(
+        golden_sapflow(weather = TRUE),
+        methods = c("HRM", "MHR", "Tmax_Coh", "Tmax_Klu")
+      ))
+      cache <<- flag_quality(x)
+    }
+    cache
+  }
+})
 
 # Legacy rows matched to new rows by pulse, method and sensor.
 match_legacy_rows <- function(new, legacy) {

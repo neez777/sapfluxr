@@ -130,8 +130,8 @@ begin_step <- function(x, step, append = FALSE) {
   if (any(later)) {
     removed <- unique(done[later])
     x <- invalidate_from(x, step, inclusive = !append)
-    warning("Rerunning ", step, "() removed the results of: ",
-            paste(removed, collapse = ", "), ".", call. = FALSE)
+    # Warned by record_step(), so a step that then fails says nothing.
+    attr(x, "invalidated") <- list(step = step, removed = removed)
   }
   x
 }
@@ -192,6 +192,12 @@ invalidate_from <- function(x, step, inclusive = TRUE) {
 #' @keywords internal
 #' @noRd
 record_step <- function(x, step, args = list(), inputs = NULL) {
+  invalidated <- attr(x, "invalidated")
+  if (!is.null(invalidated)) {
+    attr(x, "invalidated") <- NULL
+    warning("Rerunning ", invalidated$step, "() removed the results of: ",
+            paste(invalidated$removed, collapse = ", "), ".", call. = FALSE)
+  }
   entry <- list(
     step = step,
     args = args,

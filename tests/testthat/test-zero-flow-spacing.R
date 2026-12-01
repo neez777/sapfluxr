@@ -1,0 +1,166 @@
+hrm_rows <- function(v) v[v$method == "HRM" & v$pulse_id > 0, , drop = FALSE]
+
+test_that("multi-stable with velocity and VPD reproduces legacy dual-stable", {
+  legacy <- golden_stage("dual_stable")
+  x <- find_zero_flow(golden_flagged(), approach = "stable",
+                      sources = c("velocity", "vpd"), min_segment_days = 3)
+  zf <- x$zero_flow
+
+  # Same nights, same anchor times and offsets.
+  expect_equal(as.numeric(zf$anchors$timestamp), as.numeric(legacy$changepoints$timestamp))
+  expect_equal(zf$anchors$vh_value, legacy$changepoints$vh_value, tolerance = 1e-10)
+
+  # Legacy labelled each night with its UTC date (as.Date() on a Perth time),
+  # one day early for a 02:00-06:00 window; dates are now site standard time.
+  expect_identical(zf$breaks, legacy$dual_stable_dates + 1)
+  expect_identical(zf$anchors$date,
+                   as.Date(zf$anchors$timestamp, tz = "Australia/Perth"))
+
+  daily <- zf$runs[[1]]$daily
+  expect_true(all(c("velocity_mean", "vpd_sd", "pass_all", "selected") %in% names(daily)))
+  expect_identical(sort(daily$date[daily$selected]), zf$breaks)
+})
+
+test_that("changepoint detection reproduces legacy PELT dates", {
+  legacy <- golden_stage("changepoints_pelt")
+  x <- suppressMessages(find_zero_flow(golden_flagged(), approach = "changepoint",
+                                       penalty = "BIC", min_segment_days = 3))
+  expect_identical(x$zero_flow$breaks, as.Date(legacy$changepoints))
+  expect_identical(nrow(x$zero_flow$anchors), 0L)
+})
+
+test_that("segment spacing correction reproduces legacy", {
+  legacy <- golden_stage("spacing_segment")
+  base <- golden_flagged()
+  first_day <- as.Date(min(base$velocity$datetime), tz = "Australia/Perth")
+  x <- find_zero_flow(base, approach = "manual", dates = first_day)
+  x <- correct_spacing(x, model = "segment", math = "burgess")
+
+  m <- match_legacy_rows(hrm_rows(velocity(x)), hrm_rows(legacy))
+  expect_equal(m$new$vh_spacing_cm_hr, m$legacy$Vh_cm_hr_sc, tolerance = 1e-10)
+  expect_equal(m$new$spacing_a, m$legacy$spacing_correction_a, tolerance = 1e-10)
+  expect_equal(m$new$spacing_b, m$legacy$spacing_correction_b, tolerance = 1e-10)
+  expect_equal(m$new$zero_offset_cm_hr, m$legacy$baseline_offset_cm_hr, tolerance = 1e-10)
+
+  v <- velocity(x)
+  expect_true(all(is.na(v$vh_spacing_cm_hr[v$method != "HRM"])))
+  expect_equal(v$vh_cm_hr[v$method == "HRM" & !is.na(v$vh_spacing_cm_hr)],
+               v$vh_spacing_cm_hr[v$method == "HRM" & !is.na(v$vh_spacing_cm_hr)])
+})
+
+test_that("gradient spacing correction reproduces legacy (reference offsets on both sensors)", {
+  legacy <- golden_stage("spacing_gradient")
+  x <- find_zero_flow(golden_flagged(), approach = "stable",
+                      sources = c("velocity", "vpd"), min_segment_days = 3)
+  x <- correct_spacing(x, model = "gradient", math = "burgess")
+
+  m <- match_legacy_rows(hrm_rows(velocity(x)), hrm_rows(legacy))
+  expect_equal(m$new$vh_spacing_cm_hr, m$legacy$Vh_cm_hr_sc, tolerance = 1e-10)
+  expect_equal(m$new$zero_offset_cm_hr, m$legacy$baseline_offset_cm_hr, tolerance = 1e-10)
+  expect_equal(m$new$spacing_a, m$legacy$spacing_correction_a, tolerance = 1e-10)
+})
+
+# A synthetic HRM series: diurnal flow on a constant offset.
+synthetic_vh <- function(days = 6, offset = -0.4, sensors = "outer", start = "2024-10-01") {
+  n <- days * 48
+  t <- as.POSIXct(paste(start, "00:00"), tz = "UTC") + (seq_len(n) - 1) * 1800
+  flow <- 6 * pmax(0, sin(((seq_len(n) - 1) %% 48 - 12) / 48 * 2 * pi))
+  grid <- expand.grid(i = seq_len(n), sensor_position = sensors, stringsAsFactors = FALSE)
+  data.frame(datetime = t[grid$i], pulse_id = grid$i, method = "HRM",
+             sensor_position = grid$sensor_position,
+             vh_raw_cm_hr = flow[grid$i] + offset)
+}
+
+test_that("a cut-stem offset corrects the whole record", {
+  vh <- synthetic_vh(days = 4)
+  cut <- as.POSIXct("2024-10-03 12:00", tz = "UTC")
+  after <- vh$datetime >= cut
+  vh$vh_raw_cm_hr[after] <- -0.4 + stats::rnorm(sum(after), sd = 0.01)
+  x <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
+  x <- find_zero_flow(x, approach = "cut_stem", cut_time = "2024-10-03 12:00")
+  expect_identical(nrow(x$zero_flow$anchors), 1L)
+  expect_equal(x$zero_flow$anchors$vh_value, -0.4, tolerance = 0.01)
+  expect_equal(as.numeric(x$zero_flow$anchors$timestamp), as.numeric(cut + 2 * 3600))
+
+  y <- correct_spacing(x, model = "gradient", math = "linear")
+  v <- velocity(y)
+  expect_equal(mean(v$vh_cm_hr[v$datetime >= cut]), 0, tolerance = 0.01)
+  expect_equal(unique(round(v$zero_offset_cm_hr, 6)), round(x$zero_flow$anchors$vh_value, 6))
+
+  expect_error(find_zero_flow(x, approach = "cut_stem"), "cut_time")
+})
+
+test_that("stable anchors and a cut-stem anchor combine with add = TRUE", {
+  vh <- synthetic_vh(days = 10, offset = -0.3)
+  x <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
+  x <- find_zero_flow(x, sources = "velocity", min_segment_days = 2)
+  n_stable <- nrow(x$zero_flow$anchors)
+  expect_gt(n_stable, 1)
+
+  y <- find_zero_flow(x, approach = "cut_stem", cut_time = "2024-10-10 00:00", add = TRUE)
+  expect_identical(nrow(y$zero_flow$anchors), n_stable + 1L)
+  expect_identical(sort(unique(y$zero_flow$anchors$approach)), c("cut_stem", "stable"))
+  expect_identical(steps(y)$step, c("sapflow", "find_zero_flow", "find_zero_flow"))
+  expect_true(any(grepl("add = TRUE", write_script(y))))
+
+  # Without add, a new search replaces the old one.
+  expect_warning(z <- find_zero_flow(y, sources = "velocity", min_segment_days = 2),
+                 "find_zero_flow")
+  expect_identical(unique(z$zero_flow$anchors$approach), "stable")
+})
+
+test_that("multi-stable can use soil, wind and dendrometer sources", {
+  vh <- synthetic_vh(days = 6, offset = -0.2)
+  times <- unique(vh$datetime)
+  wet_day <- as.Date(times, tz = "UTC") == as.Date("2024-10-04")
+  hour <- as.integer(format(times, "%H", tz = "UTC"))
+  weather <- data.frame(datetime = times, air_temp_c = 15, relative_humidity = 90,
+                        wind_speed_m_s = ifelse(wet_day, 0.2, 3))
+  dendro_value <- 100 + ifelse(hour < 6, 0, sin(hour / 24 * 2 * pi) * 5) +
+    ifelse(wet_day, 0, (hour < 6) * hour * 2)
+  series <- rbind(
+    data.frame(datetime = times, series = "probe_1", variable = "soil_moisture",
+               value = ifelse(wet_day, 0.35, 0.15), unit = "m3/m3"),
+    data.frame(datetime = times, series = "e2", variable = "dendrometer",
+               value = dendro_value, unit = NA)
+  )
+  x <- sapflow(velocity = vh, weather = weather, series = series,
+               probe = "symmetrical", site = list(tz = "UTC"))
+
+  y <- find_zero_flow(x, sources = c("velocity", "soil", "wind"), min_segment_days = 1)
+  expect_identical(y$zero_flow$breaks, as.Date("2024-10-04"))
+  daily <- y$zero_flow$runs[[1]]$daily
+  expect_true(all(c("soil_mean", "wind_mean", "soil_pass") %in% names(daily)))
+
+  z <- find_zero_flow(x, sources = c("velocity", "dendro"), min_segment_days = 1,
+                      series = list(dendro = "e2"))
+  expect_true(as.Date("2024-10-04") %in% z$zero_flow$breaks)
+
+  expect_error(find_zero_flow(x, sources = "rain"), "Unknown source")
+  expect_error(find_zero_flow(x, sources = "dendro", series = list(dendro = "nope")),
+               "No dendrometer series")
+  expect_error(find_zero_flow(x, sources = "velocity",
+                              criteria = list(velocity = c(median_max = 1))),
+               "Unknown criterion")
+  no_weather <- sapflow(velocity = vh, site = list(tz = "UTC"))
+  expect_error(find_zero_flow(no_weather, sources = "vpd"), "weather")
+})
+
+test_that("large offsets are flagged as beyond correction", {
+  vh <- synthetic_vh(days = 4, offset = -6)
+  x <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
+  x <- find_zero_flow(x, approach = "manual", dates = as.Date("2024-10-02"))
+  expect_warning(y <- correct_spacing(x, model = "segment", math = "linear"),
+                 "reinstalling")
+  expect_true(all(grepl("offset_beyond_correction", velocity(y)$flag_reason)))
+  expect_true(all(velocity(y)$quality_flag == "WARNING"))
+})
+
+test_that("correct_spacing() needs zero flow, and the gradient model needs anchors", {
+  vh <- synthetic_vh(days = 4)
+  x <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
+  expect_error(correct_spacing(x), "find_zero_flow")
+  y <- suppressMessages(find_zero_flow(x, approach = "manual", dates = as.Date("2024-10-02")))
+  y$zero_flow$anchors <- y$zero_flow$anchors[0, ]
+  expect_error(correct_spacing(y, model = "gradient"), "needs zero-flow anchors")
+})

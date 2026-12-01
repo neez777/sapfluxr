@@ -40,7 +40,9 @@ test_that("rerunning a step removes its own and later results", {
   expect_equal(x$velocity$vh_cm_hr, x$velocity$vh_wound_cm_hr)
   expect_identical(x$velocity$quality_flag[1], "WARNING")
 
-  expect_warning(y <- sapfluxr:::begin_step(x, "correct_spacing"),
+  y <- sapfluxr:::begin_step(x, "correct_spacing")
+  expect_identical(attr(y, "invalidated")$removed, c("correct_spacing", "correct_wound"))
+  expect_warning(sapfluxr:::record_step(y, "correct_spacing"),
                  "removed the results of: correct_spacing, correct_wound")
   expect_identical(steps(y)$step, c("sapflow", "find_zero_flow"))
   expect_false(any(c("vh_spacing_cm_hr", "vh_wound_cm_hr", "spacing_a", "peclet")
@@ -50,15 +52,16 @@ test_that("rerunning a step removes its own and later results", {
   expect_false(is.null(y$zero_flow))
   sapfluxr:::validate_sapflow(y)
 
-  expect_warning(z <- sapfluxr:::begin_step(x, "find_zero_flow"),
-                 "find_zero_flow, correct_spacing, correct_wound")
+  z <- sapfluxr:::begin_step(x, "find_zero_flow")
+  expect_identical(attr(z, "invalidated")$removed,
+                   c("find_zero_flow", "correct_spacing", "correct_wound"))
   expect_null(z$zero_flow)
 })
 
 test_that("appending to a step keeps its own results", {
   x <- corrected_object()
-  expect_warning(y <- sapfluxr:::begin_step(x, "find_zero_flow", append = TRUE),
-                 "correct_spacing, correct_wound")
+  y <- sapfluxr:::begin_step(x, "find_zero_flow", append = TRUE)
+  expect_identical(attr(y, "invalidated")$removed, c("correct_spacing", "correct_wound"))
   expect_false(is.null(y$zero_flow))
   expect_identical(steps(y)$step, c("sapflow", "find_zero_flow"))
 })
@@ -74,7 +77,8 @@ test_that("undoing velocity calculation on raw data removes the velocities", {
   x <- sapfluxr:::set_vh_raw_signature(x)
   x <- fake_step(x, "calc_velocity")
 
-  expect_warning(y <- sapfluxr:::begin_step(x, "calc_velocity"), "calc_velocity")
+  y <- sapfluxr:::begin_step(x, "calc_velocity")
+  expect_identical(attr(y, "invalidated")$removed, "calc_velocity")
   expect_null(y$velocity)
   expect_null(y$integrity$vh_raw_signature)
 })
@@ -84,7 +88,7 @@ test_that("write_script() rebuilds the sapflow call and the step chain", {
   attr(vh, "sapfluxr_call") <- quote(read_velocity("data/sfm1.csv", preset = "ict_sfm1"))
   x <- sapflow(velocity = vh, tree_id = "SX01", probe = NULL)
   x <- fake_step(x, "find_zero_flow", list(approach = "stable",
-                                          sources = c("velocity", "vpd")))
+                                          sources = c("velocity", "soil")))
   x <- fake_step(x, "correct_spacing", list(model = "gradient"))
 
   script <- write_script(x)
@@ -93,7 +97,8 @@ test_that("write_script() rebuilds the sapflow call and the step chain", {
   expect_true('velocity <- read_velocity("data/sfm1.csv", preset = "ict_sfm1")' %in% script)
   expect_true('x <- sapflow(velocity = velocity, tree_id = "SX01")' %in% script)
   expect_true("x <- x |>" %in% script)
-  expect_true('  find_zero_flow(approach = "stable", sources = c("velocity", "vpd")) |>' %in% script)
+  # approach = "stable" is the default, so it is left out.
+  expect_true('  find_zero_flow(sources = c("velocity", "soil")) |>' %in% script)
   expect_identical(utils::tail(unclass(script), 1), '  correct_spacing(model = "gradient")')
 
   path <- tempfile(fileext = ".R")
