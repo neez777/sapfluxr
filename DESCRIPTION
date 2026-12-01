@@ -39,6 +39,7 @@ Imports:
     changepoint (>= 2.2.0),
     segmented (>= 1.6.0),
     methods,
+    utils,
     Rcpp (>= 1.0.0)
 LinkingTo: Rcpp
 Suggests:

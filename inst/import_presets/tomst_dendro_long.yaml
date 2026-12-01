@@ -1,0 +1,18 @@
+name: tomst_dendro_long
+reader: series
+description: TOMST point dendrometer records stacked in long format with a tree identifier column
+format:
+  delimiter: ","
+  datetime:
+    columns: [date]
+    format: "%Y-%m-%d %H:%M:%S"
+  missing_values: [-200]
+columns:
+  series: ["^tree$"]
+  date: ["^date$"]
+  logger_datetime: ["^v2$"]
+  temp_c: ["^v4$"]
+  value: ["^v7$"]
+variable: dendrometer
+units:
+  value: NA

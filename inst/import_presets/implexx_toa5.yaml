@@ -1,0 +1,24 @@
+name: implexx_toa5
+reader: velocity
+description: Implexx IX-SF30 sap flow sensors on a Campbell Scientific logger (TOA5 file), one probe per column suffix
+format:
+  toa5: true
+  delimiter: ","
+  datetime:
+    columns: [timestamp]
+    format: "%Y-%m-%d %H:%M:%S"
+  probe_suffix: "_([a-z])$"
+columns:
+  timestamp: ["^timestamp$"]
+  temp_ratio_outer: ["^alpha_outer"]
+  temp_ratio_inner: ["^alpha_inner"]
+  beta_outer: ["^beta_outer"]
+  beta_inner: ["^beta_inner"]
+  tmax_peak_time_sec_outer: ["^tmax_outer", "^tmaxt_outer"]
+  tmax_peak_time_sec_inner: ["^tmax_inner", "^tmaxt_inner"]
+ignore: ["^sfd_", "^totalsapflow"]
+methods: [HRM, Tmax_Coh, Tmax_Klu]
+ratio_type: log
+probe: implexx_ix_sf30
+units:
+  tmax: s

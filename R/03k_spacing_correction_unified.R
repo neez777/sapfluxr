@@ -225,8 +225,3 @@ apply_spacing_correction <- function(vh_data,
 
   return(vh_corrected)
 }
-
-# Helper function for NULL-coalescing
-`%||%` <- function(x, y) {
-  if (is.null(x)) y else x
-}

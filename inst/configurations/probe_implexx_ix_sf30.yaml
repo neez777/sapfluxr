@@ -1,0 +1,42 @@
+# Sap Flow Analysis Configuration - Implexx IX-SF30-G2
+# Generated on: 2026-12-01
+# Geometry from the Implexx Sap Flow Sensor manual (July 2025). Needle spacing
+# is 6 mm as given in the Implexx needle-misalignment guide (confirmed for
+# these sensors); the manual's overview describes the needles as "approximately
+# 8 mm apart".
+
+metadata:
+  config_name: Implexx IX-SF30-G2
+  description: Implexx IX-SF30-G2 sap flow sensor (30 mm needles, two thermistors, 3 s pulse)
+  created_date: '2026-12-01'
+  version: '1.0'
+  default: false
+
+probe:
+  heater_position: 0           # mm, heater at origin
+  upstream_distance: 6         # mm, sensor distance upstream of heater
+  downstream_distance: 6       # mm, sensor distance downstream of heater
+  diameter: 1.8               # mm, needle diameter
+  length: 30                  # mm, needle length
+  needle_diameter: 1.8        # mm, needle diameter
+  inner_sensor: 10            # mm, distance from probe tip (20 mm from the enclosure)
+  outer_sensor: 20            # mm, distance from probe tip (10 mm from the enclosure)
+  spacer_thickness: 0         # mm, gap between enclosure and shaved bark surface
+  manufacturer: Implexx       # probe manufacturer
+  model: IX-SF30-G2           # probe model
+  heat_pulse_duration: 3      # seconds, sensor default
+
+methods:
+  compatible:
+    - HRM
+    - MHR
+    - Tmax_Coh
+    - Tmax_Klu
+  recommended:
+    - HRM
+    - Tmax_Klu
+  priority_order:
+    - HRM
+    - Tmax_Klu
+    - Tmax_Coh
+    - MHR

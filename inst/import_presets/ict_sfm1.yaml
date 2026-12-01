@@ -1,0 +1,31 @@
+name: ict_sfm1
+reader: velocity
+description: ICT International SFM1 summary export (HRM velocities and temperature ratios per pulse)
+format:
+  header_marker: "^#DATA_START"
+  delimiter: ","
+  encoding: latin1
+  datetime:
+    columns: [date, time]
+    format: "%d/%m/%Y %H:%M:%S"
+columns:
+  date: ["^date$"]
+  time: ["^time$"]
+  vh_raw_outer_cm_hr: ["^uncorrected out"]
+  vh_raw_inner_cm_hr: ["^uncorrected in"]
+  temp_ratio_outer: ["^ratio out"]
+  temp_ratio_inner: ["^ratio in"]
+  pulse_duration_s: ["^pulse duration"]
+  battery_v: ["^internal battery voltage"]
+  diagnostic_message: ["^diagnostic"]
+ignore: ["^corrected ", "^sap flow "]
+methods: [HRM]
+ratio_type: linear
+metadata:
+  serial_number: "^serial number"
+  thermal_diffusivity: "^thermal diffusivity"
+  wound_coefficient: "^wounding coefficient"
+  vs_factor: "^vs factor"
+  pulse_energy_j: "^pulse energy"
+units:
+  vh: cm_hr

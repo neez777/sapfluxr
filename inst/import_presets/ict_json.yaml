@@ -1,0 +1,11 @@
+name: ict_json
+reader: heat_pulse
+description: ICT International raw temperature traces stored as JSON (one record per pulse, do/di/uo/ui per sample)
+format:
+  json: true
+columns:
+  datetime: ["^date$"]
+  do: ["^do$"]
+  di: ["^di$"]
+  uo: ["^uo$"]
+  ui: ["^ui$"]
