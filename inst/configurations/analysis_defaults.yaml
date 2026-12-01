@@ -57,6 +57,19 @@ zero_flow:
     dendro:
       slope_rel_max: 0.05       # |slope| per hour / median daily amplitude
 
+# Method calibration (calibrate_methods)
+calibration:
+  primary_method: HRM
+  regression: segmented         # segmented or enhanced: how the threshold is found
+  fallback_threshold_cm_hr: 10  # used when no breakpoint can be found
+  handover_pct: 1.0             # calibration window = threshold * (1 - pct) to threshold
+  fit: auto                     # auto, linear or quadratic
+  min_points: 50
+
+# Selectable dual method approach (apply_sdma)
+sdma:
+  peclet_threshold: 1.0         # HRM below this Peclet number, secondary at or above
+
 # Gap filling (fill_gaps)
 gap_filling:
   max_gap_hours: 1              # longest gap interpolated

@@ -1,0 +1,675 @@
+# Calibration of secondary velocity methods (MHR, Tmax) onto corrected HRM.
+#
+# Drafted by the Antigravity CLI from a spec, reviewed and tested against the
+# legacy-0.9.3 golden fixtures. The regression and fitting maths are the legacy
+# compare_methods_segmented(), compare_methods_enhanced() and
+# calibrate_method_to_primary().
+
+#' Calibrate secondary methods to HRM
+#'
+#' Maps secondary heat-pulse velocity methods onto the corrected Heat Ratio
+#' Method (HRM) scale so that velocities from different methods can be
+#' combined seamlessly across the full flow range.
+#'
+#' HRM is accurate at low and reverse sap flows, where thermal diffusion
+#' dominates, but saturates at high velocities when the downstream temperature
+#' ratio loses sensitivity. Secondary methods such as Maximum Heat Ratio (MHR)
+#' and Tmax (Cohen or Kluitenberg) remain responsive at high flow, yet read on
+#' a slightly different scale to HRM because of probe geometry and thermal
+#' assumptions.
+#'
+#' For each sensor position (`"outer"` and `"inner"`) and secondary method,
+#' this step fits a regression of corrected HRM velocity against the secondary
+#' method within a handover window just below a threshold velocity. By default,
+#' that threshold is estimated separately for each sensor and method as the
+#' breakpoint of a segmented regression of HRM on the secondary method, where
+#' HRM begins to saturate. The fitted equation is then applied to every
+#' observation of that secondary method and sensor, storing the result in
+#' `vh_cal_cm_hr`, which becomes the current velocity (`vh_cm_hr`) for those
+#' rows. HRM rows are left unchanged.
+#'
+#' This step requires at least two methods in `x$velocity`. Datasets containing
+#' only HRM (whether calculated or imported) do not need cross-method
+#' calibration and should skip this step and continue straight to subsequent
+#' processing.
+#'
+#' @param x A `sapflow` object containing velocity estimates for the primary
+#'   method and at least one secondary method.
+#' @param secondary Character vector of secondary method names to calibrate
+#'   against the primary method. Defaults to `NULL`, which calibrates every
+#'   method present in `x$velocity` other than the primary method.
+#' @param threshold Optional threshold velocity in cm hr^-1^ defining the upper
+#'   limit of the handover window. May be `NULL` (default, estimate each
+#'   sensor-by-method threshold by regression), a single unnamed positive
+#'   number (applied to all sensors and methods), or a named numeric vector
+#'   whose names are either a method (e.g., `"MHR"`) or `"sensor_method"`
+#'   (e.g., `"outer_MHR"`). More specific `"sensor_method"` entries override
+#'   method-level entries; any pair without a matching entry falls back to
+#'   regression.
+#' @param regression Character scalar specifying the breakpoint regression used
+#'   when `threshold` is not supplied for a pair: `"segmented"` or `"enhanced"`.
+#'   Defaults to `NULL`, which resolves from configuration
+#'   (`"calibration.regression"`).
+#' @param handover_pct Numeric scalar in `(0, 1]` giving the proportion of the
+#'   velocity range below `threshold` used as the handover window (dimensionless
+#'   fraction; `1.0` uses `[0, threshold]`). Defaults to `NULL`, resolving from
+#'   configuration (`"calibration.handover_pct"`).
+#' @param fit Character scalar specifying the calibration model form: `"auto"`,
+#'   `"linear"`, or `"quadratic"`. Defaults to `NULL`, resolving from
+#'   configuration (`"calibration.fit"`).
+#' @param min_points Numeric scalar giving the minimum number of paired
+#'   observations (count) required inside the handover window to fit a
+#'   calibration. Defaults to `NULL`, resolving from configuration
+#'   (`"calibration.min_points"`).
+#'
+#' @return The updated `sapflow` object `x` with `vh_cal_cm_hr` added to
+#'   `x$velocity`, `vh_cm_hr` refreshed, any uncalibrated pairs flagged, and
+#'   `x$calibration` populated with a list containing:
+#'   - `primary`: character name of the primary method.
+#'   - `regression`: character name of the breakpoint regression method.
+#'   - `fits`: tibble with one row per attempted sensor-by-method pair
+#'     (`sensor_position`, `method`, `threshold`, `threshold_source`,
+#'     `fit_type`, `intercept`, `slope`, `quadratic`, `r_squared`, `rmse`,
+#'     `n_points`, `handover_lower`, `handover_upper`, `calibrated`).
+#'   - `comparisons`: named list (`"<sensor>_<method>"`) of breakpoint
+#'     regression objects (or `NULL`).
+#'   - `data`: named list (`"<sensor>_<method>"`) of paired calibration data
+#'     frames (or `NULL` for failed pairs).
+#'
+#' @section Prerequisites:
+#' Requires `x$velocity` to contain the primary method (by default `"HRM"`)
+#' alongside at least one secondary method on at least one shared sensor
+#' position. In a standard workflow, spacing and wound corrections should be
+#' applied beforehand so that secondary methods are calibrated onto the
+#' corrected HRM scale.
+#'
+#' @seealso [correct_wound()]
+#'
+#' @export
+#'
+#' @examples
+#' set.seed(1)
+#' n <- 200L
+#' times <- as.POSIXct("2024-01-01 00:00:00", tz = "UTC") +
+#'   seq(0L, by = 1800L, length.out = n)
+#' pulses <- seq_len(n)
+#' mhr <- seq(0, 30, length.out = n)
+#' hrm <- 0.2 + 0.9 * mhr + stats::rnorm(n, sd = 0.2)
+#'
+#' vh <- tibble::tibble(
+#'   datetime = c(times, times),
+#'   pulse_id = c(pulses, pulses),
+#'   method = c(rep("HRM", n), rep("MHR", n)),
+#'   sensor_position = rep("outer", 2L * n),
+#'   vh_raw_cm_hr = c(hrm, mhr)
+#' )
+#'
+#' x <- sapflow(velocity = vh, site = list(tz = "UTC"))
+#' x <- calibrate_methods(x, threshold = 20, min_points = 20)
+#' x$calibration$fits
+calibrate_methods <- function(x,
+                              secondary = NULL,
+                              threshold = NULL,
+                              regression = NULL,
+                              handover_pct = NULL,
+                              fit = NULL,
+                              min_points = NULL) {
+  x <- begin_step(x, "calibrate_methods")
+  args <- list(
+    secondary = secondary,
+    threshold = threshold,
+    regression = regression,
+    handover_pct = handover_pct,
+    fit = fit,
+    min_points = min_points
+  )
+
+  primary <- resolve_arg(NULL, x, "calibration.primary_method")
+  regression <- resolve_arg(regression, x, "calibration.regression")
+  handover_pct <- resolve_arg(handover_pct, x, "calibration.handover_pct")
+  fit <- resolve_arg(fit, x, "calibration.fit")
+  min_points <- resolve_arg(min_points, x, "calibration.min_points")
+  fallback_threshold <- resolve_arg(
+    NULL, x, "calibration.fallback_threshold_cm_hr"
+  )
+
+  check_calibration_args(
+    regression = regression,
+    handover_pct = handover_pct,
+    fit = fit,
+    min_points = min_points
+  )
+  check_threshold_arg(threshold)
+
+  v <- x$velocity
+  methods_present <- unique(v$method)
+  secondary <- check_secondary_methods(
+    secondary = secondary,
+    primary = primary,
+    methods_present = methods_present
+  )
+
+  vh_cal <- rep(NA_real_, nrow(v))
+  fit_rows <- list()
+  comparisons <- list()
+  cal_data <- list()
+  failed_idx <- integer(0L)
+  failure_reasons <- character(0L)
+
+  sensors <- c("outer", "inner")
+  for (sensor in sensors) {
+    has_primary <- any(
+      v$sensor_position == sensor & v$method == primary,
+      na.rm = TRUE
+    )
+    if (!has_primary) {
+      next
+    }
+
+    for (method in secondary) {
+      row_idx <- which(v$sensor_position == sensor & v$method == method)
+      if (length(row_idx) == 0L) {
+        next
+      }
+
+      pair_key <- paste0(sensor, "_", method)
+      thr_info <- pair_threshold(
+        v = v,
+        primary = primary,
+        method = method,
+        sensor = sensor,
+        threshold = threshold,
+        regression = regression,
+        fallback_threshold = fallback_threshold
+      )
+      comparisons[pair_key] <- list(thr_info$comparison)
+
+      cal_out <- tryCatch(
+        list(
+          result = suppressMessages(
+            calibrate_method_to_primary(
+              vh_corrected = v,
+              primary_method = primary,
+              secondary_method = method,
+              sensor_position = sensor,
+              threshold_velocity = thr_info$threshold,
+              handover_pct = handover_pct,
+              fit_type = fit,
+              min_points = min_points,
+              verbose = FALSE,
+              velocity_col = "vh_cm_hr"
+            )
+          ),
+          error = NULL
+        ),
+        error = function(e) {
+          list(result = NULL, error = conditionMessage(e))
+        }
+      )
+
+      if (!is.null(cal_out$error)) {
+        warning(
+          sprintf(
+            "%s (%s) was not calibrated: %s",
+            method, sensor, cal_out$error
+          ),
+          call. = FALSE
+        )
+        failed_idx <- c(failed_idx, row_idx)
+        failure_reasons <- c(
+          failure_reasons,
+          sprintf("%s (%s): %s", method, sensor, cal_out$error)
+        )
+        cal_data[pair_key] <- list(NULL)
+        fit_rows[[length(fit_rows) + 1L]] <- list(
+          sensor_position = sensor,
+          method = method,
+          threshold = scalar_num(thr_info$threshold),
+          threshold_source = thr_info$source,
+          fit_type = NA_character_,
+          intercept = NA_real_,
+          slope = NA_real_,
+          quadratic = NA_real_,
+          r_squared = NA_real_,
+          rmse = NA_real_,
+          n_points = NA_integer_,
+          handover_lower = NA_real_,
+          handover_upper = NA_real_,
+          calibrated = FALSE
+        )
+        next
+      }
+
+      cal_res <- cal_out$result
+      coefs <- unname(as.numeric(cal_res$coefficients))
+      fit_type_res <- as.character(cal_res$fit_type)[1L]
+      intercept <- if (length(coefs) >= 1L) coefs[1L] else NA_real_
+      slope <- if (length(coefs) >= 2L) coefs[2L] else NA_real_
+      is_quad <- identical(fit_type_res, "quadratic")
+      quadratic <- if (is_quad && length(coefs) >= 3L) {
+        coefs[3L]
+      } else {
+        NA_real_
+      }
+
+      raw_vh <- v$vh_cm_hr[row_idx]
+      vh_cal[row_idx] <- if (is_quad) {
+        intercept + slope * raw_vh + quadratic * raw_vh^2
+      } else {
+        intercept + slope * raw_vh
+      }
+
+      hw <- cal_res$handover_window
+      hw_lower <- if (!is.null(hw) && length(hw) >= 1L) {
+        as.numeric(hw[1L])
+      } else {
+        NA_real_
+      }
+      hw_upper <- if (!is.null(hw) && length(hw) >= 2L) {
+        as.numeric(hw[2L])
+      } else {
+        NA_real_
+      }
+
+      res_thr <- if (
+        !is.null(cal_res$threshold) && length(cal_res$threshold) == 1L
+      ) {
+        as.numeric(cal_res$threshold)
+      } else {
+        scalar_num(thr_info$threshold)
+      }
+
+      cal_data[pair_key] <- list(cal_res$calibration_data)
+      fit_rows[[length(fit_rows) + 1L]] <- list(
+        sensor_position = sensor,
+        method = method,
+        threshold = res_thr,
+        threshold_source = thr_info$source,
+        fit_type = fit_type_res,
+        intercept = intercept,
+        slope = slope,
+        quadratic = quadratic,
+        r_squared = scalar_num(cal_res$r_squared),
+        rmse = scalar_num(cal_res$rmse),
+        n_points = scalar_int(cal_res$n_points),
+        handover_lower = hw_lower,
+        handover_upper = hw_upper,
+        calibrated = TRUE
+      )
+    }
+  }
+
+  fits <- fits_tibble(fit_rows)
+
+  if (nrow(fits) == 0L) {
+    stop(
+      sprintf(
+        "No method could be calibrated: no sensor contains both %s and %s.",
+        primary, paste(secondary, collapse = ", ")
+      ),
+      call. = FALSE
+    )
+  }
+
+  if (!any(fits$calibrated)) {
+    stop(
+      sprintf(
+        "No method could be calibrated: %s",
+        paste(failure_reasons, collapse = "; ")
+      ),
+      call. = FALSE
+    )
+  }
+
+  v$vh_cal_cm_hr <- vh_cal
+  v <- refresh_vh_current(v)
+  keep_cols <- intersect(velocity_schema()$column, names(v))
+  x$velocity <- v[, keep_cols, drop = FALSE]
+
+  if (length(failed_idx) > 0L) {
+    flag_keys <- data.frame(
+      pulse_id = v$pulse_id[failed_idx],
+      method = v$method[failed_idx],
+      sensor_position = v$sensor_position[failed_idx],
+      stringsAsFactors = FALSE
+    )
+    x <- add_flags(
+      x,
+      keys = flag_keys,
+      flag = "WARNING",
+      reason = "not_calibrated",
+      step = "calibrate_methods"
+    )
+  }
+
+  x$calibration <- list(
+    primary = primary,
+    regression = regression,
+    fits = fits,
+    comparisons = comparisons,
+    data = cal_data
+  )
+
+  x <- record_step(x, "calibrate_methods", args = args)
+  validate_sapflow(x)
+}
+
+#' Validate resolved scalar calibration arguments
+#'
+#' @keywords internal
+#' @noRd
+check_calibration_args <- function(regression,
+                                       handover_pct,
+                                       fit,
+                                       min_points) {
+  if (
+    !is.character(regression) ||
+      length(regression) != 1L ||
+      is.na(regression) ||
+      !(regression %in% c("segmented", "enhanced"))
+  ) {
+    stop(
+      "'regression' must be either \"segmented\" or \"enhanced\".",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.character(fit) ||
+      length(fit) != 1L ||
+      is.na(fit) ||
+      !(fit %in% c("auto", "linear", "quadratic"))
+  ) {
+    stop(
+      "'fit' must be \"auto\", \"linear\", or \"quadratic\".",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.numeric(handover_pct) ||
+      length(handover_pct) != 1L ||
+      !is.finite(handover_pct) ||
+      handover_pct <= 0 ||
+      handover_pct > 1
+  ) {
+    stop(
+      "'handover_pct' must be a single finite number in (0, 1].",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.numeric(min_points) ||
+      length(min_points) != 1L ||
+      !is.finite(min_points) ||
+      min_points < 1
+  ) {
+    stop(
+      "'min_points' must be a single finite number >= 1.",
+      call. = FALSE
+    )
+  }
+
+  invisible(TRUE)
+}
+
+#' Validate primary and secondary method selections
+#'
+#' @keywords internal
+#' @noRd
+check_secondary_methods <- function(secondary, primary, methods_present) {
+  if (!(primary %in% methods_present)) {
+    stop(
+      sprintf(
+        "Primary method '%s' is not present in velocity data.",
+        primary
+      ),
+      call. = FALSE
+    )
+  }
+
+  if (is.null(secondary)) {
+    secondary <- setdiff(methods_present, primary)
+    if (length(secondary) == 0L) {
+      stop(
+        sprintf(
+          "Only %s is present, so there is nothing to calibrate.",
+          primary
+        ),
+        call. = FALSE
+      )
+    }
+    return(secondary)
+  }
+
+  if (!is.character(secondary) || length(secondary) == 0L || anyNA(secondary)) {
+    stop(
+      "'secondary' must be NULL or a non-empty character vector of method names.",
+      call. = FALSE
+    )
+  }
+
+  secondary <- unique(secondary)
+
+  if (primary %in% secondary) {
+    stop(
+      sprintf(
+        "Secondary methods cannot include the primary method '%s'.",
+        primary
+      ),
+      call. = FALSE
+    )
+  }
+
+  missing_methods <- setdiff(secondary, methods_present)
+  if (length(missing_methods) > 0L) {
+    stop(
+      sprintf(
+        "Requested secondary method(s) not present in data: %s.",
+        paste(missing_methods, collapse = ", ")
+      ),
+      call. = FALSE
+    )
+  }
+
+  secondary
+}
+
+#' Validate the threshold argument
+#'
+#' @keywords internal
+#' @noRd
+check_threshold_arg <- function(threshold) {
+  if (is.null(threshold)) {
+    return(invisible(TRUE))
+  }
+
+  if (!is.numeric(threshold) || length(threshold) == 0L) {
+    stop(
+      "'threshold' must be NULL, a positive number, or a named numeric vector.",
+      call. = FALSE
+    )
+  }
+
+  if (any(!is.finite(threshold)) || any(threshold <= 0)) {
+    stop(
+      "All 'threshold' values must be finite positive numbers.",
+      call. = FALSE
+    )
+  }
+
+  nms <- names(threshold)
+  if (is.null(nms)) {
+    if (length(threshold) != 1L) {
+      stop(
+        "An unnamed 'threshold' must be a single positive number.",
+        call. = FALSE
+      )
+    }
+  } else {
+    if (anyNA(nms) || any(!nzchar(nms))) {
+      stop(
+        "All entries in a named 'threshold' vector must have non-empty names.",
+        call. = FALSE
+      )
+    }
+    if (anyDuplicated(nms) > 0L) {
+      stop(
+        "Names in 'threshold' must be unique.",
+        call. = FALSE
+      )
+    }
+  }
+
+  invisible(TRUE)
+}
+
+#' Look up a manual threshold for a sensor and method pair
+#'
+#' @keywords internal
+#' @noRd
+manual_threshold_for <- function(threshold, sensor, method) {
+  if (is.null(threshold)) {
+    return(NULL)
+  }
+
+  nms <- names(threshold)
+  if (is.null(nms)) {
+    return(unname(as.numeric(threshold[1L])))
+  }
+
+  pair_key <- paste0(sensor, "_", method)
+  if (pair_key %in% nms) {
+    return(unname(as.numeric(threshold[[pair_key]])))
+  }
+  if (method %in% nms) {
+    return(unname(as.numeric(threshold[[method]])))
+  }
+
+  NULL
+}
+
+#' Resolve threshold for one sensor and method pair
+#'
+#' @keywords internal
+#' @noRd
+pair_threshold <- function(v,
+                                    primary,
+                                    method,
+                                    sensor,
+                                    threshold,
+                                    regression,
+                                    fallback_threshold) {
+  manual_thr <- manual_threshold_for(threshold, sensor, method)
+  if (!is.null(manual_thr)) {
+    return(list(
+      threshold = manual_thr,
+      source = "manual",
+      comparison = NULL
+    ))
+  }
+
+  comp_out <- tryCatch(
+    list(
+      result = suppressMessages(
+        if (identical(regression, "segmented")) {
+          compare_methods_segmented(
+            vh_corrected = v,
+            primary_method = primary,
+            secondary_method = method,
+            sensor_position = sensor,
+            create_plots = FALSE,
+            verbose = FALSE,
+            velocity_col = "vh_cm_hr"
+          )
+        } else {
+          compare_methods_enhanced(
+            vh_corrected = v,
+            primary_method = primary,
+            secondary_method = method,
+            sensor_position = sensor,
+            try_quadratic = TRUE,
+            velocity_col = "vh_cm_hr",
+            verbose = FALSE
+          )
+        }
+      ),
+      error = NULL
+    ),
+    error = function(e) {
+      list(result = NULL, error = conditionMessage(e))
+    }
+  )
+
+  bp <- if (!is.null(comp_out$result)) comp_out$result$breakpoint else NA_real_
+  if (is.numeric(bp) && length(bp) == 1L && is.finite(bp)) {
+    return(list(
+      threshold = unname(as.numeric(bp)),
+      source = regression,
+      comparison = comp_out$result
+    ))
+  }
+
+  warning(
+    sprintf(
+      paste0(
+        "Could not estimate breakpoint for %s (%s); ",
+        "using fallback threshold of %g cm hr^-1."
+      ),
+      method, sensor, fallback_threshold
+    ),
+    call. = FALSE
+  )
+
+  list(
+    threshold = unname(as.numeric(fallback_threshold)),
+    source = "fallback",
+    comparison = comp_out$result
+  )
+}
+
+#' Assemble the calibration fits tibble
+#'
+#' @keywords internal
+#' @noRd
+fits_tibble <- function(rows) {
+  tibble::tibble(
+    sensor_position = vapply(rows, `[[`, character(1L), "sensor_position"),
+    method = vapply(rows, `[[`, character(1L), "method"),
+    threshold = vapply(rows, `[[`, numeric(1L), "threshold"),
+    threshold_source = vapply(rows, `[[`, character(1L), "threshold_source"),
+    fit_type = vapply(rows, `[[`, character(1L), "fit_type"),
+    intercept = vapply(rows, `[[`, numeric(1L), "intercept"),
+    slope = vapply(rows, `[[`, numeric(1L), "slope"),
+    quadratic = vapply(rows, `[[`, numeric(1L), "quadratic"),
+    r_squared = vapply(rows, `[[`, numeric(1L), "r_squared"),
+    rmse = vapply(rows, `[[`, numeric(1L), "rmse"),
+    n_points = vapply(rows, `[[`, integer(1L), "n_points"),
+    handover_lower = vapply(rows, `[[`, numeric(1L), "handover_lower"),
+    handover_upper = vapply(rows, `[[`, numeric(1L), "handover_upper"),
+    calibrated = vapply(rows, `[[`, logical(1L), "calibrated")
+  )
+}
+
+#' Coerce a value to a length-one numeric scalar
+#'
+#' @keywords internal
+#' @noRd
+scalar_num <- function(val) {
+  if (is.null(val) || length(val) == 0L) {
+    return(NA_real_)
+  }
+  unname(as.numeric(val)[1L])
+}
+
+#' Coerce a value to a length-one integer scalar
+#'
+#' @keywords internal
+#' @noRd
+scalar_int <- function(val) {
+  if (is.null(val) || length(val) == 0L) {
+    return(NA_integer_)
+  }
+  unname(as.integer(val)[1L])
+}
