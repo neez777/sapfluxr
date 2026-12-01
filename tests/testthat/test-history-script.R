@@ -13,7 +13,7 @@ test_that("begin_step() reports unmet prerequisites", {
   x <- make_sapflow()
   expect_error(sapfluxr:::begin_step(x, "correct_spacing"), "find_zero_flow")
   expect_error(sapfluxr:::begin_step(x, "calibrate_methods"), "two velocity methods")
-  expect_error(sapfluxr:::begin_step(x, "correct_wound"), "wood properties")
+  expect_error(sapfluxr:::begin_step(x, "calc_flux_density"), "wood properties")
   expect_error(sapfluxr:::begin_step(x, "no_such_step"), "Unknown step")
   expect_silent(sapfluxr:::begin_step(x, "find_zero_flow"))
 })

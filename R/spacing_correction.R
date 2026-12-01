@@ -47,7 +47,7 @@
 #'   anchors (stable, manual or cut-stem approaches).
 #' @references
 #' Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-#' @seealso [find_zero_flow()]
+#' @seealso [find_zero_flow()], [correct_wound()]
 #' @export
 #'
 #' @examples

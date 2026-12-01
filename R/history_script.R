@@ -56,7 +56,7 @@ step_registry <- function() {
       order = 60,
       columns = c("vh_wound_cm_hr", "wound_b", "wound_diameter_cm", "peclet"),
       slots = character(),
-      requires = function(x) c(needs_velocity(x), needs_wood(x))),
+      requires = needs_velocity),
     calibrate_methods = list(
       order = 70, columns = "vh_cal_cm_hr", slots = "calibration",
       requires = function(x) {

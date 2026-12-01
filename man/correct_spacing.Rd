@@ -79,5 +79,5 @@ range(velocity(x)$zero_offset_cm_hr)
 Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
 }
 \seealso{
-\code{\link[=find_zero_flow]{find_zero_flow()}}
+\code{\link[=find_zero_flow]{find_zero_flow()}}, \code{\link[=correct_wound]{correct_wound()}}
 }
