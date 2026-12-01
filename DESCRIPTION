@@ -35,7 +35,6 @@ Imports:
     R6,
     progressr (>= 0.13.0),
     yaml (>= 2.3.0),
-    patchwork (>= 1.1.0),
     ggplot2 (>= 3.4.0),
     changepoint (>= 2.2.0),
     segmented (>= 1.6.0),

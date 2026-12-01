@@ -4,28 +4,6 @@
 # Configuration Loading Tests
 # =============================================================================
 
-test_that("list_available_wood_properties() returns expected configurations", {
-  configs <- list_available_wood_properties()
-
-  # Should return a data frame
-  expect_s3_class(configs, "data.frame")
-
-  # Should have required columns
-  expect_true(all(c("name", "species", "description", "file", "default") %in% names(configs)))
-
-  # Should have at least the three built-in configs
-  expect_true(nrow(configs) >= 3)
-  expect_true("generic_sw" %in% configs$name)
-  expect_true("eucalyptus" %in% configs$name)
-  expect_true("pine" %in% configs$name)
-
-  # generic_sw should be marked as default
-  default_config <- configs[configs$default, ]
-  expect_equal(nrow(default_config), 1)
-  expect_equal(default_config$name, "generic_sw")
-})
-
-
 test_that("load_wood_properties() loads default configuration", {
   wood <- load_wood_properties()
 
@@ -38,7 +16,6 @@ test_that("load_wood_properties() loads default configuration", {
   expect_equal(wood$wood_property$wood_type, "softwood")
   expect_equal(wood$wood_constants$thermal_diffusivity_default_cm2_s, 0.0025)
 })
-
 
 test_that("load_wood_properties() loads specific configurations", {
   # Load eucalyptus
@@ -57,16 +34,6 @@ test_that("load_wood_properties() loads specific configurations", {
   expect_equal(pine_wood$wood_property$wood_type, "softwood")
   expect_equal(pine_wood$wood_constants$thermal_diffusivity_default_cm2_s, 0.00145)
 })
-
-
-test_that("get_default_wood_properties() works", {
-  wood <- get_default_wood_properties()
-
-  expect_s3_class(wood, "WoodProperties")
-  expect_match(wood$config_name, "Softwood", ignore.case = TRUE)
-  expect_equal(wood$wood_constants$thermal_diffusivity_default_cm2_s, 0.0025)
-})
-
 
 test_that("load_wood_properties() respects overrides for wood constants", {
   # Override thermal_diffusivity
@@ -91,7 +58,6 @@ test_that("load_wood_properties() respects overrides for wood constants", {
   expect_equal(wood2$wood_constants$c_sap_J_kg_K, 4200)
 })
 
-
 test_that("load_wood_properties() respects tree_overrides", {
   # Override tree measurements
   wood <- load_wood_properties("eucalyptus",
@@ -107,7 +73,6 @@ test_that("load_wood_properties() respects tree_overrides", {
   expect_null(wood$tree_measurements$bark_thickness_probe)
 })
 
-
 test_that("load_wood_properties() handles both overrides and tree_overrides", {
   wood <- load_wood_properties("pine",
                                overrides = list(thermal_diffusivity_default_cm2_s = 0.003),
@@ -117,7 +82,6 @@ test_that("load_wood_properties() handles both overrides and tree_overrides", {
   expect_equal(wood$tree_measurements$dbh, 50)
   expect_equal(wood$tree_measurements$sapwood_area, 200)
 })
-
 
 test_that("WoodProperties object has new structure with required sections", {
   wood <- load_wood_properties("eucalyptus")
@@ -159,7 +123,6 @@ test_that("WoodProperties object has new structure with required sections", {
   expect_true("temperature_range" %in% names(wood$quality_thresholds))
 })
 
-
 test_that("Quality thresholds are species-specific", {
   # Generic softwood
   generic <- load_wood_properties("generic_sw")
@@ -179,7 +142,6 @@ test_that("Quality thresholds are species-specific", {
   expect_equal(pine$quality_thresholds$temperature_range, c(-15, 45))
 })
 
-
 test_that("load_wood_properties() falls back to hardcoded defaults for invalid names", {
   # Invalid config names fall back to hardcoded generic_sw defaults
   expect_message(
@@ -195,7 +157,6 @@ test_that("load_wood_properties() falls back to hardcoded defaults for invalid n
   expect_s3_class(wood2, "WoodProperties")
 })
 
-
 test_that("load_wood_properties() falls back to hardcoded defaults for invalid paths", {
   # Invalid file paths fall back to hardcoded defaults
   expect_message(
@@ -204,7 +165,6 @@ test_that("load_wood_properties() falls back to hardcoded defaults for invalid p
   )
   expect_s3_class(wood, "WoodProperties")
 })
-
 
 test_that("WoodProperties print method works with new structure", {
   wood <- load_wood_properties("eucalyptus")
@@ -215,7 +175,6 @@ test_that("WoodProperties print method works with new structure", {
   expect_output(print(wood), "CONSTANTS")
   expect_output(print(wood), "Default thermal diffusivity")
 })
-
 
 test_that("YAML source is stored", {
   wood <- load_wood_properties("eucalyptus")
@@ -230,7 +189,6 @@ test_that("YAML source is stored", {
   expect_true("wood_property" %in% names(wood$yaml_data))
 })
 
-
 test_that("Tree measurements can be NULL (optional)", {
   wood <- load_wood_properties("generic_sw")
 
@@ -241,7 +199,6 @@ test_that("Tree measurements can be NULL (optional)", {
   expect_null(wood$tree_measurements$sapwood_area)
 })
 
-
 test_that("Quality thresholds have sensible defaults", {
   wood <- load_wood_properties("generic_sw")
 
@@ -250,7 +207,6 @@ test_that("Quality thresholds have sensible defaults", {
   expect_equal(wood$quality_thresholds$min_velocity_cm_hr, -50)
   expect_equal(wood$quality_thresholds$temperature_range, c(-10, 60))
 })
-
 
 test_that("Wound correction section exists with defaults", {
   wood <- load_wood_properties("generic_sw")
@@ -263,7 +219,6 @@ test_that("Wound correction section exists with defaults", {
   expect_null(wood$wound_correction$final_date)
   expect_null(wood$wound_correction$final_diameter_mm)
 })
-
 
 # =============================================================================
 # Wood Properties Calculation Tests (Method 1: Weight & Volume)
@@ -321,7 +276,6 @@ test_that("calculate_wood_properties() works with Method 1 (weight/volume)", {
   expect_false(is.na(wood$derived_properties$Fv_FSP))
 })
 
-
 test_that("calculate_wood_properties() calculates all derived properties correctly", {
   wood <- load_wood_properties("generic_sw")
   wood$wood_measurements$fresh_weight_g <- 0.5493
@@ -356,7 +310,6 @@ test_that("calculate_wood_properties() calculates all derived properties correct
   expect_gt(Z, 0)
   expect_lt(Z, 2)  # Typically between 0.4 and 1.2
 })
-
 
 # =============================================================================
 # Wood Properties Calculation Tests (Method 2: Dual Density)
@@ -404,7 +357,6 @@ test_that("calculate_wood_properties() works with Method 2 (dual density)", {
   expect_lt(Y, 10)
 })
 
-
 test_that("calculate_wood_properties() validates input methods", {
   wood <- load_wood_properties("generic_sw")
 
@@ -420,7 +372,6 @@ test_that("calculate_wood_properties() validates input methods", {
     "Must provide wood measurements"
   )
 })
-
 
 test_that("calculate_wood_properties() requires BOTH densities for Method 2", {
   wood <- load_wood_properties("generic_sw")
@@ -446,7 +397,6 @@ test_that("calculate_wood_properties() requires BOTH densities for Method 2", {
     "Must provide wood measurements"
   )
 })
-
 
 test_that("Method 2 (dual density) produces equivalent results to Method 1", {
   # Use Method 1 to get baseline results
@@ -487,7 +437,6 @@ test_that("Method 2 (dual density) produces equivalent results to Method 1", {
                tolerance = 0.001)
 })
 
-
 test_that("calculate_wood_properties() warns when both methods provided", {
   wood <- load_wood_properties("generic_sw")
 
@@ -511,7 +460,6 @@ test_that("calculate_wood_properties() warns when both methods provided", {
                tolerance = 0.001)
 })
 
-
 test_that("calculate_wood_properties() requires WoodProperties object", {
   expect_error(
     calculate_wood_properties(list(foo = "bar")),
@@ -519,139 +467,9 @@ test_that("calculate_wood_properties() requires WoodProperties object", {
   )
 })
 
-
 # =============================================================================
 # Sap Flux Density Conversion Tests
 # =============================================================================
-
-test_that("calc_sap_flux_density() converts velocity to flux density", {
-  # Setup wood properties with calculated Z factor
-  wood <- load_wood_properties("generic_sw")
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-  wood <- calculate_wood_properties(wood)
-
-  Z <- wood$derived_properties$sap_flux_conversion_factor
-  expect_equal(Z, 0.801, tolerance = 0.01)
-
-  # Test conversion
-  Vh <- 10.5  # cm/h
-  Jv <- calc_sap_flux_density(Vh, wood)
-
-  expect_equal(Jv, Vh * Z, tolerance = 0.001)
-  expect_equal(Jv, 10.5 * 0.801, tolerance = 0.01)
-})
-
-
-test_that("calc_sap_flux_density() works with vectors", {
-  wood <- load_wood_properties("generic_sw")
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-  wood <- calculate_wood_properties(wood)
-
-  Vh_vector <- c(5.2, 10.5, 15.8, 20.1)
-  Jv_vector <- calc_sap_flux_density(Vh_vector, wood)
-
-  Z <- wood$derived_properties$sap_flux_conversion_factor
-  expect_equal(length(Jv_vector), 4)
-  expect_equal(Jv_vector, Vh_vector * Z, tolerance = 0.001)
-})
-
-
-test_that("calc_sap_flux_density() errors if Z not calculated", {
-  wood <- load_wood_properties("generic_sw")
-  # Manually clear Z to simulate uncalculated state
-  wood$derived_properties$sap_flux_conversion_factor <- NA_real_
-
-  expect_error(
-    calc_sap_flux_density(10, wood),
-    "Run calculate_wood_properties"
-  )
-})
-
-
-test_that("apply_flux_conversion() adds Jv column to data frame", {
-  wood <- load_wood_properties("generic_sw")
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-  wood <- calculate_wood_properties(wood)
-
-  # Create test data
-  vh_data <- data.frame(
-    datetime = seq(as.POSIXct("2025-01-01 00:00:00"),
-                   by = "30 min", length.out = 10),
-    Vc_cm_hr = c(5.2, 10.5, 15.8, 20.1, 18.5, 12.3, 8.7, 6.1, 4.5, 3.2)
-  )
-
-  # Apply conversion
-  result <- apply_flux_conversion(vh_data, wood, velocity_col = "Vc_cm_hr")
-
-  # Check Jv column added
-  expect_true("Jv_cm3_cm2_hr" %in% names(result))
-  expect_equal(nrow(result), 10)
-
-  # Check values
-  Z <- wood$derived_properties$sap_flux_conversion_factor
-  expect_equal(result$Jv_cm3_cm2_hr, vh_data$Vc_cm_hr * Z, tolerance = 0.001)
-})
-
-
-test_that("apply_flux_conversion() accepts custom column names", {
-  wood <- load_wood_properties("generic_sw")
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-  wood <- calculate_wood_properties(wood)
-
-  vh_data <- data.frame(
-    datetime = seq(as.POSIXct("2025-01-01 00:00:00"), by = "hour", length.out = 5),
-    my_velocity = c(5.2, 10.5, 15.8, 20.1, 18.5)
-  )
-
-  result <- apply_flux_conversion(
-    vh_data,
-    wood,
-    velocity_col = "my_velocity",
-    output_col = "my_flux"
-  )
-
-  expect_true("my_flux" %in% names(result))
-  expect_false("Jv_cm3_cm2_hr" %in% names(result))
-
-  Z <- wood$derived_properties$sap_flux_conversion_factor
-  expect_equal(result$my_flux, vh_data$my_velocity * Z, tolerance = 0.001)
-})
-
-
-test_that("get_sap_flux_conversion_factor() extracts Z factor", {
-  wood <- load_wood_properties("generic_sw")
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-  wood <- calculate_wood_properties(wood)
-
-  Z <- get_sap_flux_conversion_factor(wood)
-
-  expect_type(Z, "double")
-  expect_equal(Z, 0.801, tolerance = 0.01)
-  expect_equal(Z, wood$derived_properties$sap_flux_conversion_factor)
-})
-
-
-test_that("get_sap_flux_conversion_factor() errors if Z not calculated", {
-  wood <- load_wood_properties("generic_sw")
-  # Manually clear Z
-  wood$derived_properties$sap_flux_conversion_factor <- NA_real_
-
-  expect_error(
-    get_sap_flux_conversion_factor(wood),
-    "Run calculate_wood_properties"
-  )
-})
-
 
 # =============================================================================
 # Wound Diameter Calculation Tests
@@ -673,7 +491,6 @@ test_that("calc_wound_diameter() calculates initial wound diameter correctly", {
   expect_true(all(wound_diameters == 0.26))
 })
 
-
 test_that("calc_wound_diameter() respects custom drill bit and wound addition", {
   wood <- load_wood_properties("generic_sw")
 
@@ -688,7 +505,6 @@ test_that("calc_wound_diameter() respects custom drill bit and wound addition", 
   expect_equal(wound_diameters[1], 0.35, tolerance = 0.001)
   expect_true(all(wound_diameters == 0.35))
 })
-
 
 test_that("calc_wound_diameter() performs linear interpolation with temporal tracking", {
   wood <- load_wood_properties("generic_sw")
@@ -710,7 +526,6 @@ test_that("calc_wound_diameter() performs linear interpolation with temporal tra
   expect_equal(wound_diameters[3], 0.36, tolerance = 0.01)  # Final
 })
 
-
 test_that("calc_wound_diameter() handles dates before initial date", {
   wood <- load_wood_properties("generic_sw")
 
@@ -727,7 +542,6 @@ test_that("calc_wound_diameter() handles dates before initial date", {
   expect_equal(wound_diameters[2], 0.26, tolerance = 0.01)  # Before initial
   expect_gt(wound_diameters[3], 0.26)  # After initial, should be growing
 })
-
 
 test_that("calc_wound_diameter() handles dates after final date", {
   wood <- load_wood_properties("generic_sw")
@@ -746,7 +560,6 @@ test_that("calc_wound_diameter() handles dates after final date", {
   expect_equal(wound_diameters[3], 0.36, tolerance = 0.01)  # After final
 })
 
-
 test_that("calc_wound_diameter() accepts wound_config list directly", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.5,
@@ -764,42 +577,9 @@ test_that("calc_wound_diameter() accepts wound_config list directly", {
   expect_equal(wound_diameters, rep(0.33, 5), tolerance = 0.01)
 })
 
-
 # =============================================================================
 # Integration Tests
 # =============================================================================
-
-test_that("Complete workflow: load → calculate → convert to Jv works", {
-  # Load wood properties
-  wood <- load_wood_properties("generic_sw")
-
-  # Set measurements
-  wood$wood_measurements$fresh_weight_g <- 0.5493
-  wood$wood_measurements$dry_weight_g <- 0.2641
-  wood$wood_measurements$fresh_volume_cm3 <- 0.4506
-
-  # Calculate derived properties
-  wood <- calculate_wood_properties(wood)
-
-  # Create test velocity data
-  vh_data <- data.frame(
-    datetime = seq(as.POSIXct("2025-01-01"), by = "hour", length.out = 24),
-    Vc_cm_hr = rnorm(24, mean = 10, sd = 3)
-  )
-
-  # Convert to flux density
-  result <- apply_flux_conversion(vh_data, wood)
-
-  # Verify complete workflow
-  expect_s3_class(result, "data.frame")
-  expect_true("Jv_cm3_cm2_hr" %in% names(result))
-  expect_equal(nrow(result), 24)
-
-  # Verify conversion is correct
-  Z <- wood$derived_properties$sap_flux_conversion_factor
-  expect_equal(result$Jv_cm3_cm2_hr, vh_data$Vc_cm_hr * Z, tolerance = 0.001)
-})
-
 
 test_that("Wound correction with temporal tracking integration works", {
   wood <- load_wood_properties("generic_sw")

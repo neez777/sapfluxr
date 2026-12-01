@@ -502,3 +502,61 @@ zero_flow_cut_stem <- function(x, reference, cut_time, settle_hours) {
                               from = start, to = max(data$datetime[after])),
        parameters = list(cut_time = cut_time, settle_hours = settle_hours))
 }
+
+#' Filter by Minimum Spacing
+#'
+#' Ensures minimum spacing between selected dates, keeping those with lowest values.
+#'
+#' @param dates Vector of candidate dates
+#' @param values Values corresponding to dates (lower is better)
+#' @param min_spacing_days Minimum days between selected dates
+#'
+#' @return Integer vector of indices to keep
+#' @keywords internal
+#' @noRd
+filter_stable_by_spacing <- function(dates, values, min_spacing_days) {
+  if (length(dates) <= 1) {
+    return(seq_along(dates))
+  }
+
+  selected_indices <- integer(0)
+  candidates_remaining <- seq_along(dates)
+
+  while (length(candidates_remaining) > 0) {
+    # Select candidate with lowest value
+    values_remaining <- values[candidates_remaining]
+    best_local_idx <- which.min(values_remaining)[1]
+
+    # which.min() returns integer(0) when every value is NA, so best_local_idx
+    # becomes NA and nothing below can remove anything. Left unhandled this
+    # spins forever, pinning a core and growing selected_indices without bound:
+    # a hang with no error, which is far harder to diagnose than a failure.
+    if (is.na(best_local_idx)) {
+      break
+    }
+
+    best_idx <- candidates_remaining[best_local_idx]
+
+    # Add to selected
+    selected_indices <- c(selected_indices, best_idx)
+
+    # Remove candidates within min_spacing_days
+    best_date <- dates[best_idx]
+    date_diffs <- abs(as.numeric(difftime(dates[candidates_remaining], best_date, units = "days")))
+
+    # Always drop the candidate just selected. Testing the distance alone keeps
+    # it whenever min_spacing_days <= 0 (its own distance is 0), and keeps any
+    # NA distance as NA, either of which stops the loop from terminating.
+    keep <- !is.na(date_diffs) & date_diffs >= min_spacing_days
+    keep[best_local_idx] <- FALSE
+    candidates_remaining <- candidates_remaining[keep]
+  }
+
+  # Sort by date order
+  selected_indices <- sort(selected_indices)
+
+  return(selected_indices)
+}
+
+# Print Methods -----------------------------------------------------------
+

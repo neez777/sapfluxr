@@ -145,3 +145,13 @@ config_value <- function(x, path, default) {
 resolve_arg <- function(value, x, path) {
   if (is.null(value)) config_value(x, path) else value
 }
+
+#' Get a package-default analysis setting by dotted key
+#'
+#' @param key Dot-separated path, for example `"becker_edwards.a0"`.
+#' @return The setting's value.
+#' @keywords internal
+#' @noRd
+get_analysis_param <- function(key) {
+  config_value(config_defaults(), key)
+}

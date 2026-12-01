@@ -10,15 +10,34 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// extract_numbers_from_records_cpp
-NumericMatrix extract_numbers_from_records_cpp(CharacterVector records, int expected_numbers_per_record);
-RcppExport SEXP _sapfluxr_extract_numbers_from_records_cpp(SEXP recordsSEXP, SEXP expected_numbers_per_recordSEXP) {
+// identify_gaps_cpp
+List identify_gaps_cpp(NumericVector datetimes, NumericVector vh_values, LogicalVector is_na);
+RcppExport SEXP _sapfluxr_identify_gaps_cpp(SEXP datetimesSEXP, SEXP vh_valuesSEXP, SEXP is_naSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< CharacterVector >::type records(recordsSEXP);
-    Rcpp::traits::input_parameter< int >::type expected_numbers_per_record(expected_numbers_per_recordSEXP);
-    rcpp_result_gen = Rcpp::wrap(extract_numbers_from_records_cpp(records, expected_numbers_per_record));
+    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type is_na(is_naSEXP);
+    rcpp_result_gen = Rcpp::wrap(identify_gaps_cpp(datetimes, vh_values, is_na));
+    return rcpp_result_gen;
+END_RCPP
+}
+// interpolate_all_gaps_cpp
+List interpolate_all_gaps_cpp(NumericVector vh_values, NumericVector datetimes, IntegerVector gap_starts, IntegerVector gap_ends, NumericVector gap_durations, double max_gap_hours, std::string method, int window_size);
+RcppExport SEXP _sapfluxr_interpolate_all_gaps_cpp(SEXP vh_valuesSEXP, SEXP datetimesSEXP, SEXP gap_startsSEXP, SEXP gap_endsSEXP, SEXP gap_durationsSEXP, SEXP max_gap_hoursSEXP, SEXP methodSEXP, SEXP window_sizeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type gap_starts(gap_startsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type gap_ends(gap_endsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type gap_durations(gap_durationsSEXP);
+    Rcpp::traits::input_parameter< double >::type max_gap_hours(max_gap_hoursSEXP);
+    Rcpp::traits::input_parameter< std::string >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< int >::type window_size(window_sizeSEXP);
+    rcpp_result_gen = Rcpp::wrap(interpolate_all_gaps_cpp(vh_values, datetimes, gap_starts, gap_ends, gap_durations, max_gap_hours, method, window_size));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -36,14 +55,28 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// extract_datetimes_cpp
-CharacterVector extract_datetimes_cpp(CharacterVector records);
-RcppExport SEXP _sapfluxr_extract_datetimes_cpp(SEXP recordsSEXP) {
+// detect_outliers_rolling_mean_cpp
+IntegerVector detect_outliers_rolling_mean_cpp(NumericVector vh_values, int window, double threshold);
+RcppExport SEXP _sapfluxr_detect_outliers_rolling_mean_cpp(SEXP vh_valuesSEXP, SEXP windowSEXP, SEXP thresholdSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< CharacterVector >::type records(recordsSEXP);
-    rcpp_result_gen = Rcpp::wrap(extract_datetimes_cpp(records));
+    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
+    Rcpp::traits::input_parameter< int >::type window(windowSEXP);
+    Rcpp::traits::input_parameter< double >::type threshold(thresholdSEXP);
+    rcpp_result_gen = Rcpp::wrap(detect_outliers_rolling_mean_cpp(vh_values, window, threshold));
+    return rcpp_result_gen;
+END_RCPP
+}
+// detect_rate_of_change_outliers_cpp
+IntegerVector detect_rate_of_change_outliers_cpp(NumericVector vh_values, double max_change);
+RcppExport SEXP _sapfluxr_detect_rate_of_change_outliers_cpp(SEXP vh_valuesSEXP, SEXP max_changeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
+    Rcpp::traits::input_parameter< double >::type max_change(max_changeSEXP);
+    rcpp_result_gen = Rcpp::wrap(detect_rate_of_change_outliers_cpp(vh_values, max_change));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -131,122 +164,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// detect_outliers_rolling_mean_cpp
-IntegerVector detect_outliers_rolling_mean_cpp(NumericVector vh_values, int window, double threshold);
-RcppExport SEXP _sapfluxr_detect_outliers_rolling_mean_cpp(SEXP vh_valuesSEXP, SEXP windowSEXP, SEXP thresholdSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< int >::type window(windowSEXP);
-    Rcpp::traits::input_parameter< double >::type threshold(thresholdSEXP);
-    rcpp_result_gen = Rcpp::wrap(detect_outliers_rolling_mean_cpp(vh_values, window, threshold));
-    return rcpp_result_gen;
-END_RCPP
-}
-// detect_rate_of_change_outliers_cpp
-IntegerVector detect_rate_of_change_outliers_cpp(NumericVector vh_values, double max_change);
-RcppExport SEXP _sapfluxr_detect_rate_of_change_outliers_cpp(SEXP vh_valuesSEXP, SEXP max_changeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< double >::type max_change(max_changeSEXP);
-    rcpp_result_gen = Rcpp::wrap(detect_rate_of_change_outliers_cpp(vh_values, max_change));
-    return rcpp_result_gen;
-END_RCPP
-}
-// identify_gaps_cpp
-List identify_gaps_cpp(NumericVector datetimes, NumericVector vh_values, LogicalVector is_na);
-RcppExport SEXP _sapfluxr_identify_gaps_cpp(SEXP datetimesSEXP, SEXP vh_valuesSEXP, SEXP is_naSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< LogicalVector >::type is_na(is_naSEXP);
-    rcpp_result_gen = Rcpp::wrap(identify_gaps_cpp(datetimes, vh_values, is_na));
-    return rcpp_result_gen;
-END_RCPP
-}
-// interpolate_linear_cpp
-NumericVector interpolate_linear_cpp(NumericVector vh_values, NumericVector datetimes, int gap_start, int gap_end);
-RcppExport SEXP _sapfluxr_interpolate_linear_cpp(SEXP vh_valuesSEXP, SEXP datetimesSEXP, SEXP gap_startSEXP, SEXP gap_endSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< int >::type gap_start(gap_startSEXP);
-    Rcpp::traits::input_parameter< int >::type gap_end(gap_endSEXP);
-    rcpp_result_gen = Rcpp::wrap(interpolate_linear_cpp(vh_values, datetimes, gap_start, gap_end));
-    return rcpp_result_gen;
-END_RCPP
-}
-// interpolate_weighted_cpp
-NumericVector interpolate_weighted_cpp(NumericVector vh_values, NumericVector datetimes, int gap_start, int gap_end, int window_size);
-RcppExport SEXP _sapfluxr_interpolate_weighted_cpp(SEXP vh_valuesSEXP, SEXP datetimesSEXP, SEXP gap_startSEXP, SEXP gap_endSEXP, SEXP window_sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< int >::type gap_start(gap_startSEXP);
-    Rcpp::traits::input_parameter< int >::type gap_end(gap_endSEXP);
-    Rcpp::traits::input_parameter< int >::type window_size(window_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(interpolate_weighted_cpp(vh_values, datetimes, gap_start, gap_end, window_size));
-    return rcpp_result_gen;
-END_RCPP
-}
-// interpolate_all_gaps_cpp
-List interpolate_all_gaps_cpp(NumericVector vh_values, NumericVector datetimes, IntegerVector gap_starts, IntegerVector gap_ends, NumericVector gap_durations, double max_gap_hours, std::string method, int window_size);
-RcppExport SEXP _sapfluxr_interpolate_all_gaps_cpp(SEXP vh_valuesSEXP, SEXP datetimesSEXP, SEXP gap_startsSEXP, SEXP gap_endsSEXP, SEXP gap_durationsSEXP, SEXP max_gap_hoursSEXP, SEXP methodSEXP, SEXP window_sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type gap_starts(gap_startsSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type gap_ends(gap_endsSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type gap_durations(gap_durationsSEXP);
-    Rcpp::traits::input_parameter< double >::type max_gap_hours(max_gap_hoursSEXP);
-    Rcpp::traits::input_parameter< std::string >::type method(methodSEXP);
-    Rcpp::traits::input_parameter< int >::type window_size(window_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(interpolate_all_gaps_cpp(vh_values, datetimes, gap_starts, gap_ends, gap_durations, max_gap_hours, method, window_size));
-    return rcpp_result_gen;
-END_RCPP
-}
-// prefilter_flagged_rows_cpp
-List prefilter_flagged_rows_cpp(CharacterVector quality_flags, CharacterVector flags_to_interpolate, Nullable<CharacterVector> method_col, Nullable<CharacterVector> sensor_col);
-RcppExport SEXP _sapfluxr_prefilter_flagged_rows_cpp(SEXP quality_flagsSEXP, SEXP flags_to_interpolateSEXP, SEXP method_colSEXP, SEXP sensor_colSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< CharacterVector >::type quality_flags(quality_flagsSEXP);
-    Rcpp::traits::input_parameter< CharacterVector >::type flags_to_interpolate(flags_to_interpolateSEXP);
-    Rcpp::traits::input_parameter< Nullable<CharacterVector> >::type method_col(method_colSEXP);
-    Rcpp::traits::input_parameter< Nullable<CharacterVector> >::type sensor_col(sensor_colSEXP);
-    rcpp_result_gen = Rcpp::wrap(prefilter_flagged_rows_cpp(quality_flags, flags_to_interpolate, method_col, sensor_col));
-    return rcpp_result_gen;
-END_RCPP
-}
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sapfluxr_extract_numbers_from_records_cpp", (DL_FUNC) &_sapfluxr_extract_numbers_from_records_cpp, 2},
+    {"_sapfluxr_identify_gaps_cpp", (DL_FUNC) &_sapfluxr_identify_gaps_cpp, 3},
+    {"_sapfluxr_interpolate_all_gaps_cpp", (DL_FUNC) &_sapfluxr_interpolate_all_gaps_cpp, 8},
     {"_sapfluxr_parse_ict_records_cpp", (DL_FUNC) &_sapfluxr_parse_ict_records_cpp, 4},
-    {"_sapfluxr_extract_datetimes_cpp", (DL_FUNC) &_sapfluxr_extract_datetimes_cpp, 1},
+    {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
+    {"_sapfluxr_detect_rate_of_change_outliers_cpp", (DL_FUNC) &_sapfluxr_detect_rate_of_change_outliers_cpp, 2},
     {"_sapfluxr_calc_hrm_cpp", (DL_FUNC) &_sapfluxr_calc_hrm_cpp, 6},
     {"_sapfluxr_calc_mhr_cpp", (DL_FUNC) &_sapfluxr_calc_mhr_cpp, 8},
     {"_sapfluxr_preprocess_pulse_data_cpp", (DL_FUNC) &_sapfluxr_preprocess_pulse_data_cpp, 7},
     {"_sapfluxr_calc_tmax_coh_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_coh_cpp, 6},
     {"_sapfluxr_calc_tmax_klu_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_klu_cpp, 7},
-    {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
-    {"_sapfluxr_detect_rate_of_change_outliers_cpp", (DL_FUNC) &_sapfluxr_detect_rate_of_change_outliers_cpp, 2},
-    {"_sapfluxr_identify_gaps_cpp", (DL_FUNC) &_sapfluxr_identify_gaps_cpp, 3},
-    {"_sapfluxr_interpolate_linear_cpp", (DL_FUNC) &_sapfluxr_interpolate_linear_cpp, 4},
-    {"_sapfluxr_interpolate_weighted_cpp", (DL_FUNC) &_sapfluxr_interpolate_weighted_cpp, 5},
-    {"_sapfluxr_interpolate_all_gaps_cpp", (DL_FUNC) &_sapfluxr_interpolate_all_gaps_cpp, 8},
-    {"_sapfluxr_prefilter_flagged_rows_cpp", (DL_FUNC) &_sapfluxr_prefilter_flagged_rows_cpp, 4},
     {NULL, NULL, 0}
 };
 

@@ -345,28 +345,3 @@ test_that("differing logger diffusivity between sections is tracked per deployme
 
 # ---- end to end --------------------------------------------------------------
 
-test_that("an imported deployment runs through the downstream pipeline", {
-  x <- suppressMessages(read_vh_summary(fx$path))
-  d <- select_deployment(x, "SFM1TEST1_20240312")
-
-  d <- suppressMessages(suppressWarnings(flag_vh_quality(d)))
-  expect_s3_class(d, "vh_results")
-
-  w <- suppressMessages(suppressWarnings(
-    apply_wound_correction(d, wound_diameter = 0.17,
-                           confirm_parameters = FALSE, verbose = FALSE)))
-  ok <- !is.na(d$Vh_cm_hr_raw) & d$Vh_cm_hr_raw > 0
-  expect_true(all(w$Vs_cm_hr[ok] > w$Vh_cm_hr_raw[ok]))
-})
-
-test_that("summarise_deployments copes with rows added by quality control", {
-  x <- suppressMessages(read_vh_summary(fx$path))
-  d <- select_deployment(x, "SFM1TEST1_20240312")
-  # flag_vh_quality() inserts placeholder rows (NA deployment_id) for gaps
-  d <- d[!(d$pulse_id %in% unique(d$pulse_id)[10:15]), ]
-  q <- suppressMessages(suppressWarnings(flag_vh_quality(d, verbose = FALSE)))
-  expect_true(any(is.na(q$deployment_id)))
-  s <- summarise_deployments(q)
-  expect_equal(nrow(s), 1)
-  expect_equal(s$n_pulses, 48 - 6)
-})

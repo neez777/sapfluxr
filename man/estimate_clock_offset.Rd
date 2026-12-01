@@ -64,7 +64,7 @@ is often marked inconclusive.
 est <- estimate_clock_offset(weather$datetime, weather$air_temp_c,
                              latitude = -31.95, longitude = 115.85,
                              signal = "air_temperature")
-format_utc_offset(est$utc_offset)
+est$utc_offset
 }
 
 }

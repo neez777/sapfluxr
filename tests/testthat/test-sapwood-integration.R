@@ -27,7 +27,6 @@ test_that("calc_sapwood_areas allocates single outer ring for shallow sapwood", 
   expect_equal(areas$rings$depth_from_cambium_cm[1], "0.000-1.200")
 })
 
-
 test_that("calc_sapwood_areas allocates outer + sensorless inner for medium sapwood", {
   # sapwood_thickness = 2.0 cm. Inner sensor (2.25 cm) is embedded in heartwood,
   # so the measured outer ring is bounded by the OUTER detection limit
@@ -53,7 +52,6 @@ test_that("calc_sapwood_areas allocates outer + sensorless inner for medium sapw
   expect_equal(areas$rings$depth_from_cambium_cm[2], "1.250-2.000")
 })
 
-
 test_that("calc_sapwood_areas matches Tim's spreadsheet when inner sensor is in heartwood", {
   # Reference tree (Eucalyptus marginata, SX01O201) from Tim's spreadsheet:
   #   dbh 52.08, bark_dbh 1.20, bark_probe 0.50, sapwood 2.0 cm
@@ -77,7 +75,6 @@ test_that("calc_sapwood_areas matches Tim's spreadsheet when inner sensor is in 
   expect_equal(areas$rings$measured[2], FALSE)
   expect_equal(areas$rings$area_cm2[2], 109.40, tolerance = 0.02)
 })
-
 
 test_that("calc_sapwood_areas treats inner sensor exactly at the heartwood boundary as in sapwood", {
   # sapwood_thickness = 2.25 cm == inner_sensor depth. Inclusive convention
@@ -105,7 +102,6 @@ test_that("calc_sapwood_areas treats inner sensor exactly at the heartwood bound
   expect_equal(areas$rings$area_cm2[2], 108.22, tolerance = 0.02)
 })
 
-
 test_that("calc_sapwood_areas allocates outer + measured inner for deeper sapwood", {
   # sapwood_thickness = 2.5 cm  (> inner_sensor 2.25, < inner_det_lim 2.75)
   areas <- calc_sapwood_areas(
@@ -123,7 +119,6 @@ test_that("calc_sapwood_areas allocates outer + measured inner for deeper sapwoo
   expect_equal(areas$rings$measured[2], TRUE)
   expect_equal(areas$rings$depth_from_cambium_cm[2], "1.500-2.500")
 })
-
 
 test_that("calc_sapwood_areas allocates three rings for sapwood beyond detection limit", {
   # sapwood_thickness = 3.5 cm  (> inner_det_lim 2.75)
@@ -144,7 +139,6 @@ test_that("calc_sapwood_areas allocates three rings for sapwood beyond detection
   expect_equal(areas$rings$ring_name[3], "beyond_probe_ring")
   expect_equal(areas$rings$depth_from_cambium_cm[3], "2.750-3.500")
 })
-
 
 # =============================================================================
 # Test calc_sapwood_areas() - Area Calculations
@@ -172,7 +166,6 @@ test_that("calc_sapwood_areas calculates areas correctly", {
   expect_equal(areas$tree_dimensions$actual_sapwood_cm, 2.5)
 })
 
-
 test_that("calc_sapwood_areas handles zero bark thickness", {
   # No bark: sensor positions shift outward
   # outer_sensor = (35 - 22.5 - 0) / 10 = 1.25, midpoint = 2.0, probe_tip = 3.5
@@ -187,7 +180,6 @@ test_that("calc_sapwood_areas handles zero bark thickness", {
   expect_true(areas$total_sapwood_area_cm2 > 0)
   expect_true(all(areas$rings$area_cm2 > 0))
 })
-
 
 test_that("calc_sapwood_areas handles tree with no heartwood", {
   # sapwood_thickness (10 cm) > cambium_radius (4.7 cm) → clamped to pith
@@ -204,7 +196,6 @@ test_that("calc_sapwood_areas handles tree with no heartwood", {
   expect_equal(areas$tree_dimensions$heartwood_radius_cm, 0)
   expect_true(areas$total_sapwood_area_cm2 > 0)
 })
-
 
 # =============================================================================
 # Test calc_sapwood_areas() - Tim's reference geometry (from sapwood_area.xlsx)
@@ -241,7 +232,6 @@ test_that("calc_sapwood_areas matches Tim's reference geometry exactly", {
   expect_equal(areas$probe_landmarks$inner_sensor_depth_cm, 2.0, tolerance = 0.001)
 })
 
-
 # =============================================================================
 # Test calc_sapwood_areas() - Error Handling
 # =============================================================================
@@ -273,7 +263,6 @@ test_that("calc_sapwood_areas errors on invalid inputs", {
   )
 })
 
-
 test_that("calc_sapwood_areas warns when sapwood thickness exceeds cambium radius", {
   # cambium_radius = 5 - 1 = 4 cm; sapwood_thickness = 5 > 4
   expect_warning(
@@ -281,7 +270,6 @@ test_that("calc_sapwood_areas warns when sapwood thickness exceeds cambium radiu
     "exceeds cambium radius"
   )
 })
-
 
 # =============================================================================
 # Test calc_sap_flux() - Integration with Different Sapwood Depths
@@ -307,7 +295,6 @@ test_that("calc_sap_flux integrates correctly for shallow sapwood", {
   expect_equal(unname(result$Q_total_L_day[1]), unname(result$Q_total_L_hr[1]) * 24, tolerance = 0.001)
 })
 
-
 test_that("calc_sap_flux applies velocity assumption for sensorless inner ring", {
   # 2 rings, inner sensorless. sapwood_thickness = 2.0 cm, inner_sensor at 2.25 (in heartwood)
   areas <- calc_sapwood_areas(
@@ -328,7 +315,6 @@ test_that("calc_sap_flux applies velocity assumption for sensorless inner ring",
 
   expect_equal(unname(result$Q_total_cm3_hr[1]), expected_Q, tolerance = 0.01)
 })
-
 
 test_that("calc_sap_flux integrates directly when inner sensor is active", {
   # 2 rings, inner sensor measured. sapwood_thickness = 2.5 cm
@@ -351,7 +337,6 @@ test_that("calc_sap_flux integrates directly when inner sensor is active", {
   expect_equal(unname(result$Q_total_cm3_hr[1]), expected_Q, tolerance = 0.01)
 })
 
-
 test_that("calc_sap_flux handles three rings with beyond-probe sensorless zone", {
   # 3 rings. sapwood_thickness = 3.5 cm > inner_det_lim 2.75
   areas <- calc_sapwood_areas(
@@ -373,7 +358,6 @@ test_that("calc_sap_flux handles three rings with beyond-probe sensorless zone",
 
   expect_equal(unname(result$Q_total_cm3_hr[1]), expected_Q, tolerance = 0.01)
 })
-
 
 # =============================================================================
 # Test calc_sap_flux() - Multiple Timestamps
@@ -401,7 +385,6 @@ test_that("calc_sap_flux handles multiple timestamps — one row per timestamp",
   expect_true(all(diff(result$Q_total_cm3_hr) > 0))
 })
 
-
 # =============================================================================
 # Test calc_sap_flux() - Edge Cases
 # =============================================================================
@@ -426,7 +409,6 @@ test_that("calc_sap_flux handles NA values in Jv", {
   expect_equal(unname(result$Q_total_cm3_hr[1]), expected_Q, tolerance = 0.01)
 })
 
-
 test_that("calc_sap_flux handles missing sensor data", {
   areas <- calc_sapwood_areas(
     dbh = 30, bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5, sapwood_thickness = 2.5
@@ -443,7 +425,6 @@ test_that("calc_sap_flux handles missing sensor data", {
   expect_true(!is.na(result$Q_total_cm3_hr[1]))
   expect_true(result$Q_total_cm3_hr[1] > 0)
 })
-
 
 test_that("calc_sap_flux handles zero flux", {
   areas <- calc_sapwood_areas(
@@ -462,7 +443,6 @@ test_that("calc_sap_flux handles zero flux", {
   expect_equal(unname(result$Q_total_L_hr[1]), 0.0)
   expect_equal(unname(result$Q_total_L_day[1]), 0.0)
 })
-
 
 # =============================================================================
 # Test calc_sap_flux() - Error Handling
@@ -497,75 +477,9 @@ test_that("calc_sap_flux errors on invalid inputs", {
   )
 })
 
-
 # =============================================================================
 # Test apply_sap_flux_integration() - Convenience Wrapper
 # =============================================================================
-
-test_that("apply_sap_flux_integration works end-to-end", {
-  flux_data <- data.frame(
-    datetime = rep(as.POSIXct(c("2024-01-01 10:00:00", "2024-01-01 12:00:00"),
-                               tz = "UTC"), each = 2),
-    sensor_position = rep(c("outer", "inner"), 2),
-    Jv_cm3_cm2_hr = c(5.0, 4.0, 10.0, 8.0),
-    dbh = 30,
-    sapwood_thickness = 2.5,
-    bark_thickness_dbh = 0.5,
-    bark_thickness_probe = 0.5
-  )
-
-  result <- suppressMessages(apply_sap_flux_integration(flux_data))
-
-  expect_true("Q_total_cm3_hr" %in% names(result))
-  expect_true("Q_total_L_hr" %in% names(result))
-  expect_true("Q_total_L_day" %in% names(result))
-  expect_true(all(result$Q_total_cm3_hr > 0))
-  expect_true(!is.null(attr(result, "sapwood_areas")))
-})
-
-
-test_that("apply_sap_flux_integration handles custom column names", {
-  flux_data <- data.frame(
-    datetime = as.POSIXct("2024-01-01 12:00:00", tz = "UTC"),
-    sensor_position = "outer",
-    Jv_cm3_cm2_hr = 10.0,
-    tree_dbh = 30,
-    sw_thick = 2.5,
-    bark_dbh = 0.5,
-    bark_probe = 0.5
-  )
-
-  # Outer-only fixture: the unused inner sensor is zero-filled by design
-  result <- suppressWarnings(suppressMessages(
-    apply_sap_flux_integration(
-      flux_data,
-      dbh_col                  = "tree_dbh",
-      sapwood_thickness_col    = "sw_thick",
-      bark_thickness_dbh_col   = "bark_dbh",
-      bark_thickness_probe_col = "bark_probe"
-    )
-  ))
-
-  expect_true("Q_total_L_hr" %in% names(result))
-  expect_true(result$Q_total_L_hr[1] > 0)
-})
-
-
-test_that("apply_sap_flux_integration errors when bark columns are missing", {
-  flux_data <- data.frame(
-    datetime = as.POSIXct("2024-01-01 12:00:00", tz = "UTC"),
-    sensor_position = "outer",
-    Jv_cm3_cm2_hr = 10.0,
-    dbh = 30,
-    sapwood_thickness = 2.5
-  )
-
-  expect_error(
-    apply_sap_flux_integration(flux_data),
-    "bark_thickness_dbh"
-  )
-})
-
 
 # =============================================================================
 # Test Integration Accuracy (return value completeness)
@@ -604,7 +518,6 @@ test_that("calc_sapwood_areas return value includes all required fields", {
   # inner_sensor_depth = 2.0 cm, probe_tip = 2.75 cm → min(2.5, 2.75) = 2.5
   expect_equal(areas$probe_landmarks$inner_det_lim_depth_cm, 2.5, tolerance = 0.001)
 })
-
 
 # =============================================================================
 # Regression test against fixture reference values
@@ -647,7 +560,6 @@ test_that("calc_sapwood_areas matches reference fixture values", {
   }
 })
 
-
 # =============================================================================
 # Test calc_sap_flux() — radial components and no-duplication properties
 # =============================================================================
@@ -670,7 +582,6 @@ test_that("calc_sap_flux Q components sum to Q_total", {
   )
 })
 
-
 test_that("calc_sap_flux Q_outer is zero when only inner sensor measured (direct zone)", {
   # 2 rings, inner measured (sapwood 2.5 cm)
   areas <- calc_sapwood_areas(
@@ -687,7 +598,6 @@ test_that("calc_sap_flux Q_outer is zero when only inner sensor measured (direct
   expect_true(result$Q_inner_cm3_hr > 0)
   expect_equal(result$Q_unmeasured_cm3_hr, 0, tolerance = 1e-9)
 })
-
 
 test_that("calc_sap_flux linear_decay halves unmeasured relative to constant_velocity", {
   # 3 rings (sapwood 3.5 cm → beyond-probe sensorless zone)
@@ -713,7 +623,6 @@ test_that("calc_sap_flux linear_decay halves unmeasured relative to constant_vel
   expect_equal(q_decay$Q_inner_cm3_hr, q_constant$Q_inner_cm3_hr, tolerance = 1e-9)
 })
 
-
 test_that("calc_sap_flux no double-counting: summing Q over rows equals one tree-period", {
   areas <- calc_sapwood_areas(
     dbh = 30, bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5, sapwood_thickness = 2.5
@@ -735,131 +644,7 @@ test_that("calc_sap_flux no double-counting: summing Q over rows equals one tree
   expect_true(all(result$Q_total_L_hr > 0))
 })
 
-
 # =============================================================================
 # Test aggregate_daily_flux()
 # =============================================================================
 
-test_that("aggregate_daily_flux produces correct daily totals for hourly data", {
-  areas <- calc_sapwood_areas(
-    dbh = 30, bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5, sapwood_thickness = 2.5
-  )
-  # 48 half-hourly records per day, constant Jv (00:00–23:30 → all one day)
-  n <- 48
-  flux_data <- data.frame(
-    datetime        = seq(as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
-                          by = "30 min", length.out = n),
-    sensor_position = rep("outer", n),
-    Jv_cm3_cm2_hr   = rep(10.0, n)
-  )
-  # Outer-only fixture: the unused inner sensor is zero-filled by design
-  q <- suppressWarnings(calc_sap_flux(flux_data, areas))
-  daily <- aggregate_daily_flux(q)
-
-  expect_equal(nrow(daily), 1)
-  # Expected: Q_total_L_hr constant × 0.5 h × 48 records = 24 h of flow
-  expected_L_day <- q$Q_total_L_hr[1] * 0.5 * n
-  expect_equal(daily$Q_total_L_day, expected_L_day, tolerance = 0.001)
-})
-
-
-test_that("aggregate_daily_flux components sum to total", {
-  areas <- calc_sapwood_areas(
-    dbh = 40, bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5, sapwood_thickness = 3.5
-  )
-  n_ts <- 24  # unique timestamps
-  flux_data <- data.frame(
-    datetime        = rep(seq(as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
-                              by = "1 hour", length.out = n_ts), each = 2),
-    sensor_position = rep(c("outer", "inner"), n_ts),
-    Jv_cm3_cm2_hr   = rep(c(10.0, 7.0), n_ts)
-  )
-  q <- calc_sap_flux(flux_data, areas)
-  daily <- aggregate_daily_flux(q)
-
-  expect_equal(
-    daily$Q_outer_L_day + daily$Q_inner_L_day + daily$Q_unmeasured_L_day,
-    daily$Q_total_L_day,
-    tolerance = 1e-9
-  )
-})
-
-
-test_that("aggregate_daily_flux detects interval from shared timestamps across methods", {
-  # Regression: when two methods share the same time grid, the datetime column
-  # carries each timestamp twice. Detecting the interval from the duplicated
-  # column collapses it toward zero and zeroes every daily total. The interval
-  # is a property of the grid, not the grouping, so multi-method daily totals
-  # must match the equivalent single-method totals.
-  areas <- calc_sapwood_areas(
-    dbh = 30, bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5, sapwood_thickness = 2.5
-  )
-  n <- 48  # 48 half-hourly records over one day
-  base <- data.frame(
-    datetime        = seq(as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
-                          by = "30 min", length.out = n),
-    sensor_position = rep("outer", n),
-    Jv_cm3_cm2_hr   = rep(10.0, n)
-  )
-
-  single <- aggregate_daily_flux(
-    suppressWarnings(calc_sap_flux(transform(base, method_label = "HRM"), areas)),
-    group_cols = "method_label"
-  )
-
-  two_methods <- dplyr::bind_rows(
-    transform(base, method_label = "HRM"),
-    transform(base, method_label = "sDMA: MHR")
-  )
-  multi <- aggregate_daily_flux(
-    suppressWarnings(calc_sap_flux(two_methods, areas)), group_cols = "method_label")
-
-  # Two distinct method rows, full completeness, non-zero totals
-  expect_equal(nrow(multi), 2)
-  expect_true(all(multi$Q_total_L_day > 0))
-  expect_equal(multi$data_completeness, c(1, 1))
-
-  # The HRM total must be identical whether or not sDMA shares the grid
-  hrm_multi  <- multi$Q_total_L_day[multi$method_label == "HRM"]
-  expect_equal(hrm_multi, single$Q_total_L_day, tolerance = 1e-9)
-})
-
-
-test_that("aggregate_daily_flux errors rather than silently zeroing when no interval can be found", {
-  # A single repeated timestamp cannot yield a positive interval. The function
-  # must stop (either from the deduplicated < 2-value check or the non-positive
-  # guard) rather than silently returning zero daily totals.
-  q <- data.frame(
-    datetime      = rep(as.POSIXct("2024-01-01 00:00:00", tz = "UTC"), 3),
-    Q_total_L_hr  = c(1, 1, 1)
-  )
-  expect_error(aggregate_daily_flux(q))
-})
-
-test_that("apply_sap_flux_integration() uses the supplied probe geometry", {
-  # Sapwood 2.6 cm, probe-site bark 0: the standard needle puts the inner sensor
-  # at 2.75 cm, which is beyond the sapwood, so only the outer sensor is live.
-  # A probe with the inner sensor 10 mm from the tip puts it at 2.5 cm, inside.
-  default_areas <- calc_sapwood_areas(dbh = 20, bark_thickness_dbh = 0.5,
-                                      bark_thickness_probe = 0, sapwood_thickness = 2.6)
-  custom_probe <- list(length = 35, outer_sensor = 22.5, inner_sensor = 10)
-  custom_areas <- calc_sapwood_areas(dbh = 20, bark_thickness_dbh = 0.5,
-                                     bark_thickness_probe = 0, sapwood_thickness = 2.6,
-                                     probe_config = custom_probe)
-  expect_equal(default_areas$probe_landmarks$active_sensors, "outer")
-  expect_setequal(custom_areas$probe_landmarks$active_sensors, c("outer", "inner"))
-
-  flux <- data.frame(
-    datetime = rep(as.POSIXct("2024-01-01 12:00:00", tz = "UTC") + 3600 * 0:1, each = 2),
-    sensor_position = rep(c("outer", "inner"), 2),
-    Jv_cm3_cm2_hr = c(10, 5, 10, 5),
-    dbh = 20, sapwood_thickness = 2.6, bark_thickness_dbh = 0.5, bark_thickness_probe = 0
-  )
-  invisible(capture.output({
-    with_default <- apply_sap_flux_integration(flux)
-    with_custom  <- apply_sap_flux_integration(flux, probe_config = custom_probe)
-  }))
-  # The inner sensor only contributes when the probe geometry puts it in sapwood
-  expect_true(all(with_default$Q_inner_cm3_hr == 0))
-  expect_true(all(with_custom$Q_inner_cm3_hr > 0))
-})

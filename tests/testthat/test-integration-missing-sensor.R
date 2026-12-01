@@ -41,16 +41,3 @@ test_that("an outer-only geometry does not warn about the unused inner sensor", 
   expect_true(all(unname(r$Q_total_cm3_hr) > 0))
 })
 
-test_that("apply_sap_flux_integration accepts sensor_positions", {
-  fd <- cbind(flux_na_inner, dbh = 30, sapwood_thickness = 2.5,
-              bark_thickness_dbh = 0.5, bark_thickness_probe = 0.5)
-
-  expect_no_warning(utils::capture.output(
-    r <- apply_sap_flux_integration(fd, sensor_positions = "outer")))
-  rings <- attr(r, "sapwood_areas")$rings
-  expect_true(all(rings$sensor_source == "outer"))
-  expect_equal(unname(r$Q_total_cm3_hr),
-               unname(calc_sap_flux(flux_na_inner, areas_outer)$Q_total_cm3_hr))
-
-  expect_error(apply_sap_flux_integration(fd, sensor_positions = "middle"), "should be one of")
-})

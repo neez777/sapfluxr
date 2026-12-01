@@ -28,7 +28,7 @@
 #' site_standard_tz("Australia/Perth")
 #' site_standard_tz("Australia/Sydney")
 #'
-#' @seealso [format_utc_offset()], [apply_clock_offset()]
+#' @seealso [apply_clock_offset()]
 #' @export
 site_standard_tz <- function(tz, years = NULL) {
   offsets <- tz_offsets_hours(tz, years)
@@ -66,8 +66,9 @@ site_standard_tz <- function(tz, years = NULL) {
 #' @examples
 #' standard_utc_offset("Australia/Sydney")
 #'
-#' @seealso [site_standard_tz()], [format_utc_offset()]
-#' @export
+#' @seealso [site_standard_tz()]
+#' @keywords internal
+#' @noRd
 standard_utc_offset <- function(tz, years = NULL) {
   min(tz_offsets_hours(tz, years))
 }
@@ -101,7 +102,8 @@ tz_offsets_hours <- function(tz, years = NULL) {
 #' format_utc_offset(c(8, -3.5, 0))
 #'
 #' @seealso [site_standard_tz()]
-#' @export
+#' @keywords internal
+#' @noRd
 format_utc_offset <- function(hours) {
   total_min <- round(abs(hours) * 60)
   out <- sprintf("UTC%s%02d:%02d", ifelse(hours < 0, "-", "+"),
@@ -258,7 +260,7 @@ shift_posix_columns <- function(df, utc_offset, tz) {
 #' est <- estimate_clock_offset(weather$datetime, weather$air_temp_c,
 #'                              latitude = -31.95, longitude = 115.85,
 #'                              signal = "air_temperature")
-#' format_utc_offset(est$utc_offset)
+#' est$utc_offset
 #' }
 #'
 #' @seealso [apply_clock_offset()]

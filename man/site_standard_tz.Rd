@@ -33,5 +33,5 @@ site_standard_tz("Australia/Sydney")
 
 }
 \seealso{
-\code{\link[=format_utc_offset]{format_utc_offset()}}, \code{\link[=apply_clock_offset]{apply_clock_offset()}}
+\code{\link[=apply_clock_offset]{apply_clock_offset()}}
 }

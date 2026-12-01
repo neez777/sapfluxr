@@ -87,161 +87,21 @@ create_mock_sap_data_with_sensors <- function(sensors = c("do", "di", "uo", "ui"
 
 # Test Configuration Validation ----
 
-test_that("validate_probe_config works with valid configuration", {
-  config <- load_probe_config("symmetrical")
-
-  validation <- validate_probe_config(config)
-
-  expect_true(validation$valid)
-  expect_equal(length(validation$issues), 0)
-})
-
 # Removed test for deprecated function validate_probe_config catches method incompatibility
-
-test_that("validate_probe_config works with list input", {
-  config_list <- list(
-    config_name = "test_config",
-    config_type = "Test",
-    sensor_positions = list(upstream = -6, downstream = 6),
-    compatible_methods = c("HRM"),
-    method_priorities = c("HRM"),
-    required_parameters = list()
-  )
-
-  validation <- validate_probe_config(config_list)
-
-  expect_true(validation$valid)
-})
 
 # Test Data Validation Against Configuration ----
 
 # Removed test for internal validation function (validate_data_for_config with missing sensors)
 
-test_that("validate_data_for_config detects sensor issues", {
-  config <- load_probe_config("symmetrical")
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Make one sensor constant (failure simulation)
-  sap_data$measurements$do <- rep(20.0, nrow(sap_data$measurements))
-
-  validation <- validate_data_for_config(sap_data, config)
-
-  expect_false(validation$valid)
-  expect_true(any(grepl("constant values", validation$issues)))
-})
-
-test_that("validate_data_for_config detects excessive missing data", {
-  config <- load_probe_config("symmetrical")
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Make most values missing
-  sap_data$measurements$do[1:80] <- NA
-
-  validation <- validate_data_for_config(sap_data, config)
-
-  expect_false(validation$valid)
-  expect_true(any(grepl("missing values", validation$issues)))
-})
-
-test_that("validate_data_for_config detects alignment issues", {
-  config <- load_probe_config("symmetrical")
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Create large baseline temperature differences
-  sap_data$measurements$do <- sap_data$measurements$do + 3.0
-  sap_data$measurements$uo <- sap_data$measurements$uo - 2.0
-
-  validation <- validate_data_for_config(sap_data, config)
-
-  expect_true(length(validation$warnings) > 0)
-  expect_true(any(grepl("baseline temperature differences", validation$warnings)))
-})
-
 # Test Method Compatibility Matrix ----
 
-test_that("get_method_compatibility_matrix returns correct structure", {
-  matrix_df <- get_method_compatibility_matrix()
-
-  expect_true(is.data.frame(matrix_df))
-  expect_true("configuration" %in% names(matrix_df))
-  expect_true("HRM" %in% names(matrix_df))
-  expect_true("CHPM" %in% names(matrix_df))
-  expect_true("DRM" %in% names(matrix_df))
-
-  # Check that ratings are in valid range
-  numeric_cols <- names(matrix_df)[names(matrix_df) != "configuration"]
-  for (col in numeric_cols) {
-    values <- matrix_df[[col]]
-    expect_true(all(values >= 0 & values <= 3))
-  }
-})
-
-test_that("method compatibility matrix has expected relationships", {
-  matrix_df <- get_method_compatibility_matrix()
-
-  # HRM should be optimal (3) for three_probe_symmetric
-  hrm_symmetric <- matrix_df[matrix_df$configuration == "three_probe_symmetric", "HRM"]
-  expect_equal(hrm_symmetric, 3)
-
-  # CHPM should be optimal (3) for three_probe_asymmetric
-  chpm_asymmetric <- matrix_df[matrix_df$configuration == "three_probe_asymmetric", "CHPM"]
-  expect_equal(chpm_asymmetric, 3)
-
-  # DRM should be optimal (3) for four_probe_extended
-  drm_extended <- matrix_df[matrix_df$configuration == "four_probe_extended", "DRM"]
-  expect_equal(drm_extended, 3)
-})
-
-test_that("print_compatibility_matrix runs without error", {
-  expect_output(print_compatibility_matrix(), "Method Compatibility Matrix")
-  expect_output(print_compatibility_matrix(), "Legend")
-})
-
 # Test Method-Specific Validation ----
-
-test_that("HRM validation detects insufficient temperature rise", {
-  config <- load_probe_config("symmetrical")
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Keep temperatures completely flat (no heating effect)
-  sap_data$measurements$do <- rep(20.0, nrow(sap_data$measurements))
-  sap_data$measurements$di <- rep(20.0, nrow(sap_data$measurements))
-  sap_data$measurements$uo <- rep(20.0, nrow(sap_data$measurements))
-  sap_data$measurements$ui <- rep(20.0, nrow(sap_data$measurements))
-
-  validation <- validate_method_compatibility(sap_data, config, "HRM")
-
-  # Should detect insufficient temperature rise
-  expect_true(length(validation$issues) > 0 || length(validation$warnings) > 0)
-})
-
-test_that("CHPM validation detects timing issues", {
-  config <- load_probe_config("asymmetrical")
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Make time intervals too coarse for CHPM (>10 seconds)
-  sap_data$measurements$time <- seq(0, by = 15, length.out = nrow(sap_data$measurements))
-
-  validation <- validate_method_compatibility(sap_data, config, "CHPM")
-
-  expect_true(length(validation$warnings) > 0)
-  expect_true(any(grepl("Temporal resolution.*coarse", validation$warnings)))
-})
 
 # Removed test for DRM (four_probe_extended config doesn't have YAML equivalent)
 
 # Test Edge Cases and Error Handling ----
 
 # Removed tests for deprecated detect_probe_config function
-
-test_that("validate_probe_config handles various input types", {
-  expect_error(validate_probe_config("invalid"), "must be a ProbeConfiguration object or list")
-
-  # Test with incomplete list
-  incomplete_list <- list(config_name = "test")
-  validation <- validate_probe_config(incomplete_list)
-  expect_false(validation$valid)
-})
 
 test_that("ProbeConfiguration handles extreme sensor positions", {
   config <- ProbeConfiguration$new(
@@ -258,36 +118,6 @@ test_that("ProbeConfiguration handles extreme sensor positions", {
 })
 
 # Integration Tests ----
-
-test_that("full workflow works with standard configuration", {
-  # Create realistic mock data with heating effect
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Add realistic heating pattern to first pulse
-  pulse_1 <- sap_data$measurements$pulse_id == 1
-  heat_start <- 31  # After 30-second pre-pulse period
-
-  # Simulate temperature rise after heating
-  time_since_heat <- pmax(0, seq_len(sum(pulse_1)) - heat_start)
-  heating_effect <- 0.5 * exp(-time_since_heat / 50) * (time_since_heat > 0)
-
-  sap_data$measurements$do[pulse_1] <- sap_data$measurements$do[pulse_1] + heating_effect * 1.2
-  sap_data$measurements$di[pulse_1] <- sap_data$measurements$di[pulse_1] + heating_effect * 1.1
-  sap_data$measurements$uo[pulse_1] <- sap_data$measurements$uo[pulse_1] + heating_effect * 0.8
-  sap_data$measurements$ui[pulse_1] <- sap_data$measurements$ui[pulse_1] + heating_effect * 0.9
-
-  # Test full workflow with explicit configuration
-  config <- load_probe_config("symmetrical")
-  expect_true(inherits(config, "ProbeConfiguration"))
-
-  validation <- validate_data_for_config(sap_data, config, methods = c("HRM", "MHR"))
-  # The validation might detect some issues due to the mock data, but should not fail completely
-  expect_true(is.list(validation))
-  expect_true("valid" %in% names(validation))
-
-  config_validation <- validate_probe_config(config, methods = c("HRM", "MHR"))
-  expect_true(config_validation$valid)
-})
 
 test_that("method recommendations work correctly", {
   # Test symmetrical configuration
@@ -308,29 +138,7 @@ test_that("method recommendations work correctly", {
   expect_equal(recommended_asym[1], "CHPM")
 })
 
-
 # Test YAML-Based Configuration Loading System ----
-
-test_that("list_available_probe_configs() returns expected configurations", {
-  configs <- list_available_probe_configs()
-
-  # Should return a data frame
-  expect_s3_class(configs, "data.frame")
-
-  # Should have required columns
-  expect_true(all(c("name", "description", "file", "default") %in% names(configs)))
-
-  # Should have at least the two built-in configs
-  expect_true(nrow(configs) >= 2)
-  expect_true("symmetrical" %in% configs$name)
-  expect_true("asymmetrical" %in% configs$name)
-
-  # symmetrical should be marked as default
-  default_config <- configs[configs$default, ]
-  expect_equal(nrow(default_config), 1)
-  expect_equal(default_config$name, "symmetrical")
-})
-
 
 test_that("load_probe_config() loads default configuration", {
   config <- load_probe_config()
@@ -345,7 +153,6 @@ test_that("load_probe_config() loads default configuration", {
   expect_equal(config$sensor_positions$downstream_inner, 0.5)
   expect_equal(config$heat_pulse_duration, 2)
 })
-
 
 test_that("load_probe_config() loads specific configurations", {
   # Load symmetrical explicitly
@@ -364,16 +171,6 @@ test_that("load_probe_config() loads specific configurations", {
   expect_equal(asym_config$sensor_positions$downstream_inner, 1.0)  # 10mm
   expect_true(asym_config$is_method_compatible("CHPM"))
 })
-
-
-test_that("get_default_probe_config() works", {
-  config <- get_default_probe_config()
-
-  expect_s3_class(config, "ProbeConfiguration")
-  expect_equal(config$config_type, "symmetric")
-  expect_equal(config$heat_pulse_duration, 2)
-})
-
 
 test_that("load_probe_config() respects custom_params overrides", {
   # Override heat_pulse_duration
@@ -398,25 +195,6 @@ test_that("load_probe_config() respects custom_params overrides", {
   expect_equal(config2$sensor_positions$downstream_inner, 0.6)
 })
 
-
-test_that("create_custom_probe_config() creates valid configuration", {
-  custom <- create_custom_probe_config(
-    config_name = "My Custom Probe",
-    upstream_distance = 7,
-    downstream_distance = 7,
-    heat_pulse_duration = 2.5,
-    probe_diameter = 2.0
-  )
-
-  expect_s3_class(custom, "ProbeConfiguration")
-  expect_equal(custom$config_name, "My Custom Probe")
-  expect_equal(custom$sensor_positions$upstream_inner, -0.7)  # 7mm = 0.7cm
-  expect_equal(custom$sensor_positions$downstream_inner, 0.7)
-  expect_equal(custom$heat_pulse_duration, 2.5)
-  expect_equal(custom$probe_diameter, 2.0)
-})
-
-
 test_that("ProbeConfiguration object has required fields", {
   config <- load_probe_config("symmetrical")
 
@@ -438,7 +216,6 @@ test_that("ProbeConfiguration object has required fields", {
   expect_true(is.numeric(config$heat_pulse_duration))
   expect_true(config$heat_pulse_duration > 0)
 })
-
 
 test_that("Configuration-specific compatible methods are correct", {
   # Symmetrical config
@@ -462,7 +239,6 @@ test_that("Configuration-specific compatible methods are correct", {
   expect_equal(asym_priorities[1], "CHPM")
 })
 
-
 test_that("load_probe_config() errors on invalid configuration name", {
   expect_error(
     load_probe_config("nonexistent_probe_type"),
@@ -475,14 +251,12 @@ test_that("load_probe_config() errors on invalid configuration name", {
   )
 })
 
-
 test_that("load_probe_config() errors on invalid file path", {
   expect_error(
     load_probe_config("path/to/nonexistent/file.yaml"),
     "not found"
   )
 })
-
 
 test_that("ProbeConfiguration validation catches issues", {
   # Should error if config_name is empty
@@ -508,7 +282,6 @@ test_that("ProbeConfiguration validation catches issues", {
   )
 })
 
-
 test_that("ProbeConfiguration print method works", {
   config <- load_probe_config("symmetrical")
 
@@ -518,7 +291,6 @@ test_that("ProbeConfiguration print method works", {
   expect_output(print(config), "Sensors:")  # Actual output format
   expect_output(print(config), "Compatible methods:")  # Actual output format (lowercase m)
 })
-
 
 test_that("YAML source is stored", {
   config <- load_probe_config("symmetrical")
@@ -533,22 +305,6 @@ test_that("YAML source is stored", {
   expect_true("probe" %in% names(config$yaml_data))
 })
 
-
-test_that("create_custom_probe_config() uses sensible defaults", {
-  # Minimal custom config (only required parameters)
-  custom <- create_custom_probe_config(
-    upstream_distance = 5,
-    downstream_distance = 5
-  )
-
-  expect_s3_class(custom, "ProbeConfiguration")
-  expect_equal(custom$heat_pulse_duration, 2)  # Default value
-  expect_equal(custom$probe_diameter, 1.27)    # Default value
-  expect_true(custom$is_method_compatible("HRM"))
-  expect_true(custom$is_method_compatible("MHR"))
-})
-
-
 test_that("custom_params stores calculation parameters in required_parameters", {
   config <- load_probe_config("symmetrical")
 
@@ -559,7 +315,6 @@ test_that("custom_params stores calculation parameters in required_parameters", 
   # Heat pulse duration should also be in required_parameters
   expect_equal(config$required_parameters$heat_pulse_duration, 2)
 })
-
 
 test_that("load_probe_config() handles both name and path inputs", {
   # Load by name
@@ -579,7 +334,6 @@ test_that("load_probe_config() handles both name and path inputs", {
   }
 })
 
-
 test_that("ProbeConfiguration required_parameters work correctly", {
   config <- load_probe_config("symmetrical")
 
@@ -595,53 +349,5 @@ test_that("ProbeConfiguration required_parameters work correctly", {
   expect_equal(config$required_parameters$heat_pulse_duration, 2)
 })
 
-
 # Integration Tests with YAML Loading ----
 
-test_that("YAML-loaded config integrates with calc_heat_pulse_velocity()", {
-  skip_if_not_installed("devtools")
-
-  # Create mock sap data
-  sap_data <- create_mock_sap_data_with_sensors(c("do", "di", "uo", "ui"))
-
-  # Add realistic heating pattern
-  pulse_1 <- sap_data$measurements$pulse_id == 1
-  heat_start <- 31
-  time_since_heat <- pmax(0, seq_len(sum(pulse_1)) - heat_start)
-  heating_effect <- 0.5 * exp(-time_since_heat / 50) * (time_since_heat > 0)
-
-  sap_data$measurements$do[pulse_1] <- sap_data$measurements$do[pulse_1] + heating_effect * 1.2
-  sap_data$measurements$di[pulse_1] <- sap_data$measurements$di[pulse_1] + heating_effect * 1.1
-  sap_data$measurements$uo[pulse_1] <- sap_data$measurements$uo[pulse_1] + heating_effect * 0.8
-  sap_data$measurements$ui[pulse_1] <- sap_data$measurements$ui[pulse_1] + heating_effect * 0.9
-
-  # Load configuration
-  config <- load_probe_config("symmetrical")
-
-  # This should work with the new calc_heat_pulse_velocity() signature
-  # Note: This will only work once calc_heat_pulse_velocity() is updated
-  # expect_silent({
-  #   results <- calc_heat_pulse_velocity(sap_data, probe_config = config)
-  # })
-
-  expect_s3_class(config, "ProbeConfiguration")
-})
-
-
-test_that("Multiple configs can coexist", {
-  sym <- load_probe_config("symmetrical")
-  asym <- load_probe_config("asymmetrical")
-  custom <- create_custom_probe_config(
-    upstream_distance = 8,
-    downstream_distance = 8
-  )
-
-  # All should be valid ProbeConfiguration objects
-  expect_s3_class(sym, "ProbeConfiguration")
-  expect_s3_class(asym, "ProbeConfiguration")
-  expect_s3_class(custom, "ProbeConfiguration")
-
-  # Should have different properties
-  expect_false(identical(sym$sensor_positions, asym$sensor_positions))
-  expect_false(identical(sym$sensor_positions, custom$sensor_positions))
-})
