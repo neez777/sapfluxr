@@ -61,8 +61,8 @@ test_that("calc_velocity() records itself and can be rerun", {
   expect_identical(x$capabilities$methods, "HRM")
   expect_equal(x$tree$velocity_parameters$probe_spacing, 0.5)
 
-  expect_warning(y <- calc_velocity(x, methods = c("HRM", "MHR")),
-                 "removed the results of: calc_velocity")
+  # replacing its own result alone is not worth a warning
+  expect_no_warning(y <- calc_velocity(x, methods = c("HRM", "MHR")))
   expect_identical(steps(y)$step, c("sapflow", "calc_velocity"))
   expect_identical(sort(unique(y$velocity$method)), c("HRM", "MHR"))
 

@@ -47,8 +47,8 @@
 #' tree <- select_series(dendro, "e2")
 #' }
 #'
-#' @seealso [read_soil_moisture_data()], [summarise_logger_series()],
-#'   [select_series()], [apply_clock_offset()]
+#' @seealso `read_soil_moisture_data()`, `summarise_logger_series()`,
+#'   `select_series()`, [apply_clock_offset()]
 #' @keywords internal
 #' @noRd
 read_dendrometer_data <- function(file_path,
@@ -63,15 +63,15 @@ read_dendrometer_data <- function(file_path,
 #' Read soil moisture data
 #'
 #' Reads soil moisture logger files into the same tidy table as
-#' [read_dendrometer_data()]. Values stay in the logger's raw units; no
+#' `read_dendrometer_data()`. Values stay in the logger's raw units; no
 #' calibration to volumetric water content is applied. Soil moisture analysis
 #' is planned future work.
 #'
 #' @inheritParams read_dendrometer_data
 #'
-#' @return A `logger_series` tibble; see [read_dendrometer_data()].
+#' @return A `logger_series` tibble; see `read_dendrometer_data()`.
 #'
-#' @seealso [read_dendrometer_data()], [summarise_logger_series()]
+#' @seealso `read_dendrometer_data()`, `summarise_logger_series()`
 #' @keywords internal
 #' @noRd
 read_soil_moisture_data <- function(file_path,
@@ -256,13 +256,13 @@ finish_logger_series <- function(parsed, variable, format, file_path) {
 #' many carry a value, the usual interval, and whether it has temperatures.
 #' Use it to decide which series belong to the tree being analysed.
 #'
-#' @param x A `logger_series` table from [read_dendrometer_data()] or
-#'   [read_soil_moisture_data()].
+#' @param x A `logger_series` table from `read_dendrometer_data()` or
+#'   `read_soil_moisture_data()`.
 #'
 #' @return A data frame with columns `series`, `start`, `end`, `n`, `n_valid`,
 #'   `interval_min` and `has_temperature`.
 #'
-#' @seealso [select_series()]
+#' @seealso `select_series()`
 #' @keywords internal
 #' @noRd
 summarise_logger_series <- function(x) {
@@ -297,11 +297,11 @@ summarise_logger_series <- function(x) {
 #'
 #' @param x A `logger_series` table.
 #' @param series Character vector of series names (see
-#'   [summarise_logger_series()]).
+#'   `summarise_logger_series()`).
 #'
 #' @return A `logger_series` table with only the requested series.
 #'
-#' @seealso [summarise_logger_series()]
+#' @seealso `summarise_logger_series()`
 #' @keywords internal
 #' @noRd
 select_series <- function(x, series) {

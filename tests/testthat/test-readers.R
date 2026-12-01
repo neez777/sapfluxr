@@ -243,3 +243,33 @@ test_that("readers handle the full local test files", {
   vine <- read_heat_pulse(file.path(d, "ict_raw_7mm.csv"))
   expect_gt(length(unique(vine$measurements$pulse_id)), 8)
 })
+
+test_that("a pulse missing from a raw record gets a placeholder", {
+  lines <- readLines(import_fixture("sft_7mm_8pulses.csv"))
+  pulse4 <- 3 + 434 * 3 + seq_len(434)
+  f <- withr::local_tempfile(fileext = ".csv")
+  writeLines(lines[-pulse4], f)
+
+  hp <- read_heat_pulse(f)
+  expect_equal(length(unique(hp$measurements$pulse_id)), 7)
+
+  # calc_velocity() finds the gap in any format and adds a flagged placeholder
+  x <- sapflow(pulses = hp, probe = "symmetrical",
+               site = list(latitude = -31.95, longitude = 115.86, tz = "UTC"))
+  x <- suppressWarnings(calc_velocity(x, methods = "HRM", k = 0.0045, probe_spacing = 0.7))
+  v <- velocity(x)
+  gap <- v[v$flag_reason == "missing_pulse", ]
+  expect_equal(nrow(gap), 2)
+  expect_equal(unique(format(gap$datetime, "%H:%M")), "01:30")
+  expect_true(all(is.na(gap$vh_raw_cm_hr)))
+})
+
+test_that("the ICT JSON reader marks missing pulses as it reads", {
+  hp <- read_heat_pulse(system.file("extdata", "Sample_HeatPulse_Data.txt",
+                                    package = "sapfluxr"))
+  expect_equal(hp$metadata$n_missing_pulses, 1)
+  d <- hp$diagnostics
+  expect_equal(sum(d$is_missing_pulse %in% TRUE), 1)
+  expect_equal(d$pulse_id, seq_len(nrow(d)))
+  expect_true(all(hp$measurements$pulse_id %in% d$pulse_id[!d$is_missing_pulse]))
+})

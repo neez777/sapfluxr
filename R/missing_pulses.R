@@ -82,10 +82,8 @@ insert_missing_pulse_rows <- function(diagnostics, missing_info) {
   # Instead of row-by-row loops, create all placeholders at once
 
   # Add flag to original data (vectorized)
-  cat("  Adding is_missing_pulse flag...\n")
   diagnostics$is_missing_pulse <- FALSE
 
-  cat(sprintf("  Creating %d placeholder rows...\n", missing_info$total_missing))
   interval_sec <- missing_info$expected_interval_sec
 
   # Collect all interpolated datetimes across all gaps
@@ -110,17 +108,13 @@ insert_missing_pulse_rows <- function(diagnostics, missing_info) {
     is_missing_pulse = TRUE
   )
 
-  cat("  Combining rows...\n")
   complete_diagnostics <- dplyr::bind_rows(diagnostics, missing_rows)
 
-  cat(sprintf("  Sorting %d rows by datetime...\n", nrow(complete_diagnostics)))
   complete_diagnostics <- complete_diagnostics %>%
     dplyr::arrange(datetime)
 
-  cat("  Renumbering pulse_ids...\n")
   complete_diagnostics$pulse_id <- seq_len(nrow(complete_diagnostics))
 
-  cat("  Done!\n")
   complete_diagnostics
 }
 
@@ -137,13 +131,10 @@ insert_missing_pulse_rows <- function(diagnostics, missing_info) {
 #' @noRd
 apply_pulse_ids_to_measurements <- function(measurements, original_diagnostics, complete_diagnostics) {
 
-  cat(sprintf("  Updating %s measurements with new pulse_ids...\n",
-              format(nrow(measurements), big.mark = ",")))
 
   # Create mapping: old_pulse_id -> datetime -> new_pulse_id
   # Original diagnostics has old pulse_ids and datetime
   # Complete diagnostics has same datetime but new sequential pulse_ids
-  cat("    Creating pulse_id mapping (old -> new)...\n")
 
   # Match by datetime to create old -> new mapping
   pulse_id_mapping <- original_diagnostics %>%
@@ -156,11 +147,8 @@ apply_pulse_ids_to_measurements <- function(measurements, original_diagnostics, 
     ) %>%
     dplyr::select(old_pulse_id, new_pulse_id)
 
-  cat(sprintf("    Created mapping for %d pulses\n", nrow(pulse_id_mapping)))
 
   # Apply mapping to measurements
-  cat(sprintf("    Applying mapping to %s measurements...\n",
-              format(nrow(measurements), big.mark = ",")))
 
   measurements_updated <- measurements %>%
     dplyr::left_join(
@@ -180,11 +168,9 @@ apply_pulse_ids_to_measurements <- function(measurements, original_diagnostics, 
   }
 
   # Reorder columns to match original structure
-  cat("    Reordering columns...\n")
   result <- measurements_updated %>%
     dplyr::select(datetime, pulse_id, dplyr::everything())
 
-  cat("    Measurements update complete!\n")
   result
 }
 # R/01e_missing_pulse_results.R

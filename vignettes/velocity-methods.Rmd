@@ -1,0 +1,144 @@
+---
+title: "Velocity methods"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Velocity methods}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+A heat pulse probe has a heater needle with temperature needles above
+(downstream) and below (upstream) it. A short heat pulse spreads by conduction
+and is carried upwards by the sap. `calc_velocity()` turns the temperature
+traces into a heat pulse velocity, Vh (cm hr^-1^), by several methods. Each
+method suits a different range of flows.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+tz <- site_standard_tz("Australia/Perth")
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz) |>
+  trim_to_days(from = "2024-11-02", to = "2024-11-04", tz = tz)
+x <- sapflow(pulses = pulses, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1")
+```
+
+## The methods
+
+| Method | Uses | Best for |
+|---|---|---|
+| `HRM` | ratio of the downstream to upstream rise, 60 to 100 s after the pulse (Burgess et al. 2001) | low and reverse flow, up to about 10 to 15 cm hr^-1^ |
+| `MHR` | ratio of the maximum downstream and upstream rises (Lopez et al. 2021) | moderate to high flow |
+| `Tmax_Coh` | time to the downstream peak, for an instantaneous pulse (Cohen et al. 1981) | high flow |
+| `Tmax_Klu` | time to the downstream peak, allowing for the pulse length (Kluitenberg & Ham 2004) | high flow |
+
+Calculate any combination:
+
+```{r calc}
+x <- calc_velocity(x, methods = c("HRM", "MHR"))
+velocity(x)
+```
+
+Every velocity is in `vh_raw_cm_hr`, one row per pulse, method and sensor.
+That column is never changed by later steps.
+
+```{r plot-velocity}
+plot_velocity(x, column = "vh_raw_cm_hr")
+```
+
+HRM and MHR follow each other at low flow and part as flow rises: HRM loses
+resolution as the upstream needle cools. `vignette("several-methods")` shows
+how to combine them.
+
+## Looking at one pulse
+
+`plot_pulse()` shows the temperature rise at each needle after one pulse, with
+the HRM window shaded:
+
+```{r pulse}
+plot_pulse(x, pulse_id = 50)
+```
+
+## The pre-pulse baseline
+
+Each rise is measured from the needle's temperature just before the pulse.
+Three baselines are available:
+
+* `"mean_30s"` (default): the mean of the 30 s before the pulse;
+* `"mean_3s"`: the mean of the last 3 s, for traces that drift slowly;
+* `"slope_intercept"`: a straight line fitted to the pre-pulse record and
+  projected forward, for traces that drift steadily.
+
+```{r baseline}
+compare <- lapply(c("mean_30s", "mean_3s", "slope_intercept"), function(b) {
+  v <- velocity(calc_velocity(x, methods = "HRM", baseline = b))
+  data.frame(baseline = b, median_vh = stats::median(v$vh_raw_cm_hr, na.rm = TRUE))
+})
+do.call(rbind, compare)
+```
+
+## Smoothing the traces
+
+With `smoothing = "sg"`, the traces are smoothed with a Savitzky-Golay filter
+before the peak-based methods are calculated. The unsmoothed methods are kept,
+and smoothed versions are added as extra methods (`MHR_SG`, `Tmax_Coh_SG`,
+`Tmax_Klu_SG`), so the two can be compared. The Tmax peak time is then found
+between samples. HRM averages over a 40 s window and is not smoothed.
+
+The window (`sg_window`, seconds) and polynomial order (`sg_order`) default to
+11 s and 3, from the `smoothing` settings.
+
+```{r sg}
+s <- calc_velocity(x, methods = c("HRM", "MHR"), smoothing = "sg")
+table(velocity(s)$method)
+```
+
+## Thermal diffusivity and needle spacing
+
+Every method needs the sapwood's thermal diffusivity, k (cm^2^ s^-1^), and the
+distance from the heater to each needle. They come from the wood properties
+and the probe, or you can give them to `calc_velocity(k = , probe_spacing = )`.
+
+At zero flow, heat spreads by conduction alone. The time to the peak rise then
+depends only on k and the needle distance, so knowing one gives the other.
+`estimate_from_tmax()` does this for pulses near zero-flow anchors. These
+traces come from a grapevine whose needles were 7 mm from the heater, logged
+at night, when the vine was not transpiring:
+
+```{r tmax-estimate}
+vine <- read_heat_pulse(example_file("Sample_Vine_7mm.csv"))
+v <- sapflow(pulses = vine, probe = "symmetrical", tree_id = "vine",
+             site = list(latitude = -34.9, longitude = 138.6, tz = "Etc/GMT-9"))
+v <- calc_velocity(v, methods = c("HRM", "Tmax_Klu"), k = 0.0045, probe_spacing = 0.7)
+v <- find_zero_flow(v, approach = "manual", dates = velocity(v)$datetime[8])
+k_check <- estimate_from_tmax(v, solve_for = "k", probe_spacing = 0.7,
+                              window_minutes = 240)
+k_check
+plot(k_check)
+```
+
+The same peak times explain why every Tmax velocity in this record is missing:
+
+```{r tmax-flags}
+table(velocity(v)$method, velocity(v)$flag_reason)
+```
+
+At this k and spacing, the peak cannot arrive later than about
+`0.7^2 / (4 * 0.0045)`, or 27 s. When flow is zero or reversed, it arrives
+later than that, and the Tmax equations have no solution. Tmax methods only
+measure moderate to high flow. Use HRM for the rest.
+
+## References
+
+Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
+Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology 126,
+169-173.
+Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
+Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.

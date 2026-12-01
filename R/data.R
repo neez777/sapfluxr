@@ -110,6 +110,17 @@
 #'     [read_series()].}
 #'   \item{`Sample_SoilMoisture_Data.csv`}{The same layout for one soil moisture
 #'     series. Read with [read_series()] (`variable = "soil_moisture"`).}
+#'   \item{`Sample_Vine_7mm.csv`}{Eight night-time heat pulses from a grapevine,
+#'     recorded at about 3 Hz by an ICT logger with needles 7 mm from the heater,
+#'     exported by the ICT Sap Flow Tool (July 2013).
+#'     Used to estimate thermal diffusivity from zero-flow peak times. Read with
+#'     [read_heat_pulse()].}
+#'   \item{`Sample_Implexx_TOA5.dat`}{A synthetic Campbell Scientific TOA5 file
+#'     laid out like an Edaphic export of two Implexx IX-SF30 probes, with
+#'     weather and soil columns. Velocities follow a known diurnal pattern; no
+#'     values come from a real deployment. Read with [read_velocity()],
+#'     [read_weather()] (`preset = "implexx_toa5_weather"`) or [read_series()]
+#'     (`preset = "implexx_toa5_soil"`).}
 #' }
 #'
 #' @examples

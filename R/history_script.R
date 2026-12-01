@@ -108,7 +108,7 @@ history_steps <- function(x) {
 #' every later step if they have already run, warning which were removed.
 #'
 #' @param x A `sapflow` object.
-#' @param step Step name in [step_registry()].
+#' @param step Step name in `step_registry()`.
 #' @param append When `TRUE`, the step adds to its own earlier results (for
 #'   example extra zero-flow anchors), so only later steps are removed.
 #' @return `x`, ready for the step to run.
@@ -201,8 +201,13 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
   invalidated <- attr(x, "invalidated")
   if (!is.null(invalidated)) {
     attr(x, "invalidated") <- NULL
-    warning("Rerunning ", invalidated$step, "() removed the results of: ",
-            paste(invalidated$removed, collapse = ", "), ".", call. = FALSE)
+    # Replacing a step's own earlier result is expected; only later steps lost
+    # along with it are worth a warning.
+    later <- setdiff(invalidated$removed, invalidated$step)
+    if (length(later) > 0) {
+      warning("Rerunning ", invalidated$step, "() removed the results of: ",
+              paste(later, collapse = ", "), ".", call. = FALSE)
+    }
   }
   entry <- list(
     step = step,
@@ -531,7 +536,7 @@ dates_call <- function(dates) {
 
 #' Split a chained input call into its reader and preparation steps
 #'
-#' @param call A reader call, possibly wrapped by [chain_call()].
+#' @param call A reader call, possibly wrapped by `chain_call()`.
 #' @return Character vector: the reader call, then each step without its
 #'   data argument, ready to join with the native pipe.
 #' @keywords internal

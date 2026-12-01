@@ -118,21 +118,21 @@ List identify_gaps_cpp(NumericVector datetimes,
 }
 
 
-//' Linear Interpolation - C++ Implementation
-//'
-//' @description
-//' Fast linear interpolation between valid points. Much faster than R's approx()
-//' for large datasets.
-//'
-//' @param vh_values Numeric vector of velocities (with NAs to fill)
-//' @param datetimes Numeric vector of timestamps
-//' @param gap_start Integer, start index of gap (1-based)
-//' @param gap_end Integer, end index of gap (1-based)
-//'
-//' @return Numeric vector of interpolated values for the gap
-//'
-//' @keywords internal
-//' @export
+// Linear Interpolation - C++ Implementation
+//
+// @description
+// Fast linear interpolation between valid points. Much faster than R's approx()
+// for large datasets.
+//
+// @param vh_values Numeric vector of velocities (with NAs to fill)
+// @param datetimes Numeric vector of timestamps
+// @param gap_start Integer, start index of gap (1-based)
+// @param gap_end Integer, end index of gap (1-based)
+//
+// @return Numeric vector of interpolated values for the gap
+//
+// @keywords internal
+// @export
 // (internal: not exported to R)
 NumericVector interpolate_linear_cpp(NumericVector vh_values,
                                      NumericVector datetimes,
@@ -192,22 +192,22 @@ NumericVector interpolate_linear_cpp(NumericVector vh_values,
 }
 
 
-//' Weighted Average Interpolation - C++ Implementation
-//'
-//' @description
-//' Fast inverse-distance weighted interpolation. Uses surrounding valid points
-//' with weights inversely proportional to temporal distance.
-//'
-//' @param vh_values Numeric vector of velocities
-//' @param datetimes Numeric vector of timestamps
-//' @param gap_start Integer, start index of gap (1-based)
-//' @param gap_end Integer, end index of gap (1-based)
-//' @param window_size Integer, number of points to consider on each side of gap
-//'
-//' @return Numeric vector of interpolated values for the gap
-//'
-//' @keywords internal
-//' @export
+// Weighted Average Interpolation - C++ Implementation
+//
+// @description
+// Fast inverse-distance weighted interpolation. Uses surrounding valid points
+// with weights inversely proportional to temporal distance.
+//
+// @param vh_values Numeric vector of velocities
+// @param datetimes Numeric vector of timestamps
+// @param gap_start Integer, start index of gap (1-based)
+// @param gap_end Integer, end index of gap (1-based)
+// @param window_size Integer, number of points to consider on each side of gap
+//
+// @return Numeric vector of interpolated values for the gap
+//
+// @keywords internal
+// @export
 // (internal: not exported to R)
 NumericVector interpolate_weighted_cpp(NumericVector vh_values,
                                        NumericVector datetimes,

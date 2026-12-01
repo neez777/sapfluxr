@@ -7,6 +7,7 @@
 #' Functions for calculating and applying Burgess correction coefficients.
 #'
 #' @name burgess_correction
+#' @keywords internal
 NULL
 
 #' Calculate Burgess Correction Coefficients Using Original Equations

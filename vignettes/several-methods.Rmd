@@ -1,0 +1,92 @@
+---
+title: "Several methods: calibration and sDMA"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Several methods: calibration and sDMA}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+No single heat pulse method covers every flow. HRM resolves low and reverse
+flow but saturates as flow rises. MHR and Tmax keep working at high flow but
+are noisy or blind near zero. With two methods from the same pulses, sapfluxr
+can use each where it is reliable:
+
+1. `calibrate_methods()` scales the secondary method onto HRM, using the
+   range where both work;
+2. `apply_sdma()` switches, pulse by pulse, from HRM to the calibrated
+   secondary method once the Peclet number shows that heat moves mainly with
+   the sap (Forster 2020).
+
+These steps need at least two methods. Data with HRM alone skip them.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+tz <- site_standard_tz("Australia/Perth")
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+  calc_velocity(methods = c("HRM", "MHR")) |>
+  flag_quality() |>
+  fill_gaps() |>
+  find_zero_flow(approach = "stable", sources = c("velocity", "vpd")) |>
+  correct_spacing() |>
+  correct_wound()
+```
+
+## Calibration
+
+Spacing and wound corrections apply to HRM. The secondary method is then
+calibrated against corrected HRM. A segmented regression of HRM on the
+secondary method finds the velocity at which HRM stops tracking it: the
+breakpoint. Below the breakpoint, the two are related by a straight line,
+which is used to rescale the secondary method.
+
+```{r calibrate}
+x <- calibrate_methods(x, secondary = "MHR")
+x$calibration$fits[, c("sensor_position", "method", "threshold", "intercept", "slope",
+                       "r_squared", "calibrated")]
+plot_calibration(x)
+```
+
+Check the fits before going on. The outer sensor's fit is close (r^2^ near 1).
+The inner sensor sits in heartwood in this tree, beyond the 2 cm of sapwood,
+and records almost no flow, so its fit (r^2^ near 0) means nothing. It does
+no harm here, because `integrate_flux()` gives a sensor outside the sapwood no
+weight. In a tree where both sensors are in sapwood, a poor fit is a reason to
+set `threshold` yourself or to keep HRM alone.
+
+The calibrated values are in `vh_cal_cm_hr`. Give `threshold` (cm hr^-1^) to
+set the breakpoint yourself, or `regression = "enhanced"` to also test a
+curved upper segment.
+
+## sDMA
+
+The Peclet number was stored by `correct_wound()` from the spacing-corrected
+HRM velocity. Where it reaches the threshold (1 by default), `apply_sdma()`
+uses the calibrated secondary method. Elsewhere it keeps HRM:
+
+```{r sdma}
+x <- apply_sdma(x)
+table(velocity(x)$sdma_source, useNA = "ifany")
+```
+
+On these cool spring days the Peclet number stays below 1, so HRM is kept
+throughout. In summer, or in faster-flowing species, the switch takes over
+in the middle of the day. `vh_sdma_cm_hr` holds the combined series, on the
+HRM rows, and becomes `vh_cm_hr`.
+
+## References
+
+Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+Forster M.A. (2019) Forests 10, 46.
+Forster M.A. (2020) Tree Physiology 40, 1183-1199.

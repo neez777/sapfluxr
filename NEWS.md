@@ -1,3 +1,151 @@
+# sapfluxr (development version)
+
+This release rebuilds sapfluxr around a single analysis object, and it is not
+backwards compatible. The maths is carried over: every pipeline stage was
+checked against the 0.9.3 results on the bundled example. The way you call the
+package has changed. Version 0.9.3 stays available (git tag `legacy-0.9.3`)
+for scripts written against it. The table at the end of this entry maps every
+0.9.3 function to its replacement.
+
+## One object, one history
+
+* `sapflow()` builds one object per tree. It holds the raw pulses or imported
+  velocities, the weather and other logger series, the probe, wood and site
+  settings, and every result. Each step takes the object and returns it, so
+  the whole analysis is a pipe:
+
+  ```r
+  x <- sapflow(pulses = hp, weather = wx, probe = "symmetrical", wood = "my_tree.yaml") |>
+    calc_velocity() |> flag_quality() |> find_zero_flow() |>
+    correct_spacing() |> correct_wound() |> calc_flux_density() |>
+    integrate_flux() |> aggregate_flux()
+  ```
+
+* **Nothing is overwritten.** `vh_raw_cm_hr` never changes. Each correction
+  writes its own column (`vh_filled_cm_hr`, `vh_spacing_cm_hr`,
+  `vh_wound_cm_hr`, `vh_cal_cm_hr`, `vh_sdma_cm_hr`), and `vh_cm_hr` is always
+  the latest of them. In 0.9.3, gap filling overwrote `Vs_cm_hr` and erased
+  earlier corrections; that can no longer happen.
+* **Every step is recorded.** `steps(x)` lists them. `write_script(x)` writes an
+  R script that rebuilds the analysis from the original files, including the
+  clock offset, drift correction and trimming applied before `sapflow()`.
+  The Shiny app uses this to export its script, so the script and the
+  analysis can no longer drift apart.
+* **Re-running a step clears the steps after it.** A warning says which
+  results were removed.
+* **Quality flags** have two columns: `quality_flag` is one of `"OK"`,
+  `"WARNING"`, `"SUSPECT"` or `"ERROR"`, and `flag_reason` says why (for
+  example `"outlier"`, `"extreme_velocity"`, `"logger_no_value"`). They replace
+  `DATA_OUTLIER`, `CALC_FAILED` and the rest.
+* **Settings** come from three tiers: the package defaults
+  (`inst/configurations/analysis_defaults.yaml`), then an optional project
+  YAML file or list given to `sapflow(config = )`, then function arguments.
+  The resolved settings are kept in the object. There is no global option
+  state, so `set_analysis_param()` and its relatives are gone.
+
+## New importers
+
+* `read_heat_pulse()` reads raw temperatures from ICT loggers, as before, and
+  any CSV of temperatures once you map its columns with `col_map`.
+* `read_velocity()` reads velocities a logger has already calculated:
+  * ICT SFM1 exports, with one table per deployment;
+  * Implexx and Edaphic Campbell TOA5 files, with one table per probe. HRM
+    comes from the logged Alpha, and Tmax_Coh and Tmax_Klu from the logged
+    Tmax. The IX-SF30 needles are 0.8 cm from the heater.
+  * any CSV of velocities or ratios, in wide or long layout, optionally split
+    by a tree column.
+
+  The logger's own corrected outputs (ICT "Corrected", Implexx SFD and
+  TotalSapFlow) are never used, because sapfluxr applies its own corrections.
+* `read_weather()` and `read_series()` (dendrometer, soil moisture) map their
+  columns the same way. All four readers share YAML presets
+  (`list_presets("import")`).
+* `trim_to_days()` takes `from` and `to` as well as `dates`, and works on every
+  reader's output. `summarise_data_availability()` shows each probe,
+  deployment and dendrometer as its own source.
+
+## New analysis features
+
+* `calc_velocity()` offers three pre-pulse baselines (`"mean_30s"`,
+  `"mean_3s"`, `"slope_intercept"`) and optional Savitzky-Golay smoothing of
+  the raw traces. Smoothing adds `MHR_SG`, `Tmax_Coh_SG` and `Tmax_Klu_SG`
+  next to the unsmoothed methods, and the Tmax peak time is found to a
+  fraction of a sample.
+* `find_zero_flow()` replaces changepoint and dual-stable detection with one
+  function:
+  * `approach = "stable"` combines any of sap flow, VPD, soil moisture, wind
+    and dendrometer, each with its own criteria;
+  * `approach = "cut_stem"` takes an end-of-deployment zero from cutting the
+    stem;
+  * approaches can be combined with `add = TRUE`.
+* `correct_spacing(math = "tmax_geometry")` estimates needle positions from
+  zero-flow peak times and an independent k (Forster 2020).
+* `estimate_from_tmax()` gives thermal diffusivity for a known spacing, or the
+  needle spacing for a known k, from zero-flow peak times. It replaces
+  `estimate_k_from_tmax()`.
+* The Peclet number is now computed once, from the spacing-corrected HRM
+  velocity before wound correction, and read by `apply_sdma()`.
+* `calc_velocity(k = )` recalculates imported velocities from their ratios with
+  a new thermal diffusivity, and keeps the imported values.
+
+## Results that differ from the previous release
+
+* **sDMA switching.** Because the Peclet number now comes from the velocity
+  before wound correction, sDMA switches far less often. On the bundled
+  example no pulse switches; in 0.9.3, 21% of rows switched to the
+  secondary method. Daily totals change wherever 0.9.3 switched.
+* **Zero-flow dates.** 0.9.3 labelled predawn windows by their UTC date, so in
+  time zones east of UTC each dual-stable night was reported one day early.
+  Dates are now local site dates.
+* **Extreme velocities from loggers.** Imported velocities beyond the
+  extreme limit are flagged `WARNING` (`extreme_velocity`), as calculated
+  ones were. `flag_quality()` then raises any that are also above the
+  illogical limit to `ERROR`.
+* **Time.** Every timestamp is held in local standard time for the site
+  (`site_standard_tz()`, no daylight saving). Readers label the logger's
+  clock with `tz`, and `apply_clock_offset()` sets the offset once.
+
+## Removed
+
+* HRMXa and HRMXb are not part of this release.
+* The SILO importers, which give only daily data.
+* The second aggregation chain (`aggregate_daily()`, `apply_sapwood_metrics()`
+  and the normalisation helpers), which expected a column nothing produced.
+* `apply_zero_flow_offset()`, superseded by the spacing-correction offset.
+* Interactive `readline()` prompts.
+
+## Old functions and their replacements
+
+| 0.9.3 | Now |
+|---|---|
+| `read_heat_pulse_data()` | `read_heat_pulse()` |
+| `read_vh_summary()`, `select_deployment()`, `summarise_deployments()` | `read_velocity()` (one table per deployment; `select =`) |
+| `read_weather_data()` | `read_weather()` |
+| `read_dendrometer_data()`, `read_soil_moisture_data()`, `select_series()`, `summarise_logger_series()` | `read_series(variable = , series = )` |
+| `subset_heat_pulse_data()` | `trim_to_days(from = , to = )` |
+| `calc_heat_pulse_velocity()`, `recalc_vh_with_k()` | `calc_velocity()` |
+| `flag_vh_quality()` | `flag_quality()` |
+| `filter_and_interpolate_vh()`, `preview_interpolation_changes()` | `fill_gaps()` (`dry_run = TRUE` to preview) |
+| `detect_changepoints()`, `find_dual_stable_periods()`, `detect_vpd_changepoints()`, `find_stable_vh_dates()`, `detect_stable_vpd_periods()` | `find_zero_flow(approach = )` |
+| `apply_spacing_correction()`, `apply_gradient_offset_correction()` | `correct_spacing(model = "segment" / "gradient")` |
+| `apply_wound_correction()`, `calc_wound_diameter()` | `correct_wound()` |
+| `compare_methods_segmented()`, `calibrate_method_to_primary()`, `transform_multiple_methods()`, `calibrate_multiple_methods()` | `calibrate_methods()` |
+| `apply_sdma_processing()`, `recalculate_peclet()` | `apply_sdma()` (Peclet from `correct_wound()`) |
+| `calc_sap_flux_density()` | `calc_flux_density()` |
+| `calc_sapwood_areas()`, `apply_sap_flux_integration()` | `integrate_flux()` |
+| `aggregate_daily_flux()` | `aggregate_flux()` |
+| `estimate_k_from_tmax()`, `plot_k_estimation_summary()` | `estimate_from_tmax()`, `plot()` |
+| `list_available_probe_configs()`, `list_available_wood_properties()` | `list_presets("probe")`, `list_presets("wood")` |
+| `create_custom_probe_config()`, `create_custom_wood_properties()` | `ProbeConfiguration$new()`, `WoodProperties$new()` |
+| `get_analysis_param()`, `set_analysis_param()`, `load_analysis_config()`, `reset_analysis_config()` | `sapflow(config = )` |
+| `plot_heat_pulse_trace()`, `plot_temperature_traces()` | `plot_pulse()` |
+| `plot_vh_timeseries()` | `plot_velocity()` |
+| `plot_zero_flow_periods()`, `plot_changepoints_interactive()` | `plot_zero_flow()` (interactive plots are in the app) |
+| `plot_correction_steps()`, `plot_spacing_correction_comparison()`, `plot_burgess_coefficients()` and other correction plots | `plot_corrections()` |
+| `plot_method_comparison()` | `plot_calibration()` |
+| `plot_sap_flux_timeseries()`, `plot_daily_timeseries()`, `plot_diurnal_pattern()` | `plot_flux()` |
+| `read_silo_data()`, `download_silo_weather()` | removed |
+
 # sapfluxr 0.9.3
 
 ## Bug Fixes
@@ -283,7 +431,7 @@
 
 ---
 
-## sapfluxr 0.4.0
+# sapfluxr 0.4.0
 
 ## Features
 

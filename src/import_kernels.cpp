@@ -10,19 +10,19 @@
 using namespace Rcpp;
 
 
-//' Fast Number Extraction from Text Records - C++ Implementation
-//'
-//' @description
-//' Fast extraction of all numeric values from text records (JSON-like format).
-//' Much faster than regex-based extraction in R, especially for large datasets.
-//'
-//' @param records Character vector of text records to parse
-//' @param expected_numbers_per_record Integer, expected number of values per record
-//'
-//' @return Numeric matrix where each row contains numbers from one record
-//'
-//' @keywords internal
-//' @export
+// Fast Number Extraction from Text Records - C++ Implementation
+//
+// @description
+// Fast extraction of all numeric values from text records (JSON-like format).
+// Much faster than regex-based extraction in R, especially for large datasets.
+//
+// @param records Character vector of text records to parse
+// @param expected_numbers_per_record Integer, expected number of values per record
+//
+// @return Numeric matrix where each row contains numbers from one record
+//
+// @keywords internal
+// @export
 // (internal: not exported to R)
 NumericMatrix extract_numbers_from_records_cpp(CharacterVector records,
                                                  int expected_numbers_per_record) {

@@ -9,6 +9,7 @@
 #' methods are aligned using regression in their overlap region.
 #'
 #' @name method_calibration
+#' @keywords internal
 NULL
 
 #' Find Optimal Calibration Threshold
@@ -29,7 +30,6 @@ NULL
 #' @param fit_type Type of fit: "linear", "quadratic", or "auto" (default: "auto").
 #'   "auto" tries both and selects based on R^2 improvement.
 #' @param min_points Minimum number of points required for valid calibration (default: 50).
-#' @param create_plots Logical indicating whether to create diagnostic plots (default: TRUE).
 #' @param verbose Logical indicating whether to print progress (default: TRUE).
 #' @param manual_threshold Numeric value to manually specify threshold (cm/hr).
 #'   If provided, skips automatic optimization and uses this threshold directly.
@@ -108,7 +108,6 @@ find_optimal_calibration_threshold <- function(vh_corrected,
                                                 threshold_step = 0.5,
                                                 fit_type = "auto",
                                                 min_points = 50,
-                                                create_plots = TRUE,
                                                 verbose = TRUE,
                                                 manual_threshold = NULL,
                                                 velocity_col = "Vh_cm_hr") {
@@ -253,22 +252,6 @@ find_optimal_calibration_threshold <- function(vh_corrected,
       sensor_position = sensor_position,
       manual_mode = TRUE
     )
-
-    # Create plots if requested (no R^2 vs threshold plot in manual mode)
-    if (create_plots) {
-      if (!requireNamespace("ggplot2", quietly = TRUE)) {
-        warning("ggplot2 not available. Plots not created.")
-      } else {
-        # Only create calibration scatter plot (no R^2 vs threshold in manual mode)
-        calibration_plot <- create_single_calibration_plot(
-          calibration_data = manual_calibration$calibration_data,
-          calibration = manual_calibration,
-          primary_method = primary_method,
-          secondary_method = secondary_method
-        )
-        result$plots <- list(calibration_plot = calibration_plot)
-      }
-    }
 
     if (verbose) {
       cat(strrep("=", 72), "\n")
@@ -441,19 +424,6 @@ find_optimal_calibration_threshold <- function(vh_corrected,
     secondary_method = secondary_method,
     sensor_position = sensor_position
   )
-
-  # Create diagnostic plots if requested
-  if (create_plots) {
-    plots <- create_calibration_diagnostic_plots(
-      threshold_results = valid_results,
-      optimal_threshold = optimal_threshold,
-      calibration_data = optimal_calibration$calibration_data,
-      calibration = optimal_calibration,
-      primary_method = primary_method,
-      secondary_method = secondary_method
-    )
-    result$plots <- plots
-  }
 
   if (verbose) {
     cat(strrep("=", 72), "\n")
@@ -740,211 +710,12 @@ calibrate_method_to_primary <- function(vh_corrected,
   return(result)
 }
 
-#' Create Single Calibration Scatter Plot
-#'
-#' Creates just the calibration scatter plot (used in manual threshold mode).
-#'
-#' @param calibration_data Data frame of calibration points.
-#' @param calibration Calibration object.
-#' @param primary_method Primary method name.
-#' @param secondary_method Secondary method name.
-#'
-#' @return ggplot2 calibration scatter plot
-#'
-#' @keywords internal
-#' @noRd
-create_single_calibration_plot <- function(calibration_data,
-                                            calibration,
-                                            primary_method,
-                                            secondary_method) {
-
-  if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    return(NULL)
-  }
-
-  # Generate fitted line
-  x_range <- range(calibration_data$Vh_cm_hr_secondary, na.rm = TRUE)
-  x_seq <- seq(x_range[1], x_range[2], length.out = 100)
-  y_pred <- calibration$transformation_function(x_seq)
-  fit_line <- data.frame(x = x_seq, y = y_pred)
-
-  calibration_plot <- ggplot2::ggplot(calibration_data,
-                                       ggplot2::aes(x = Vh_cm_hr_secondary, y = Vh_cm_hr_primary)) +
-    ggplot2::geom_point(alpha = 0.3, color = "grey40") +
-    ggplot2::geom_line(data = fit_line, ggplot2::aes(x = x, y = y),
-                       color = "red", linewidth = 1.2) +
-    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                         color = "blue", alpha = 0.5) +
-    ggplot2::labs(
-      title = paste("Method Calibration:", secondary_method, "->", primary_method),
-      subtitle = paste0("Threshold: ", calibration$threshold, " cm/hr | ",
-                        "R^2 = ", round(calibration$r_squared, 4), " | ",
-                        "Fit: ", calibration$fit_type),
-      x = paste(secondary_method, "Velocity (cm/hr)"),
-      y = paste(primary_method, "Velocity (cm/hr)")
-    ) +
-    ggplot2::theme_classic() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 11),
-      legend.position = "bottom"
-    )
-
-  return(calibration_plot)
-}
-
-#' Create Calibration Diagnostic Plots
-#'
-#' Creates diagnostic plots for threshold optimization and method calibration.
-#'
-#' @param threshold_results Data frame of threshold optimization results.
-#' @param optimal_threshold The optimal threshold value.
-#' @param calibration_data Data frame of calibration points.
-#' @param calibration Calibration object.
-#' @param primary_method Primary method name.
-#' @param secondary_method Secondary method name.
-#'
-#' @return List with \code{r_squared_plot} (plot of R^2 vs threshold velocity)
-#'   and \code{calibration_plot} (scatter plot with line of best fit)
-#'
-#' @keywords internal
-#' @noRd
-create_calibration_diagnostic_plots <- function(threshold_results,
-                                                 optimal_threshold,
-                                                 calibration_data,
-                                                 calibration,
-                                                 primary_method,
-                                                 secondary_method) {
-
-  # Check if ggplot2 is available
-  if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    warning("ggplot2 not available. Plots not created.")
-    return(NULL)
-  }
-
-  # Plot 1: R^2 vs Threshold
-  r_squared_plot <- ggplot2::ggplot(threshold_results, ggplot2::aes(x = threshold, y = r_squared)) +
-    ggplot2::geom_line(color = "steelblue", linewidth = 1) +
-    ggplot2::geom_point(color = "steelblue", size = 2) +
-    ggplot2::geom_vline(xintercept = optimal_threshold, linetype = "dashed",
-                        color = "red", linewidth = 1) +
-    ggplot2::annotate("text", x = optimal_threshold, y = max(threshold_results$r_squared, na.rm = TRUE),
-                      label = paste0("Optimal: ", optimal_threshold, " cm/hr\nR^2 = ",
-                                     round(max(threshold_results$r_squared, na.rm = TRUE), 4)),
-                      hjust = -0.1, vjust = 1, color = "red") +
-    ggplot2::labs(
-      title = paste("Threshold Optimization:", secondary_method, "->", primary_method),
-      x = "Threshold Velocity (cm/hr)",
-      y = "R^2"
-    ) +
-    ggplot2::theme_classic() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 11),
-      legend.position = "bottom"
-    )
-
-  # Plot 2: Calibration scatter with line of best fit
-  # Generate fitted line
-  x_range <- range(calibration_data$Vh_cm_hr_secondary, na.rm = TRUE)
-  x_seq <- seq(x_range[1], x_range[2], length.out = 100)
-  y_pred <- calibration$transformation_function(x_seq)
-  fit_line <- data.frame(x = x_seq, y = y_pred)
-
-  calibration_plot <- ggplot2::ggplot(calibration_data,
-                                       ggplot2::aes(x = Vh_cm_hr_secondary, y = Vh_cm_hr_primary)) +
-    ggplot2::geom_point(alpha = 0.3, color = "grey40") +
-    ggplot2::geom_line(data = fit_line, ggplot2::aes(x = x, y = y),
-                       color = "red", linewidth = 1.2) +
-    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                         color = "blue", alpha = 0.5) +
-    ggplot2::labs(
-      title = paste("Method Calibration:", secondary_method, "->", primary_method),
-      subtitle = paste0("Threshold: ", optimal_threshold, " cm/hr | ",
-                        "R^2 = ", round(calibration$r_squared, 4), " | ",
-                        "Fit: ", calibration$fit_type),
-      x = paste(secondary_method, "Velocity (cm/hr)"),
-      y = paste(primary_method, "Velocity (cm/hr)")
-    ) +
-    ggplot2::theme_classic() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 11),
-      legend.position = "bottom"
-    )
-
-  return(list(
-    r_squared_plot = r_squared_plot,
-    calibration_plot = calibration_plot
-  ))
-}
-
-#' Print Method for Threshold Optimization Results
-#'
-#' @param x A threshold_optimization_result object
-#' @param ... Additional arguments (ignored)
-#' @export
-print.threshold_optimization_result <- function(x, ...) {
-
-  cat("\n")
-  cat(strrep("=", 72), "\n")
-  cat("THRESHOLD OPTIMIZATION RESULTS\n")
-  cat(strrep("=", 72), "\n")
-  cat("\n")
-
-  cat("Methods:", x$secondary_method, "->", x$primary_method, "\n")
-  cat("Sensor:", toupper(x$sensor_position), "\n")
-  cat("\n")
-
-  cat("OPTIMAL THRESHOLD\n")
-  cat(strrep("-", 72), "\n")
-  cat("  Velocity:", x$optimal_threshold, "cm/hr\n")
-  cat("  R^2:", round(x$optimal_r_squared, 4), "\n")
-  cat("  Fit type:", x$optimal_calibration$fit_type, "\n")
-  cat("  Points used:", x$optimal_calibration$n_points, "\n")
-  cat("\n")
-
-  cat("THRESHOLD SEARCH SUMMARY\n")
-  cat(strrep("-", 72), "\n")
-  valid_results <- x$threshold_results[!is.na(x$threshold_results$r_squared), ]
-  cat("  Thresholds tested:", nrow(x$threshold_results), "\n")
-  cat("  Valid results:", nrow(valid_results), "\n")
-  cat("  R^2 range:", round(min(valid_results$r_squared), 4), "-",
-      round(max(valid_results$r_squared), 4), "\n")
-  cat("\n")
-
-  cat("CALIBRATION EQUATION\n")
-  cat(strrep("-", 72), "\n")
-  coeffs <- x$optimal_calibration$coefficients
-  if (x$optimal_calibration$fit_type == "linear") {
-    cat(sprintf("  %s = %.4f + %.4f * %s\n",
-                x$primary_method, coeffs[1], coeffs[2], x$secondary_method))
-  } else {
-    cat(sprintf("  %s = %.4f + %.4f * %s + %.6f * %s^2\n",
-                x$primary_method, coeffs[1], coeffs[2], x$secondary_method,
-                coeffs[3], x$secondary_method))
-  }
-  cat("\n")
-
-  if (!is.null(x$plots)) {
-    cat("DIAGNOSTIC PLOTS AVAILABLE\n")
-    cat(strrep("-", 72), "\n")
-    cat("  - $plots$r_squared_plot: R^2 vs threshold\n")
-    cat("  - $plots$calibration_plot: Calibration scatter plot\n")
-    cat("\n")
-  }
-
-  cat(strrep("=", 72), "\n")
-  cat("\n")
-
-  invisible(x)
-}
-
 #' Print Method for Method Calibration Results
 #'
 #' @param x A method_calibration object
 #' @param ... Additional arguments (ignored)
 #' @export
+#' @keywords internal
 print.method_calibration <- function(x, ...) {
 
   cat("\n")
@@ -1038,7 +809,6 @@ seed_segmented_breakpoint <- function(vh_corrected,
       threshold_max = search_max,
       threshold_step = search_max / n_grid,
       min_points = min_points,
-      create_plots = FALSE,
       verbose = FALSE,
       velocity_col = velocity_col
     )$optimal_threshold
@@ -1069,7 +839,6 @@ seed_segmented_breakpoint <- function(vh_corrected,
 #'   threshold sweep over the observed primary-method range (see Details).
 #'   Supply a value to override the automatic seed.
 #' @param min_points Minimum number of points required for valid analysis (default: 50).
-#' @param create_plots Logical indicating whether to create diagnostic plots (default: TRUE).
 #' @param verbose Logical indicating whether to print progress (default: TRUE).
 #' @param ok_only Logical. If TRUE (default), only rows where quality_flag == "OK" are used
 #'   for regression fitting. Set to FALSE to include all non-NA rows.
@@ -1179,7 +948,6 @@ compare_methods_segmented <- function(vh_corrected,
                                       sensor_position = "outer",
                                       initial_breakpoint = NULL,
                                       min_points = 50,
-                                      create_plots = TRUE,
                                       verbose = TRUE,
                                       ok_only = TRUE,
                                       velocity_col = "Vh_cm_hr") {
@@ -1520,16 +1288,6 @@ compare_methods_segmented <- function(vh_corrected,
     converged = TRUE
   )
 
-  # Create diagnostic plots if requested
-  if (create_plots) {
-    plots <- create_segmented_regression_plots(
-      result = result,
-      primary_method = primary_method,
-      secondary_method = secondary_method
-    )
-    result$plots <- plots
-  }
-
   if (verbose) {
     cat(strrep("=", 72), "\n")
     cat("\n")
@@ -1539,180 +1297,12 @@ compare_methods_segmented <- function(vh_corrected,
   return(result)
 }
 
-#' Create Segmented Regression Diagnostic Plots
-#'
-#' Creates diagnostic plots showing the segmented regression fit and breakpoint.
-#'
-#' @param result Segmented comparison result object.
-#' @param primary_method Primary method name.
-#' @param secondary_method Secondary method name.
-#'
-#' @return List with \code{segmented_plot} (scatter plot with fitted segments
-#'   and breakpoint) and \code{residuals_plot} (residuals for model diagnostics)
-#'
-#' @keywords internal
-#' @noRd
-create_segmented_regression_plots <- function(result, primary_method, secondary_method) {
-
-  # Check if ggplot2 is available
-  if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    warning("ggplot2 not available. Plots not created.")
-    return(NULL)
-  }
-
-  if (!result$converged) {
-    # If model didn't converge, return simple linear plot
-    linear_plot <- ggplot2::ggplot(result$merged_data,
-                                    ggplot2::aes(x = Vh_cm_hr_primary, y = Vh_cm_hr_secondary)) +
-      ggplot2::geom_point(alpha = 0.3, color = "grey40") +
-      ggplot2::geom_smooth(method = "lm", se = TRUE, color = "blue") +
-      ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "red") +
-      ggplot2::labs(
-        title = paste("Method Comparison:", secondary_method, "vs", primary_method),
-        subtitle = "Segmented regression did not converge - showing linear fit",
-        x = paste(primary_method, "Velocity (cm/hr)"),
-        y = paste(secondary_method, "Velocity (cm/hr)")
-      ) +
-      ggplot2::theme_classic() +
-      ggplot2::theme(
-        plot.title = ggplot2::element_text(face = "bold", size = 14),
-        plot.subtitle = ggplot2::element_text(size = 11),
-        legend.position = "bottom"
-      )
-
-    return(list(segmented_plot = linear_plot))
-  }
-
-  # Generate fitted values from segmented model
-  merged_data <- result$merged_data
-  merged_data$fitted <- fitted(result$segmented_model)
-
-  # Create main segmented regression plot
-  segmented_plot <- ggplot2::ggplot(merged_data,
-                                     ggplot2::aes(x = Vh_cm_hr_primary, y = Vh_cm_hr_secondary)) +
-    # Data points
-    ggplot2::geom_point(alpha = 0.3, color = "grey40", size = 1.5) +
-
-    # Fitted segmented line
-    ggplot2::geom_line(ggplot2::aes(y = fitted), color = "red", linewidth = 1.2) +
-
-    # 1:1 reference line
-    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                         color = "blue", alpha = 0.5) +
-
-    # Breakpoint vertical line
-    ggplot2::geom_vline(xintercept = result$breakpoint, color = "darkgreen",
-                        linetype = "dashed", linewidth = 1) +
-
-    # Confidence interval shading
-    ggplot2::annotate("rect",
-                      xmin = result$breakpoint_ci[1],
-                      xmax = result$breakpoint_ci[2],
-                      ymin = -Inf,
-                      ymax = Inf,
-                      alpha = 0.1,
-                      fill = "green") +
-
-    # Breakpoint annotation
-    ggplot2::annotate("text",
-                      x = result$breakpoint,
-                      y = max(merged_data$Vh_cm_hr_secondary),
-                      label = sprintf("Breakpoint: %.1f cm/hr\n95%% CI: [%.1f, %.1f]",
-                                     result$breakpoint,
-                                     result$breakpoint_ci[1],
-                                     result$breakpoint_ci[2]),
-                      hjust = -0.05,
-                      vjust = 1,
-                      color = "darkgreen",
-                      size = 3.5) +
-
-    # Labels and theme
-    ggplot2::labs(
-      title = paste("Segmented Regression:", secondary_method, "vs", primary_method),
-      subtitle = sprintf("R^2 = %.4f | Slopes: %.3f -> %.3f | Davies test p = %s",
-                        result$r_squared,
-                        result$slope_before,
-                        result$slope_after,
-                        format.pval(result$davies_test, digits = 3)),
-      x = paste(primary_method, "Velocity (cm/hr)"),
-      y = paste(secondary_method, "Velocity (cm/hr)")
-    ) +
-    ggplot2::theme_classic() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 11),
-      legend.position = "bottom"
-    )
-
-  # Create residuals plot with enhanced diagnostics
-  merged_data$residuals <- residuals(result$segmented_model)
-
-  # Detect non-linear patterns in residuals after breakpoint
-  residuals_after_bp <- merged_data$residuals[merged_data$Vh_cm_hr_primary > result$breakpoint]
-  x_after_bp <- merged_data$Vh_cm_hr_primary[merged_data$Vh_cm_hr_primary > result$breakpoint]
-
-  pattern_warning <- NULL
-  if (length(residuals_after_bp) > 20) {
-    # Fit quadratic to residuals to detect U-shape
-    quad_fit <- tryCatch({
-      lm(residuals_after_bp ~ x_after_bp + I(x_after_bp^2))
-    }, error = function(e) NULL)
-
-    if (!is.null(quad_fit)) {
-      quad_coef <- coef(quad_fit)[3]  # Coefficient of x^2 term
-      quad_pval <- summary(quad_fit)$coefficients[3, 4]
-
-      # Significant positive quadratic term = U-shape
-      # Significant negative quadratic term = inverted U
-      if (!is.na(quad_pval) && quad_pval < 0.05) {
-        if (quad_coef > 0) {
-          pattern_warning <- "U-SHAPED RESIDUALS DETECTED after breakpoint
-Second segment may need quadratic term"
-        } else {
-          pattern_warning <- "INVERTED-U RESIDUALS DETECTED after breakpoint
-Second segment may need quadratic term"
-        }
-      }
-    }
-  }
-
-  # Residuals plot - NO smoothing (geom_smooth with loess is too slow!)
-  residuals_plot <- ggplot2::ggplot(merged_data,
-                                     ggplot2::aes(x = Vh_cm_hr_primary, y = residuals)) +
-    ggplot2::geom_point(alpha = 0.3, color = "grey40", size = 0.8) +
-    ggplot2::geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
-    ggplot2::geom_vline(xintercept = result$breakpoint, color = "darkgreen",
-                        linetype = "dashed", alpha = 0.5) +
-    ggplot2::labs(
-      title = "Residuals Plot",
-      subtitle = if (!is.null(pattern_warning)) pattern_warning else "Check for systematic patterns",
-      x = paste(primary_method, "Velocity (cm/hr)"),
-      y = "Residuals (cm/hr)"
-    ) +
-    ggplot2::theme_classic() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 11,
-                                            color = if (!is.null(pattern_warning)) "red" else "grey40"),
-      legend.position = "bottom"
-    )
-
-  # Store pattern warning in result
-  if (!is.null(pattern_warning)) {
-    result$residual_pattern_warning <- pattern_warning
-  }
-
-  return(list(
-    segmented_plot = segmented_plot,
-    residuals_plot = residuals_plot
-  ))
-}
-
 #' Print Method for Segmented Comparison Results
 #'
 #' @param x A segmented_comparison object
 #' @param ... Additional arguments (ignored)
 #' @export
+#' @keywords internal
 print.segmented_comparison <- function(x, ...) {
 
   cat("\n")

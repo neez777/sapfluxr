@@ -8,3 +8,4 @@ Functions for calibrating secondary heat pulse velocity methods to a primary
 method scale. Implements the workflow used in Excel-based processing where
 methods are aligned using regression in their overlap region.
 }
+\keyword{internal}

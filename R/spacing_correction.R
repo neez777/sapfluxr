@@ -163,7 +163,7 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
 #' Zero-flow pulses are those in the predawn window on each stable or manual
 #' anchor date, and every pulse from a cut-stem anchor onward. Their mean
 #' downstream and upstream times to peak give the needle distances through
-#' the Kluitenberg & Ham zero-flow relation ([spacing_from_tm()]).
+#' the Kluitenberg & Ham zero-flow relation (`spacing_from_tm()`).
 #'
 #' @param x A `sapflow` object with zero-flow anchors.
 #' @param method Reference method whose rows carry the peak times.

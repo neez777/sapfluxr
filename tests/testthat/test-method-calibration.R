@@ -34,7 +34,6 @@ test_that("find_optimal_calibration_threshold() finds a valid threshold", {
     threshold_max = 12,
     threshold_step = 1,
     min_points = 5,
-    create_plots = FALSE,
     verbose = FALSE
   )
 
@@ -90,7 +89,6 @@ test_that("calibrate_method_to_primary() respects manual threshold", {
     secondary_method = "MHR",
     manual_threshold = 12,
     min_points = 5,
-    create_plots = FALSE,
     verbose = FALSE
   )
 
@@ -265,7 +263,6 @@ test_that("compare_methods_segmented() recovers the breakpoint with an auto seed
     secondary_method = "MHR",
     sensor_position = "outer",
     min_points = 20,
-    create_plots = FALSE,
     verbose = FALSE
   )
 
@@ -286,7 +283,6 @@ test_that("compare_methods_segmented() honours an explicit initial_breakpoint", 
     sensor_position = "outer",
     initial_breakpoint = 16,
     min_points = 20,
-    create_plots = FALSE,
     verbose = FALSE
   )
 

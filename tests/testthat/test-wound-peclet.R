@@ -80,7 +80,7 @@ test_that("wound settings come from the argument, the wood or an error", {
 test_that("rerunning spacing correction undoes wound correction and Peclet", {
   x <- correct_wound(golden_spacing_segment())
   expect_warning(y <- correct_spacing(x, model = "segment", math = "linear"),
-                 "correct_spacing, correct_wound")
+                 "removed the results of: correct_wound.", fixed = TRUE)
   expect_false(any(c("vh_wound_cm_hr", "peclet", "wound_b") %in% names(velocity(y))))
   expect_true(any(grepl("correct_wound\\(\\)", write_script(x))))
 })

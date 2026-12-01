@@ -579,7 +579,6 @@ pair_threshold <- function(v,
             primary_method = primary,
             secondary_method = method,
             sensor_position = sensor,
-            create_plots = FALSE,
             verbose = FALSE,
             velocity_col = "vh_cm_hr"
           )

@@ -91,7 +91,7 @@ test_that("aggregation options and reruns behave", {
 
   # Rerunning integration clears the totals but keeps the flux density.
   expect_warning(y <- integrate_flux(d_only, method = "constant_velocity"),
-                 "integrate_flux, aggregate_flux")
+                 "removed the results of: aggregate_flux.", fixed = TRUE)
   expect_null(y$flux$daily)
   expect_false(is.null(y$flux$density))
   expect_true(any(grepl('integrate_flux\\(method = "constant_velocity"\\)', write_script(y))))

@@ -10,7 +10,7 @@
 #' @param try_quadratic If TRUE, attempts quadratic fit for second segment
 #'   when U-shaped residuals are detected (default: TRUE)
 #' @param velocity_col Character. Name of velocity column to use (default: "Vh_cm_hr").
-#' @param create_plots Logical. Whether to create diagnostic plots (default: TRUE).
+#' @param verbose Print the residual diagnosis and model comparison.
 #' @param ... Additional arguments passed to compare_methods_segmented()
 #'
 #' @return Enhanced segmented comparison result with additional diagnostics
@@ -39,8 +39,9 @@ compare_methods_enhanced <- function(vh_corrected,
                                      sensor_position = "outer",
                                      try_quadratic = TRUE,
                                      velocity_col = "Vh_cm_hr",
-                                     create_plots = TRUE,
+                                     verbose = TRUE,
                                      ...) {
+  say <- function(...) if (verbose) cat(...)
 
   # First fit standard segmented regression
   result <- compare_methods_segmented(
@@ -48,8 +49,8 @@ compare_methods_enhanced <- function(vh_corrected,
     primary_method = primary_method,
     secondary_method = secondary_method,
     sensor_position = sensor_position,
-    create_plots = create_plots,
     velocity_col = velocity_col,
+    verbose = verbose,
     ...
   )
 
@@ -64,16 +65,16 @@ compare_methods_enhanced <- function(vh_corrected,
   # If U-shaped pattern detected and quadratic requested, try enhanced model
   if (try_quadratic && diagnostics$pattern_detected) {
 
-    cat("\n")
-    cat(strrep("=", 72), "\n")
-    cat("NON-LINEAR PATTERN DETECTED IN RESIDUALS\n")
-    cat(strrep("=", 72), "\n")
-    cat("\n")
-    cat("Pattern type:", diagnostics$pattern_type, "\n")
-    cat("Significance: p =", format.pval(diagnostics$quad_pvalue, digits = 3), "\n")
-    cat("\n")
-    cat("Attempting piecewise linear-quadratic model...\n")
-    cat("\n")
+    say("\n")
+    say(strrep("=", 72), "\n")
+    say("NON-LINEAR PATTERN DETECTED IN RESIDUALS\n")
+    say(strrep("=", 72), "\n")
+    say("\n")
+    say("Pattern type:", diagnostics$pattern_type, "\n")
+    say("Significance: p =", format.pval(diagnostics$quad_pvalue, digits = 3), "\n")
+    say("\n")
+    say("Attempting piecewise linear-quadratic model...\n")
+    say("\n")
 
     # Fit piecewise linear-quadratic model
     quad_result <- tryCatch({
@@ -84,7 +85,7 @@ compare_methods_enhanced <- function(vh_corrected,
         secondary_method = secondary_method
       )
     }, error = function(e) {
-      cat("Quadratic model failed:", e$message, "\n")
+      say("Quadratic model failed:", conditionMessage(e), "\n")
       NULL
     })
 
@@ -92,28 +93,26 @@ compare_methods_enhanced <- function(vh_corrected,
       # Compare models
       r2_improvement <- quad_result$r_squared - result$r_squared
 
-      cat("QUADRATIC MODEL RESULTS\n")
-      cat(strrep("-", 72), "\n")
-      cat("  Quadratic R^2:", round(quad_result$r_squared, 4), "\n")
-      cat("  Linear R^2:", round(result$r_squared, 4), "\n")
-      cat("  Improvement:", round(r2_improvement, 4), "\n")
-      cat("\n")
+      say("QUADRATIC MODEL RESULTS\n")
+      say(strrep("-", 72), "\n")
+      say("  Quadratic R^2:", round(quad_result$r_squared, 4), "\n")
+      say("  Linear R^2:", round(result$r_squared, 4), "\n")
+      say("  Improvement:", round(r2_improvement, 4), "\n")
+      say("\n")
 
       # Use quadratic model if it improves R^2 substantially
       if (r2_improvement > 0.01) {
-        cat("Quadratic model provides better fit (deltaR^2 > 0.01)\n")
-        cat("Recommendation: Use quadratic model for this comparison\n")
-        cat("\n")
+        say("Quadratic model provides better fit (deltaR^2 > 0.01)\n")
+        say("Recommendation: Use quadratic model for this comparison\n")
+        say("\n")
 
         result$quadratic_model <- quad_result
         result$recommended_model <- "quadratic"
 
-        # Create enhanced plots
-        result$plots$quadratic_plot <- create_quadratic_plot(quad_result, primary_method, secondary_method)
       } else {
-        cat("Quadratic model does not substantially improve fit\n")
-        cat("Recommendation: Linear segmented model is adequate\n")
-        cat("\n")
+        say("Quadratic model does not substantially improve fit\n")
+        say("Recommendation: Linear segmented model is adequate\n")
+        say("\n")
         result$recommended_model <- "linear"
       }
     }
@@ -259,60 +258,3 @@ fit_piecewise_linear_quadratic <- function(merged_data, breakpoint,
   ))
 }
 
-
-#' Create Quadratic Model Plot
-#'
-#' Creates diagnostic plot for piecewise linear-quadratic model
-#'
-#' @param quad_result Quadratic model result object
-#' @param primary_method Primary method name
-#' @param secondary_method Secondary method name
-#'
-#' @return ggplot object
-#'
-#' @keywords internal
-#' @noRd
-create_quadratic_plot <- function(quad_result, primary_method, secondary_method) {
-
-  if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    return(NULL)
-  }
-
-  merged_data <- quad_result$merged_data
-  merged_data$fitted_quad <- quad_result$fitted
-
-  # Create plot with SECONDARY on X axis (Calibration scale)
-  p <- ggplot2::ggplot(merged_data,
-                       ggplot2::aes(x = Vh_cm_hr_secondary, y = Vh_cm_hr_primary)) +
-    # Data points
-    ggplot2::geom_point(alpha = 0.3, color = "grey40", size = 1.5) +
-
-    # Fitted quadratic line
-    ggplot2::geom_line(ggplot2::aes(y = fitted_quad), color = "purple", linewidth = 1.2) +
-
-    # 1:1 reference line
-    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                         color = "blue", alpha = 0.5) +
-
-    # Breakpoint vertical line (in secondary scale)
-    ggplot2::geom_vline(xintercept = quad_result$breakpoint, color = "darkgreen",
-                        linetype = "dashed", linewidth = 1) +
-
-    # Labels and theme
-    ggplot2::labs(
-      title = paste("Piecewise Linear-Quadratic:", secondary_method, "->", primary_method),
-      subtitle = sprintf("R^2 = %.4f | Linear before BP, Quadratic after BP (Calibration mapping)",
-                        quad_result$r_squared),
-      x = paste(secondary_method, "Velocity (cm/hr)"),
-      y = paste(primary_method, "Velocity (cm/hr)")
-    ) +
-    ggplot2::theme_minimal() +
-    ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 14),
-      plot.subtitle = ggplot2::element_text(size = 10),
-      axis.title = ggplot2::element_text(size = 12),
-      axis.text = ggplot2::element_text(size = 10)
-    )
-
-  return(p)
-}

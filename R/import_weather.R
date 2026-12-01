@@ -654,6 +654,7 @@ calc_vpd <- function(weather_data,
 #' @param x A weather_data object
 #' @param ... Additional arguments (not used)
 #' @export
+#' @keywords internal
 print.weather_data <- function(x, ...) {
   cat("Weather Data\n")
   cat("============\n\n")

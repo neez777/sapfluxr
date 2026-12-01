@@ -104,8 +104,8 @@ test_that("stable anchors and a cut-stem anchor combine with add = TRUE", {
   expect_true(any(grepl("add = TRUE", write_script(y))))
 
   # Without add, a new search replaces the old one.
-  expect_warning(z <- find_zero_flow(y, sources = "velocity", min_segment_days = 2),
-                 "find_zero_flow")
+  # nothing came after it, so replacing it needs no warning
+  expect_no_warning(z <- find_zero_flow(y, sources = "velocity", min_segment_days = 2))
   expect_identical(unique(z$zero_flow$anchors$approach), "stable")
 })
 
@@ -163,4 +163,13 @@ test_that("correct_spacing() needs zero flow, and the gradient model needs ancho
   y <- suppressMessages(find_zero_flow(x, approach = "manual", dates = as.Date("2024-10-02")))
   y$zero_flow$anchors <- y$zero_flow$anchors[0, ]
   expect_error(correct_spacing(y, model = "gradient"), "needs zero-flow anchors")
+})
+
+test_that("stable detection works with a dawn-relative predawn window", {
+  x <- find_zero_flow(golden_flagged(), approach = "stable", sources = c("velocity", "vpd"),
+                      predawn_mode = "dynamic", predawn_window = c(3, 0))
+  run <- x$zero_flow$runs[[1]]
+  expect_identical(run$parameters$mode, "dynamic")
+  expect_s3_class(x$zero_flow$anchors, "tbl_df")
+  expect_match(paste(write_script(x), collapse = "\n"), "predawn_mode = \"dynamic\"")
 })

@@ -11,7 +11,7 @@
 #' Detect a logger-summary file format
 #'
 #' Looks at the first lines of a file to decide whether it is a processed
-#' logger-summary export that [read_vh_summary()] can read.
+#' logger-summary export that `read_vh_summary()` can read.
 #'
 #' @param file_path Path to a file.
 #'
@@ -80,8 +80,8 @@ sfm1_ascii <- function(x) {
 #' possibly on different trees. The data are split into deployments wherever
 #' there is a gap longer than `gap_hours`, wherever the logger serial number
 #' changes, and at any `extra_breaks`. Each pulse carries a `deployment_id`
-#' (`<serial>_<YYYYMMDD of first pulse>`). Use [summarise_deployments()] to
-#' review them and [select_deployment()] to analyse one at a time; quality
+#' (`<serial>_<YYYYMMDD of first pulse>`). Use `summarise_deployments()` to
+#' review them and `select_deployment()` to analyse one at a time; quality
 #' control and corrections should be run per deployment.
 #'
 #' **Invalid values.** Values that cannot be used are set to `NA` (velocity
@@ -136,7 +136,7 @@ sfm1_ascii <- function(x) {
 #'   file), `deployments` (one row per deployment), `source_records` (the
 #'   logger's original values, one row per pulse) and `temp_range`.
 #'
-#' @seealso [summarise_deployments()], [select_deployment()],
+#' @seealso `summarise_deployments()`, `select_deployment()`,
 #'   the format detection, [calc_velocity()] (to recalculate with a new k)
 #'
 #' @examples
@@ -496,7 +496,7 @@ assign_deployments <- function(datetime, serial, gap_hours, breaks) {
 
 #' Build the vh_results rows for one sensor
 #'
-#' Applies the validity rules documented in [read_vh_summary()]. Invalid
+#' Applies the validity rules documented in `read_vh_summary()`. Invalid
 #' velocities and ratios become `NA` so later steps cannot reuse them.
 #'
 #' @param rec Per-pulse record table (needs `off_schedule`, `pulse_id`,
@@ -590,7 +590,7 @@ sfm_asymmetry_default <- function(m) {
 #' Assemble parsed logger-summary records into a vh_results object
 #'
 #' Format-independent: any parser that returns `list(records, metadata)` with
-#' the columns of [sfm1_column_patterns()] plus `section`, `serial_number`,
+#' the columns of `sfm1_column_patterns()` plus `section`, `serial_number`,
 #' `logger_k` and `raw_line` can be assembled here.
 #'
 #' @keywords internal
@@ -737,8 +737,8 @@ assemble_vh_summary <- function(parsed, format, source_file, diffusivity,
 #' trees they belong to before analysis. Counts are of sensor rows (outer and
 #' inner together) unless stated.
 #'
-#' @param x A `vh_results` object from [read_vh_summary()] or
-#'   [select_deployment()].
+#' @param x A `vh_results` object from `read_vh_summary()` or
+#'   `select_deployment()`.
 #' @param min_valid_pct A sensor counts as usable for a deployment when at
 #'   least this percentage of its pulses carry a velocity (default 50).
 #'
@@ -750,7 +750,7 @@ assemble_vh_summary <- function(parsed, format, source_file, diffusivity,
 #'   `asymmetry_default` and `status` (`"ok"`, `"outer only"`, `"inner only"`
 #'   or `"check"`).
 #'
-#' @seealso [read_vh_summary()], [select_deployment()]
+#' @seealso `read_vh_summary()`, `select_deployment()`
 #'
 #' @keywords internal
 #' @noRd
@@ -814,9 +814,9 @@ summarise_deployments <- function(x, min_valid_pct = 50) {
 #' attribute that ordinary row subsetting drops, so the result can be passed
 #' straight to quality control and correction functions.
 #'
-#' @param x A `vh_results` object from [read_vh_summary()].
+#' @param x A `vh_results` object from `read_vh_summary()`.
 #' @param deployment_id Character vector of deployment ids (see
-#'   [summarise_deployments()]).
+#'   `summarise_deployments()`).
 #' @param timezone Optional time zone for this deployment. Clock values are
 #'   relabelled, not shifted, which suits files whose deployments were at
 #'   different sites. `NULL` (default) leaves times unchanged.
@@ -824,7 +824,7 @@ summarise_deployments <- function(x, min_valid_pct = 50) {
 #' @return A `vh_results` object containing only the requested deployments.
 #'   Its `diffusivity` attribute is the k used for that deployment.
 #'
-#' @seealso [read_vh_summary()], [summarise_deployments()]
+#' @seealso `read_vh_summary()`, `summarise_deployments()`
 #'
 #' @keywords internal
 #' @noRd

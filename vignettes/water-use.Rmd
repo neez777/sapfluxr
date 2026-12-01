@@ -1,0 +1,91 @@
+---
+title: "From velocity to water use"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{From velocity to water use}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+The heat pulse velocity is the speed of heat, not of sap. Three steps turn it
+into the tree's water use:
+
+1. `calc_flux_density()` converts heat velocity to sap flux density, the
+   volume of sap crossing each square centimetre of sapwood per hour
+   (cm^3^ cm^-2^ hr^-1^), from the wood's density and water content (Becker &
+   Edwards 1999);
+2. `integrate_flux()` multiplies flux density by the sapwood area each sensor
+   represents, giving sap flow (L hr^-1^);
+3. `aggregate_flux()` sums sap flow into hourly and daily totals.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+tz <- site_standard_tz("Australia/Perth")
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+  calc_velocity(methods = "HRM") |>
+  flag_quality() |>
+  fill_gaps() |>
+  find_zero_flow(approach = "stable", sources = c("velocity", "vpd")) |>
+  correct_spacing() |>
+  correct_wound()
+```
+
+## Sap flux density
+
+The conversion depends on the density of water, which changes with
+temperature. Choose how temperature is handled with `temperature`:
+
+* `"constant"` (default): a fixed temperature (`temperature_c`, 20 deg C
+  unless set);
+* `"static"`: the mean pre-pulse temperature of the whole record;
+* `"dynamic"`: each pulse's own pre-pulse temperature.
+
+```{r flux-density}
+x <- calc_flux_density(x)
+flux(x, "density")
+```
+
+## Tree water use
+
+The wood file holds the stem measurements: diameter, bark and sapwood depth.
+`integrate_flux()` divides the sapwood into rings, one per sensor depth, and
+assumes flow falls off linearly towards the heartwood beyond the inner sensor
+(`method = "linear_decay"`). Use `"constant_velocity"` to assume the inner
+sensor's velocity continues to the heartwood.
+
+```{r integrate}
+x <- integrate_flux(x)
+flux(x, "tree")
+```
+
+`q_unmeasured_l` is the sap estimated for sapwood that no sensor reaches. Here
+the sapwood is thinner than the depth of the inner sensor, so all measured flow
+comes from the outer sensor.
+
+## Totals
+
+```{r aggregate}
+x <- aggregate_flux(x)
+flux(x, "daily")
+plot_flux(x, "daily")
+plot_flux(x, "hourly")
+```
+
+`completeness` is the share of the day's pulses that contributed. Days below
+`min_completeness` are left out rather than under-counted.
+
+## References
+
+Becker P. & Edwards W.R.N. (1999) Tree Physiology 19, 445-452.
+Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.

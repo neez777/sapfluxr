@@ -1,0 +1,103 @@
+---
+title: "Reproducible scripts"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproducible scripts}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+A sap flow analysis involves many choices: the baseline, the zero-flow days,
+the correction models, the calibration threshold. sapfluxr records every one
+of them as the analysis runs, so you can see what was done, rerun it, or send
+it to a co-author as a plain R script.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+tz <- site_standard_tz("Australia/Perth")
+
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz) |>
+  trim_to_days(from = "2024-11-02", to = "2024-11-06", tz = tz)
+
+x <- sapflow(pulses = pulses, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+  calc_velocity(methods = "HRM", baseline = "mean_3s") |>
+  flag_quality() |>
+  find_zero_flow(approach = "manual", dates = as.Date("2024-11-03"))
+```
+
+## The processing record
+
+`steps()` lists the steps applied, in order, with the settings each one used.
+Only the settings you changed from the defaults are shown:
+
+```{r steps}
+steps(x)
+```
+
+## Writing the script
+
+`write_script()` turns the record into R code. The import lines come first,
+including the clock offset and trimming applied before `sapflow()`, then the
+steps as one pipe:
+
+```{r script}
+write_script(x)
+```
+
+Give `file` to save it:
+
+```{r save, eval = FALSE}
+write_script(x, file = "jarrah_1_analysis.R")
+```
+
+The script names the original files by their full paths. Move the files, or
+edit the paths, before running it on another computer.
+
+## Changing your mind
+
+Every step reads `vh_cm_hr`, the latest velocity, and writes its own column.
+Rerunning a step therefore makes the results after it out of date, so sapfluxr
+removes them and tells you:
+
+```{r rerun}
+y <- correct_spacing(x)
+y <- calc_velocity(y, methods = "HRM", baseline = "mean_30s")
+steps(y)
+```
+
+The uncorrected velocity, `vh_raw_cm_hr`, is never changed. Each correction
+sits in its own column next to it:
+
+```{r columns}
+y <- correct_spacing(find_zero_flow(y, approach = "manual", dates = as.Date("2024-11-03")))
+head(velocity(y)[, c("datetime", "sensor_position", "vh_raw_cm_hr",
+                     "vh_spacing_cm_hr", "vh_cm_hr")])
+```
+
+## Settings
+
+Defaults come from the package settings file. Override them for one analysis
+with a list or a YAML file given to `sapflow(config = )`, or per step with the
+function's arguments. The resolved settings are stored in the object, and the
+script records any you changed:
+
+```{r config}
+z <- sapflow(pulses = pulses, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"),
+             config = list(quality_calculation = list(max_change_cm_hr = 6)))
+grep("config", write_script(z), value = TRUE)
+```
+
+## The Shiny app
+
+The shiny-sapfluxr app builds the same object and calls the same functions.
+Its "Export script" button calls `write_script()`, so the script you download
+from the app is the analysis you ran in it.

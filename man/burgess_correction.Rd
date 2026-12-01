@@ -6,3 +6,4 @@
 \description{
 Functions for calculating and applying Burgess correction coefficients.
 }
+\keyword{internal}

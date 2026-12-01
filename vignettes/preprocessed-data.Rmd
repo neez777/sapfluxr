@@ -1,0 +1,122 @@
+---
+title: "Velocities calculated by a logger"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Velocities calculated by a logger}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+Some loggers calculate a velocity, or a temperature ratio, for every pulse and
+store that instead of the raw temperatures. These files can go straight into
+the analysis after the velocity step. Everything after it works as usual, with
+two limits: there are no traces to look at, and only the methods the logger
+calculated are available.
+
+What sapfluxr does depends on what the file holds:
+
+| File | Methods | `calc_velocity()` | Calibration and sDMA |
+|---|---|---|---|
+| ICT SFM1 export | HRM (velocity and ratio) | only to recalculate with a new k | no (one method) |
+| Implexx / Edaphic TOA5 | HRM (from Alpha), Tmax_Coh and Tmax_Klu (from Tmax) | only to recalculate HRM with a new k | yes |
+| Your own table | whatever you map | only where a ratio is given | if two or more methods |
+
+The logger's own corrected outputs (the ICT "Corrected" and "Sap Flow"
+columns, Implexx SFD and TotalSapFlow) are never used. They depend on settings
+held in the logger, often factory defaults. sapfluxr applies its own spacing,
+wound and sapwood corrections instead.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+```
+
+## ICT SFM1 exports
+
+One export often holds several deployments, possibly on different trees. Each
+becomes its own table, named after the logger serial number and start date:
+
+```{r sfm1}
+deployments <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
+names(deployments)
+d <- deployments[[1]]
+d
+attr(d, "sapfluxr_device")[c("serial_number", "k", "probe_spacing", "wound_coefficient")]
+```
+
+The logger's own flags are kept: failed calculations, thermistors out of
+range, and its -22.22 cm hr^-1^ floor value are `ERROR`. Off-schedule test
+pulses are `SUSPECT`.
+
+```{r sfm1-flags}
+table(d$quality_flag, d$flag_reason)
+```
+
+The logger used its own k (here `r attr(d, "sapfluxr_device")$k`). To use a
+measured k instead, recalculate from the stored ratios. The imported values
+are kept, so you can undo it:
+
+```{r sfm1-k}
+x <- sapflow(velocity = d, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "sfm1_tree")
+x <- calc_velocity(x, k = 0.0028)
+summary(velocity(x)$vh_raw_cm_hr - d$vh_raw_cm_hr)
+```
+
+From here the usual steps apply: `flag_quality()`, `find_zero_flow()`,
+`correct_spacing()`, `correct_wound()`, then the flux steps.
+
+## Implexx and Edaphic TOA5 files
+
+These Campbell Scientific files hold several probes, labelled `a`, `b`, and so
+on, so each probe gets its own table. The example file is synthetic, with the
+same layout as a real Edaphic export:
+
+```{r implexx}
+probes <- read_velocity(example_file("Sample_Implexx_TOA5.dat"))
+names(probes)
+a <- probes$a
+table(a$method, a$quality_flag)
+attr(a, "sapfluxr_device")[c("k", "probe_spacing", "heat_pulse_duration", "probe")]
+```
+
+HRM comes from Alpha, the logged natural log of the temperature-rise ratio.
+Tmax_Coh and Tmax_Klu come from the logged downstream peak time. Where flow is
+too slow for a Tmax solution, those rows are flagged `tmax_no_solution`. The
+sensor's settings (k 0.0025 cm^2^ s^-1^, needles 0.8 cm from the heater, 3 s
+pulse) are recorded, and `sapflow()` picks the matching probe preset itself:
+
+```{r implexx-sapflow}
+x <- sapflow(velocity = a, tree_id = "probe_a",
+             site = list(latitude = -31.95, longitude = 115.86, tz = "Etc/GMT-8"))
+x
+```
+
+With three methods, calibration and sDMA are available.
+
+## Your own tables
+
+Name the columns with `col_map`. A wide table has outer and inner columns
+(`vh_outer`, `vh_inner`, or `ratio_outer`, `ratio_inner`). A long table has
+one row per pulse and sensor (`vh` or `temp_ratio`, with `sensor_position` and
+optionally `method`). A `tree` column splits the file into one table per tree.
+
+```{r generic}
+f <- tempfile(fileext = ".csv")
+writeLines(c("tree,time,v_out,v_in",
+             "T1,2024-11-02 08:00:00,4.2,3.1",
+             "T1,2024-11-02 08:30:00,6.5,4.4",
+             "T2,2024-11-02 08:00:00,2.0,1.1"), f)
+read_velocity(f, col_map = c(tree = "tree", datetime = "time", vh_outer = "v_out",
+                             vh_inner = "v_in"))
+```
+
+Ratios are accepted in place of velocities: give `ratio_type` (`"linear"` or
+`"log"`), with `k` and `probe_spacing` to calculate velocities from them.
+Velocities must be heat pulse velocities in cm hr^-1^, before any spacing or
+wound correction.

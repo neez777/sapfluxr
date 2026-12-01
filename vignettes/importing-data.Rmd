@@ -1,0 +1,178 @@
+---
+title: "Importing your data"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Importing your data}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+sapfluxr has four readers, one for each kind of data:
+
+| Reader | Reads | Gives |
+|---|---|---|
+| `read_heat_pulse()` | raw thermistor temperatures around each heat pulse | heat pulse traces for `sapflow(pulses = )` |
+| `read_velocity()` | velocities or temperature ratios a logger has already calculated | a velocity table for `sapflow(velocity = )` |
+| `read_weather()` | weather station records | a weather table for `sapflow(weather = )` |
+| `read_series()` | dendrometer and soil moisture records | a long table for `sapflow(series = )` |
+
+Each reader recognises common formats by their column names, using presets.
+When it can't, you name the columns yourself with `col_map`. Every reader also
+records the call that reads the file, so `write_script()` can rerun the import.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+list_presets("import")
+```
+
+## Raw heat pulse temperatures
+
+ICT International exports (SFM1 JSON and text, Sap Flow Tool CSV) are read as
+they are:
+
+```{r heat-pulse}
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt"))
+pulses$measurements
+```
+
+Any other file of temperatures can be read by naming its columns. sapfluxr
+needs the time and the four thermistors: outer and inner, downstream (`do`,
+`di`) and upstream (`uo`, `ui`) of the heater. Without a pulse number column,
+pulses are separated wherever there is a gap in the record. These files must
+hold temperatures: sapfluxr calculates the ratios itself.
+
+```{r heat-pulse-generic}
+traces <- tempfile(fileext = ".csv")
+t0 <- as.POSIXct("2024-11-02 12:00:00", tz = "UTC")
+writeLines(c("time,T_out_down,T_in_down,T_out_up,T_in_up",
+             paste(format(c(t0 + 0:2, t0 + 1800 + 0:2)), 20.1, 20.0, 20.1, 20.0, sep = ",")),
+           traces)
+generic <- read_heat_pulse(traces, col_map = c(datetime = "time", do = "T_out_down",
+                                               di = "T_in_down", uo = "T_out_up",
+                                               ui = "T_in_up"))
+generic$measurements
+```
+
+## Velocities calculated by a logger
+
+Some loggers calculate a velocity, or a temperature ratio, for every pulse and
+export those instead of the raw traces. `read_velocity()` reads ICT SFM1
+exports, Implexx and Edaphic Campbell TOA5 files, and any table of velocities
+or ratios. An SFM1 export often holds several deployments, possibly on
+different trees, so it returns one table per deployment:
+
+```{r velocity}
+deployments <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
+names(deployments)
+deployments[[1]]
+```
+
+`vignette("preprocessed-data")` covers what these files contain and which
+steps they skip.
+
+## Weather
+
+```{r weather}
+weather <- read_weather(example_file("Sample_Meteorological_Data.txt"))
+weather
+attr(weather, "column_mapping")
+```
+
+Relative humidity logged as a fraction is converted to per cent, and pressure
+logged in hPa or Pa to kPa. If a column isn't recognised, map it:
+
+```{r weather-map}
+station <- tempfile(fileext = ".csv")
+writeLines(c("stamp;temp_screen;rh",
+             "02/11/2024 00:00;14.2;0.81",
+             "02/11/2024 00:10;14.0;0.83"), station)
+read_weather(station, col_map = c(datetime = "stamp", air_temp_c = "temp_screen",
+                                  relative_humidity = "rh"))
+```
+
+Dates such as `02/11/2024` are read day first. Give `datetime_format` if your
+file differs.
+
+## Dendrometers and soil moisture
+
+`read_series()` returns a long table with one row per reading: `datetime`,
+`series` (for example the tree), `variable`, `value` and `unit`. Units are kept
+as logged, because sapfluxr uses the rate of change rather than absolute
+values.
+
+```{r series}
+dendro <- read_series(example_file("Sample_Dendrometer_Data.csv"))
+table(dendro$series)
+
+soil <- read_series(example_file("Sample_SoilMoisture_Data.csv"), variable = "soil_moisture")
+soil
+```
+
+Use `series = ` to keep one tree's record.
+
+## Logger clocks and time zones
+
+Loggers differ in what their clocks mean. Some run on UTC, some on local
+standard time, and some follow daylight saving. sapfluxr holds every
+timestamp in the site's local standard time, with no daylight saving, so a
+night is always one night long.
+
+```{r tz}
+tz <- site_standard_tz("Australia/Perth")
+tz
+```
+
+Readers label timestamps with the clock as logged (`tz = "UTC"` by default).
+`apply_clock_offset()` then states how far ahead of UTC each logger's clock
+ran. The example loggers were set to Perth time, UTC+8:
+
+```{r offset}
+pulses <- apply_clock_offset(pulses, utc_offset = 8, tz = tz)
+weather <- apply_clock_offset(weather, utc_offset = 8, tz = tz)
+dendro <- apply_clock_offset(dendro, utc_offset = 0, tz = tz)  # TOMST logs UTC
+```
+
+Unsure what a logger's clock was set to? `estimate_clock_offset()` compares the
+daily cycle of a temperature record with the sun's and suggests an offset.
+`fix_clock_drift()` corrects a clock that drifted, given one reading of the
+logger clock against true time.
+
+## Choosing the days to analyse
+
+Loggers start and stop at different times and have their own gaps. Analyses
+run on whole local days on which every source has data:
+
+```{r availability}
+availability <- summarise_data_availability(
+  list(sap_flow = pulses, weather = weather, dendrometer = dendro), tz = tz)
+head(availability)
+days <- select_common_days(availability, min_completeness = 90)
+days
+```
+
+Trim every source to those days, or to a range with `from` and `to`:
+
+```{r trim}
+pulses <- trim_to_days(pulses, days, tz = tz)
+weather <- trim_to_days(weather, days, tz = tz)
+dendro <- trim_to_days(dendro, from = min(days), to = max(days), tz = tz)
+```
+
+## Putting it together
+
+```{r sapflow}
+x <- sapflow(pulses = pulses, weather = weather, series = dendro,
+             probe = "symmetrical", wood = example_file("Sample_Wood_Config.yml"),
+             tree_id = "jarrah_1")
+x
+write_script(x)
+```
+
+The script repeats each import, offset and trim, so the analysis can be rerun
+from the original files.

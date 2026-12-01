@@ -8,85 +8,70 @@
 
 ## Overview
 
-**sapfluxr** is a comprehensive R package for importing, processing, and analysing sap flow data from ICT SFM1x sensors. It provides a robust, non-destructive, and transparent pipeline from raw sensor measurements to tree-level water use estimates.
+**sapfluxr** takes heat pulse sap flow data from the logger file to tree water
+use. It reads raw temperature traces from ICT International loggers and any
+temperature CSV, or velocities a logger has already calculated (ICT SFM1,
+Implexx and Edaphic TOA5, or your own tables), with weather, dendrometer and
+soil moisture records alongside.
 
-## The Processing Pipeline
+* **One object per tree.** `sapflow()` holds the data, the probe, wood and site
+  settings, and every result. Each step takes it and returns it.
+* **Nothing is overwritten.** The uncorrected velocity is kept, and each
+  correction writes its own column.
+* **Every step is recorded.** `write_script()` turns the record into an R script
+  that reruns the analysis from the original files.
 
-`sapfluxr` implements a physically grounded pipeline, mirrored by the companion `shiny-sapfluxr` application, designed for scientific rigour and reproducibility:
-
-1. **Data Import**: Automated multi-format detection (JSON, CSV, legacy), validation, optional clock-drift and weather/VPD import.
-2. **Configuration**: Probe geometry and wood thermal properties (built-in, custom YAML, or derived from core measurements).
-3. **HPV Calculation & QC**: Multi-method engine (HRM, MHR, T-max Cohen & Kluitenberg) with quality flagging.
-4. **Spacing Correction**: Zero-flow identification (PELT, dual-stable, VPD) with segment/gradient × Burgess/linear correction.
-5. **Wound Correction**: Linear or polynomial scaling with temporal wound tracking.
-6. **Calibration & sDMA**: Aligning secondary methods to the corrected HRM scale, then Péclet-based switching (Pe computed at this stage from corrected velocities).
-7. **Flux Density & Integration**: $J_v = Z \cdot V_h$ and two-annulus radial integration to tree water use.
-8. **Aggregation & Visualisation**: Daily totals, normalised metrics, and diagnostic plots.
-
-## Quick Start Example
+## The pipeline
 
 ```r
 library(sapfluxr)
+tz <- site_standard_tz("Australia/Perth")
 
-# 1. Import raw data
-hp_data <- read_heat_pulse_data("data.txt")
+pulses <- read_heat_pulse("logger_export.txt") |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+weather <- read_weather("weather.csv") |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
 
-# 2. Configure probe and wood properties
-probe <- load_probe_config("symmetrical")
-wood  <- load_wood_properties("eucalyptus")
+x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
+             wood = "my_tree.yaml", tree_id = "tree_1") |>
+  calc_velocity(methods = c("HRM", "MHR")) |>   # heat pulse velocity
+  flag_quality() |>                              # quality flags
+  fill_gaps() |>                                 # short gaps
+  find_zero_flow(sources = c("velocity", "vpd")) |>
+  correct_spacing() |>                           # probe misalignment
+  correct_wound() |>                             # wound effect
+  calibrate_methods(secondary = "MHR") |>        # MHR onto HRM
+  apply_sdma() |>                                # Peclet-based switching
+  calc_flux_density() |>                         # sap flux density
+  integrate_flux() |>                            # tree water use
+  aggregate_flux()                               # hourly and daily totals
 
-# 3. Calculate velocities and flag quality
-vh <- calc_heat_pulse_velocity(hp_data, methods = c("HRM", "MHR"),
-                               probe_config = probe, wood_properties = wood)
-vh <- flag_vh_quality(vh)
-
-# 4. Spacing correction (PELT anchors + Burgess)
-anchors <- detect_changepoints(vh, sensor_position = "outer")
-vh <- apply_spacing_correction(vh, changepoints = anchors$changepoints,
-                               offset_model = "segment", correction_math = "burgess",
-                               sensor_position = "both", wood_properties = wood)
-
-# 5. Wound correction
-vh <- apply_wound_correction(vh, probe_spacing = "5mm", method = "linear",
-                             wood_properties = wood)
-
-# 6. Calibrate secondary methods and switch (sDMA — Pe auto-computed)
-calibs <- calibrate_multiple_methods(vh, primary_method = "HRM", secondary_methods = "MHR")
-vh <- transform_multiple_methods(vh, calibs)
-vh <- apply_sdma_processing(vh, secondary_method = "MHR",
-                            probe_config = probe, wood_properties = wood,
-                            peclet_threshold = 1.0)
-
-# 7. Flux density and tree water use
-flux <- vh
-flux$Jv_cm3_cm2_hr <- calc_sap_flux_density(Vh = flux$Vs_cm_hr, wood_properties = wood)
-flux$dbh <- 35; flux$sapwood_thickness <- 2; flux$bark_thickness_dbh <- 1.2; flux$bark_thickness_probe <- 0.5
-q <- apply_sap_flux_integration(flux, method = "linear_decay")
-
-# 8. Aggregate to daily totals
-daily <- aggregate_daily(q)
+flux(x, "daily")
+write_script(x, file = "tree_1_analysis.R")
 ```
+
+Data with a single method skip calibration and sDMA; velocities from a logger
+skip `calc_velocity()`.
 
 ## Documentation
 
-Start with the **Get Started** guide for an end-to-end tour, then dive into the per-stage vignettes:
+* [Getting started](vignettes/sapfluxr.Rmd): the whole analysis on the bundled
+  example.
+* [Importing your data](vignettes/importing-data.Rmd): readers, presets,
+  column mapping, clocks and choosing days.
+* [Velocity methods](vignettes/velocity-methods.Rmd): HRM, MHR, Tmax,
+  baselines, smoothing, and k from zero-flow peak times.
+* [Zero flow and corrections](vignettes/zero-flow-and-corrections.Rmd):
+  quality flags, zero-flow detection, spacing and wound corrections.
+* [Several methods](vignettes/several-methods.Rmd): calibration and sDMA.
+* [From velocity to water use](vignettes/water-use.Rmd): flux density,
+  integration and totals.
+* [Velocities calculated by a logger](vignettes/preprocessed-data.Rmd): SFM1,
+  Implexx and your own tables.
+* [Reproducible scripts](vignettes/reproducible-scripts.Rmd): the processing
+  record and `write_script()`.
 
-* [**Get Started with sapfluxr**](vignettes/sapfluxr.Rmd): The full pipeline from start to finish.
-* [**1. Data Import**](vignettes/vignette-01-data-import.Rmd): Formats, validation, clock drift, weather/VPD.
-* [**2. Probe & Wood Configuration**](vignettes/vignette-02-configuration.Rmd): Geometry and thermal properties.
-* [**3. HPV Calculation & QC**](vignettes/vignette-03-hpv-calculation.Rmd): HRM, MHR, T-max, baseline methods, quality flags.
-* [**4. Baseline & Spacing Correction**](vignettes/vignette-04-spacing-correction.Rmd): Zero-flow anchors and correction models.
-* [**5. Wound Correction**](vignettes/vignette-05-wound-correction.Rmd): Linear/polynomial scaling and temporal tracking.
-* [**6. Calibration & sDMA**](vignettes/vignette-06-calibration-and-sdma.Rmd): Method alignment and Péclet switching.
-* [**7. Flux Density & Integration**](vignettes/vignette-07-flux-and-integration.Rmd): From velocity to tree water use.
-* [**8. Aggregation & Visualisation**](vignettes/vignette-08-aggregation-and-visualisation.Rmd): Daily totals, metrics, plots.
-
-## Key Features
-
-* **Non-Destructive Architecture**: Original measurements are preserved; each correction creates a new tracked column.
-* **Physics-Led Switching**: Automatically selects the most accurate method based on the **Péclet Number (Pe)**.
-* **Optimised Performance**: Core calculation engines implemented in C++ for handling large, multi-year datasets.
-* **Reproducible Design**: All parameters and correction histories are tracked in metadata attributes.
+Moving from 0.9.3? `NEWS.md` maps every old function to its replacement.
 
 ## Installation
 
@@ -168,4 +153,3 @@ This project is licensed under the GPL-3 License.
 
 **Authors**: Grant Joyce, Gavan McGrath, Tim Bleby
 **Maintainer**: Grant Joyce, <neez1977@gmail.com>
-**Version**: 0.9.2

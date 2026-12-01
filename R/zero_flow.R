@@ -141,6 +141,7 @@ find_zero_flow <- function(x, approach = c("stable", "changepoint", "manual", "c
   anchors <- dplyr::bind_rows(previous$anchors, run$anchors)
   anchors <- anchors[order(anchors$timestamp), , drop = FALSE]
   anchors <- anchors[!duplicated(anchors$timestamp), , drop = FALSE]
+  attr(anchors$timestamp, "tzone") <- x$tree$site$tz
   x$zero_flow <- list(
     breaks = sort(unique(c(previous$breaks, run$breaks))),
     anchors = anchors,
@@ -299,7 +300,7 @@ source_data <- function(x, source, reference, series) {
 
 #' Does each day pass one source's criteria?
 #'
-#' @param stats Daily statistics from [daily_window_stats()].
+#' @param stats Daily statistics from `daily_window_stats()`.
 #' @param criteria Named vector or list, for example
 #'   `c(mean_max = 0.5, sd_max = 0.1)`.
 #' @param values All values of the series (for percentile thresholds).

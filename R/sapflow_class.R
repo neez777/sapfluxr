@@ -61,7 +61,7 @@ flag_levels <- function() {
 
 #' Recompute the current best velocity
 #'
-#' Sets `vh_cm_hr` to the last non-missing value along [velocity_chain()],
+#' Sets `vh_cm_hr` to the last non-missing value along `velocity_chain()`,
 #' using only the chain columns present in the table.
 #'
 #' @param velocity Velocity table.

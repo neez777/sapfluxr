@@ -131,7 +131,32 @@ test_that("data holding only HRM skip calibration and sDMA", {
 test_that("rerunning wound correction undoes calibration and sDMA", {
   x <- apply_sdma(calibrate_methods(golden_wounded(), secondary = "MHR",
                                     threshold = legacy_breakpoint()))
-  expect_warning(y <- correct_wound(x), "correct_wound, calibrate_methods, apply_sdma")
+  expect_warning(y <- correct_wound(x), "removed the results of: calibrate_methods, apply_sdma.", fixed = TRUE)
   expect_null(y$calibration)
   expect_false(any(c("vh_cal_cm_hr", "vh_sdma_cm_hr", "sdma_source") %in% names(velocity(y))))
+})
+
+test_that("the enhanced regression calibrates quietly and feeds sDMA", {
+  out <- capture.output(
+    x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR",
+                                            regression = "enhanced"))
+  )
+  expect_length(out, 0)
+  expect_identical(x$calibration$regression, "enhanced")
+  expect_true(any(!is.na(velocity(x)$vh_cal_cm_hr)))
+  comp <- x$calibration$comparisons[[1]]
+  expect_s3_class(comp, "segmented_comparison")
+  expect_true(comp$recommended_model %in% c("linear", "quadratic") ||
+                is.null(comp$recommended_model))
+
+  y <- apply_sdma(x, threshold = 0.5)
+  expect_true(all(c("vh_sdma_cm_hr", "sdma_source") %in% names(velocity(y))))
+  expect_identical(y$history[[length(y$history)]]$args$threshold, 0.5)
+  expect_error(apply_sdma(x, threshold = -1), "positive")
+})
+
+test_that("calibration and comparison results print", {
+  x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR"))
+  expect_output(print(x$calibration$fits[[1]]))
+  expect_output(print(x$calibration$comparisons[[1]]))
 })

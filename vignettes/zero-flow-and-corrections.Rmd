@@ -1,0 +1,136 @@
+---
+title: "Zero flow and corrections"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Zero flow and corrections}
+  %\VignetteEncoding{UTF-8}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
+```
+
+Raw heat pulse velocities carry two systematic errors. Needles that are not
+exactly where the probe design puts them give a non-zero velocity when there
+is no flow. The wound left by drilling disturbs the flow around the needles
+and makes the velocity read low. sapfluxr corrects both, in that order, and
+keeps every intermediate result.
+
+```{r setup}
+library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
+tz <- site_standard_tz("Australia/Perth")
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+  calc_velocity(methods = c("HRM", "MHR")) |>
+  flag_quality() |>
+  fill_gaps()
+```
+
+## Quality flags
+
+`flag_quality()` marks impossible values, outliers, sudden jumps and reverse
+flow. `fill_gaps()` interpolates short gaps left by missing or rejected pulses
+into `vh_filled_cm_hr`. Every row keeps a flag and the reason for it:
+
+```{r flags}
+table(velocity(x)$quality_flag)
+flagged <- velocity(x)$quality_flag != "OK"
+sort(table(velocity(x)$flag_reason[flagged]), decreasing = TRUE)
+```
+
+`fill_gaps(x, dry_run = TRUE)` shows what would be filled without changing
+anything.
+
+## Finding zero flow
+
+The spacing correction needs times when sap flow is zero: usually predawn on
+nights with little evaporative demand. `find_zero_flow()` offers four
+approaches:
+
+* `"stable"`: nights on which the chosen records are all low and steady.
+  Combine any of sap flow (`"velocity"`), `"vpd"`, `"soil"` moisture,
+  `"wind"` and `"dendrometer"` (stem fully rehydrated);
+* `"changepoint"`: shifts in the predawn baseline, for probes that moved
+  during the record;
+* `"manual"`: dates or times you know had no flow;
+* `"cut_stem"`: the end of a deployment where the stem was cut.
+
+```{r zero-flow}
+x <- find_zero_flow(x, approach = "stable", sources = c("velocity", "vpd"))
+x$zero_flow$anchors
+plot_zero_flow(x)
+```
+
+Criteria can be changed per source, for example a stricter VPD limit:
+
+```{r criteria, eval = FALSE}
+find_zero_flow(x, approach = "stable", sources = c("velocity", "vpd"),
+               criteria = list(vpd = list(mean_max = 0.3, sd_max = 0.05)))
+```
+
+Approaches can be combined with `add = TRUE`, for example stable nights plus
+a cut-stem zero at the end.
+
+## Spacing correction
+
+`correct_spacing()` finds the needle offset that makes each zero-flow velocity
+zero, and applies it to the whole record. Two choices:
+
+* `model`: `"segment"` (default) uses one correction per stretch between
+  zero-flow anchors; `"gradient"` changes the correction smoothly from one
+  anchor to the next, for probes that slowly drift.
+* `math`: `"burgess"` (default) uses the Burgess et al. (2001) look-up of
+  probe offsets; `"linear"` uses a simple offset; `"tmax_geometry"` places
+  the needles from zero-flow peak times (Forster 2020).
+
+```{r spacing}
+x <- correct_spacing(x)
+velocity(x)[, c("datetime", "method", "sensor_position", "vh_raw_cm_hr",
+                "vh_spacing_cm_hr", "zero_offset_cm_hr")]
+```
+
+## The Peclet number
+
+The Peclet number compares heat carried by the sap with heat spread by
+conduction. sapfluxr calculates it once, from the spacing-corrected HRM
+velocity, before the wound correction. `apply_sdma()` uses it later to decide
+which method to trust (`vignette("several-methods")`).
+
+## Wound correction
+
+Drilling kills the wood around the needles, and the wound widens over the
+deployment. `correct_wound()` scales velocities up using the Burgess et al.
+(2001) coefficients for the probe spacing and the wound diameter. The diameter
+comes from the wood file, or give it in cm:
+
+```{r wound}
+x <- correct_wound(x)
+x$tree$wound
+plot_corrections(x)
+```
+
+## Reading the audit columns
+
+Every correction has its own column. `vh_cm_hr` is always the latest one
+that has a value, so later steps never need to know which corrections ran:
+
+```{r audit}
+v <- velocity(x)
+v[v$method == "HRM", c("datetime", "sensor_position", "vh_raw_cm_hr", "vh_filled_cm_hr",
+                       "vh_spacing_cm_hr", "vh_wound_cm_hr", "peclet", "vh_cm_hr")]
+```
+
+If you rerun an earlier step, the corrections after it are removed, with a
+warning, rather than left out of date.
+
+## References
+
+Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+Forster M.A. (2020) Tree Physiology 40, 1183-1199.

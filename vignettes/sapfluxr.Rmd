@@ -1,243 +1,129 @@
 ---
-title: "Get Started with sapfluxr"
+title: "Getting started"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Get Started with sapfluxr}
+  %\VignetteIndexEntry{Getting started}
   %\VignetteEncoding{UTF-8}
   %\VignetteEngine{knitr::rmarkdown}
-editor_options: 
-  markdown: 
-    wrap: 72
 ---
 
 ```{r, include = FALSE}
-knitr::opts_chunk$set(
-  collapse = TRUE,
-  comment = "#>",
-  fig.path = "man/figures/vignette-",
-  out.width = "100%"
-)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4,
+                      out.width = "100%")
 ```
 
-# Introduction
-
-**sapfluxr** processes heat pulse velocity (HPV) data from sensors such
-as the ICT International SFM1 and SFM1x, taking you from raw logger
-temperatures all the way to tree-level water use. Its design philosophy
-is built on **transparency**, **non-destructive corrections**, and
-**reproducible research**: original measurements are never overwritten,
-and every correction adds a new, fully tracked column.
-
-This guide walks the **complete pipeline from start to finish** using
-the bundled sample dataset. Each stage is shown with a minimal, runnable
-example and a link to a detailed vignette that documents every available
-option.
-
-## The processing pipeline
-
-The pipeline mirrors the workflow of the companion `shiny-sapfluxr`
-application:
-
-| Stage | What happens | Detailed vignette |
-|----------------|------------------------|--------------------------------|
-| 1\. Data import | Read and validate raw logger data; optional clock-drift and weather/VPD | [Data Import](vignette-01-data-import.html) |
-| 2\. Configuration | Define probe geometry and wood thermal properties | [Probe & Wood Configuration](vignette-02-configuration.html) |
-| 3\. HPV calculation | Compute velocities (HRM, MHR, T-max) and flag quality | [HPV Calculation & QC](vignette-03-hpv-calculation.html) |
-| 4\. Spacing correction | Identify zero-flow anchors and correct baseline drift | [Baseline & Spacing Correction](vignette-04-spacing-correction.html) |
-| 5\. Wound correction | Scale for probe-insertion damage | [Wound Correction](vignette-05-wound-correction.html) |
-| 6\. Calibration & sDMA | Align secondary methods and switch on Péclet number | [Calibration & sDMA](vignette-06-calibration-and-sdma.html) |
-| 7\. Flux density | Convert to flux density and integrate over sapwood | [Flux Density & Integration](vignette-07-flux-and-integration.html) |
-| 8\. Aggregation | Summarise to daily totals and visualise | [Aggregation & Visualisation](vignette-08-aggregation-and-visualisation.html) |
-
-------------------------------------------------------------------------
-
-# A minimal end-to-end pipeline
+sapfluxr takes heat pulse sap flow data from the logger file to tree water use.
+This vignette runs the whole analysis on ten days of data from one jarrah
+(*Eucalyptus marginata*) tree near Perth, Western Australia. The data ship
+with the package. Each step is covered in more detail in its own vignette.
 
 ```{r setup}
 library(sapfluxr)
+example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 ```
 
-## Stage 1: Data import
+## Read the data
 
-`read_heat_pulse_data()` auto-detects the sensor format and validates
-the data on import.
+The ICT logger recorded raw temperatures from its four thermistors for about
+two minutes around each heat pulse, every 30 minutes. A weather station
+nearby logged air temperature and humidity every 10 minutes.
 
-```{r import}
-# Bundled sample dataset (ICT SFM1x format)
-hp_file <- system.file("extdata", "Sample_HeatPulse_Data.txt", package = "sapfluxr")
-hp_data <- read_heat_pulse_data(hp_file, show_progress = FALSE)
+Both clocks were set to Perth time. sapfluxr holds every timestamp in the
+site's local *standard* time, which for Perth is UTC+8 all year.
+`apply_clock_offset()` tells it what each logger's clock meant.
 
-head(hp_data$measurements)
+```{r read}
+tz <- site_standard_tz("Australia/Perth")
+tz
+
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
+weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
+  apply_clock_offset(utc_offset = 8, tz = tz)
 ```
 
-→ See [Data Import](vignette-01-data-import.html) for formats,
-validation, clock-drift correction, and weather/VPD import.
+Keep only the whole local days on which both records are complete:
 
-## Stage 2: Configuration
+```{r trim}
+availability <- summarise_data_availability(list(sap_flow = pulses, weather = weather),
+                                            tz = tz)
+days <- select_common_days(availability)
+days
 
-Heat pulse velocity depends on probe geometry and the thermal properties
-of the sapwood. Both are managed through reproducible YAML
-configurations.
-
-```{r config}
-probe <- load_probe_config("symmetrical")
-
-# Sample wood configuration matching the bundled tree
-wood_file <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-wood <- load_wood_properties(wood_file)
+pulses <- trim_to_days(pulses, days, tz = tz)
+weather <- trim_to_days(weather, days, tz = tz)
 ```
 
-→ See [Probe & Wood Configuration](vignette-02-configuration.html) for
-built-in configs, custom YAML, and deriving thermal properties from core
-measurements.
+## Build the analysis object
 
-## Stage 3: HPV calculation & quality control
+`sapflow()` brings one tree's data together with its probe and wood settings.
+The probe preset gives the needle geometry. The wood file gives the wood
+properties, the stem measurements and the site location.
 
-Calculate one or more methods through a single interface, then flag
-suspect values.
-
-```{r hpv}
-vh_results <- calc_heat_pulse_velocity(
-  hp_data,
-  methods            = c("HRM", "MHR"),
-  probe_config       = probe,
-  wood_properties    = wood,
-  confirm_parameters = FALSE,
-  show_progress      = FALSE
-)
-
-vh_results <- flag_vh_quality(vh_results)
-head(vh_results)
+```{r sapflow}
+x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
+             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1")
+x
 ```
 
-→ See [HPV Calculation & QC](vignette-03-hpv-calculation.html) for the
-method physics, baseline options, and quality flags.
+## Run the analysis
 
-## Stage 4: Spacing correction
+Each step takes the object and returns it with new results added. Nothing is
+overwritten: every correction writes its own column, and `vh_cm_hr` always
+holds the latest value.
 
-Identify periods of genuine zero flow (here with the PELT changepoint
-detector), then correct baseline drift. `Vs_cm_hr` becomes the **current
-best estimate**.
-
-```{r spacing}
-anchors <- detect_changepoints(vh_results, sensor_position = "outer")
-
-vh_results <- apply_spacing_correction(
-  vh_data         = vh_results,
-  changepoints    = anchors$changepoints,
-  offset_model    = "segment",
-  correction_math = "burgess",
-  sensor_position = "both",
-  wood_properties = wood,
-  verbose         = FALSE
-)
+```{r pipeline}
+x <- x |>
+  calc_velocity(methods = c("HRM", "MHR")) |>   # heat pulse velocity
+  flag_quality() |>                              # outliers and impossible values
+  fill_gaps() |>                                 # interpolate short gaps
+  find_zero_flow(approach = "stable",            # nights with no sap flow
+                 sources = c("velocity", "vpd")) |>
+  correct_spacing() |>                           # probe misalignment
+  correct_wound() |>                             # wound around the needles
+  calibrate_methods(secondary = "MHR") |>        # MHR scaled to HRM
+  apply_sdma() |>                                # HRM at low flow, MHR at high
+  calc_flux_density() |>                         # heat velocity to sap flux density
+  integrate_flux() |>                            # sap flux density to tree water use
+  aggregate_flux()                               # hourly and daily totals
+x
 ```
 
-→ See [Baseline & Spacing
-Correction](vignette-04-spacing-correction.html) for PELT, dual-stable,
-and VPD anchor detection, plus the offset-model × correction-math
-matrix.
+## Look at the results
 
-## Stage 5: Wound correction
-
-Scale velocities to account for the wound zone created by probe
-insertion.
-
-```{r wound}
-vh_results <- apply_wound_correction(
-  vh_results,
-  probe_spacing      = "5mm",
-  method             = "linear",
-  wood_properties    = wood,
-  confirm_parameters = FALSE,
-  verbose            = FALSE
-)
+```{r velocity-plot}
+plot_velocity(x, methods = "HRM")
 ```
 
-→ See [Wound Correction](vignette-05-wound-correction.html) for linear
-vs polynomial models and temporal wound tracking across reinstallations.
-
-## Stage 6: Calibration & sDMA
-
-Align secondary methods to the corrected HRM scale, then switch between
-methods based on the Péclet number to capture the full diurnal range.
-
-```{r sdma}
-# Calibrate the secondary method(s) to HRM and apply the transform
-calibrations <- calibrate_multiple_methods(
-  vh_results,
-  primary_method    = "HRM",
-  secondary_methods = "MHR"
-)
-vh_results <- transform_multiple_methods(vh_results, calibrations)
-
-# Switch between methods per pulse using the Péclet criterion.
-# Pe is computed automatically from probe_config / wood_properties.
-vh_results <- apply_sdma_processing(
-  vh_results,
-  secondary_method = "MHR",
-  probe_config     = probe,
-  wood_properties  = wood,
-  peclet_threshold = 1.0,
-  show_progress    = FALSE
-)
-```
-
-→ See [Calibration & sDMA](vignette-06-calibration-and-sdma.html) for
-regression options, switching modes, and the "current best" pointer
-column.
-
-## Stage 7: Flux density & integration
-
-Convert velocity to sap flux density ($J_v = Z \cdot V_h$) and integrate
-over the sapwood to obtain tree water use ($Q$).
-
-```{r flux}
-flux_data <- vh_results
-flux_data$Jv_cm3_cm2_hr <- calc_sap_flux_density(
-  Vh              = flux_data$Vs_cm_hr,
-  wood_properties = wood
-)
-
-# Tree dimensions (from the sample wood configuration)
-flux_data$dbh                  <- 52.08
-flux_data$sapwood_thickness    <- 2.0
-flux_data$bark_thickness_dbh   <- 1.2
-flux_data$bark_thickness_probe <- 0.5
-
-tree_water_use <- apply_sap_flux_integration(
-  flux_data,
-  method = "linear_decay"
-)
-```
-
-→ See [Flux Density &
-Integration](vignette-07-flux-and-integration.html) for the Z factor, the
-optional temperature-dependent conversion modes (`temperature_mode`),
-sapwood-area calculation, and radial integration models.
-
-## Stage 8: Aggregation & visualisation
-
-Summarise sub-daily flux into daily totals for seasonal water-use
-analysis.
+Daily water use:
 
 ```{r daily}
-daily_totals <- aggregate_daily(
-  tree_water_use,
-  total_flux_col = "Q_total_cm3_hr"
-)
-head(daily_totals)
+flux(x, "daily")
+plot_flux(x, "daily")
 ```
 
-→ See [Aggregation &
-Visualisation](vignette-08-aggregation-and-visualisation.html) for
-aggregation options, normalised metrics, and the plotting suite.
+`summary()` lists the settings used and what each step found:
 
-------------------------------------------------------------------------
+```{r summary}
+summary(x)
+```
 
-# Next steps
+## Rerun it as a script
 
-This guide is the high-level tour. Each stage links to a detailed
-vignette covering all available options, the underlying physics, and
-troubleshooting. Start with [Data Import](vignette-01-data-import.html)
-and work through the pipeline in order.
+Every step was recorded. `write_script()` turns the record into an R script that
+rebuilds this analysis from the original files:
+
+```{r script}
+write_script(x)
+```
+
+## Next steps
+
+* `vignette("importing-data")`: reading your own files.
+* `vignette("velocity-methods")`: HRM, MHR, Tmax and smoothing.
+* `vignette("zero-flow-and-corrections")`: zero flow, spacing and wound
+  corrections.
+* `vignette("several-methods")`: calibration and sDMA.
+* `vignette("water-use")`: from velocity to water use.
+* `vignette("preprocessed-data")`: velocities calculated by a logger.
+* `vignette("reproducible-scripts")`: the processing record and scripts.

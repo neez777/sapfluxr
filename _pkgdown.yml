@@ -5,18 +5,81 @@ template:
 
 navbar:
   structure:
-    left: [intro, reference, articles]
+    left: [intro, reference, articles, news]
     right: [search, github]
 
 articles:
-- title: Pipeline stages
+- title: Using sapfluxr
   navbar: ~
   contents:
-  - vignette-01-data-import
-  - vignette-02-configuration
-  - vignette-03-hpv-calculation
-  - vignette-04-spacing-correction
-  - vignette-05-wound-correction
-  - vignette-06-calibration-and-sdma
-  - vignette-07-flux-and-integration
-  - vignette-08-aggregation-and-visualisation
+  - importing-data
+  - velocity-methods
+  - zero-flow-and-corrections
+  - several-methods
+  - water-use
+  - preprocessed-data
+  - reproducible-scripts
+
+reference:
+- title: Reading data
+  contents:
+  - read_heat_pulse
+  - read_velocity
+  - read_weather
+  - read_series
+  - list_presets
+- title: Clocks and days
+  contents:
+  - site_standard_tz
+  - estimate_clock_offset
+  - apply_clock_offset
+  - fix_clock_drift
+  - summarise_data_availability
+  - select_common_days
+  - trim_to_days
+- title: The analysis object
+  contents:
+  - sapflow
+  - velocity
+  - flux
+  - steps
+  - write_script
+- title: Probe and wood
+  contents:
+  - ProbeConfiguration
+  - WoodProperties
+  - load_probe_config
+  - load_wood_properties
+- title: Processing steps
+  desc: In the order they are usually run.
+  contents:
+  - calc_velocity
+  - flag_quality
+  - fill_gaps
+  - find_zero_flow
+  - correct_spacing
+  - correct_wound
+  - calibrate_methods
+  - apply_sdma
+  - calc_flux_density
+  - integrate_flux
+  - aggregate_flux
+- title: Diagnostics
+  contents:
+  - estimate_from_tmax
+  - print.tmax_estimate
+  - plot.tmax_estimate
+- title: Plots
+  contents:
+  - plot_pulse
+  - plot_velocity
+  - plot_zero_flow
+  - plot_corrections
+  - plot_calibration
+  - plot_flux
+  - plot_data
+- title: Example data
+  contents:
+  - example_heat_pulse
+  - example_weather
+  - sapfluxr_example_files

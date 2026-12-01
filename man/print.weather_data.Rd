@@ -14,3 +14,4 @@
 \description{
 Print method for weather_data objects
 }
+\keyword{internal}

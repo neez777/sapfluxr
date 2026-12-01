@@ -43,7 +43,7 @@ test_that("rerunning a step removes its own and later results", {
   y <- sapfluxr:::begin_step(x, "correct_spacing")
   expect_identical(attr(y, "invalidated")$removed, c("correct_spacing", "correct_wound"))
   expect_warning(sapfluxr:::record_step(y, "correct_spacing"),
-                 "removed the results of: correct_spacing, correct_wound")
+                 "removed the results of: correct_wound.", fixed = TRUE)
   expect_identical(steps(y)$step, c("sapflow", "find_zero_flow"))
   expect_false(any(c("vh_spacing_cm_hr", "vh_wound_cm_hr", "spacing_a", "peclet")
                    %in% names(y$velocity)))

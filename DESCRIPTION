@@ -1,6 +1,6 @@
 Package: sapfluxr
 Title: Comprehensive Sap Flow Analysis from Heat Pulse Velocity Sensors
-Version: 0.9.3
+Version: 0.9.3.9000
 Authors@R: c(
     person("Grant", "Joyce", email = "neez1977@gmail.com",
            role = c("aut", "cre"), comment = "Developer"),
@@ -10,15 +10,18 @@ Authors@R: c(
            comment = "Scientific review and Excel workflow design")
     )
 Description: Tools for processing and analysing sap flow data from heat pulse
-    velocity (HPV) sensors such as the 'ICT International' 'SFM1' and 'SFM1x'.
-    Provides a transparent, non-destructive pipeline from raw temperature
-    measurements to tree-level water use, including multiple HPV calculation
-    methods ('HRM', 'MHR', and T-max), multiple baseline calculation options,
-    data quality control, baseline (spacing) correction via changepoint and
-    dual-stability detection, wound correction, secondary-method calibration,
-    'sDMA' (dual-method 'Peclet'-based switching),
-    sapwood-area integration, and temporal aggregation. A companion 'Shiny'
-    application is available for interactive use.
+    velocity (HPV) sensors such as the 'ICT International' 'SFM1' and the
+    'Implexx' 'IX-SF30'. Raw temperature traces, or velocities already
+    calculated by a logger, are taken through a transparent, non-destructive
+    pipeline to tree-level water use: 'HRM', 'MHR' and T-max velocities with
+    a choice of pre-pulse baselines and optional Savitzky-Golay smoothing,
+    quality control, zero-flow detection from sap flow, weather, soil
+    moisture and dendrometer records, probe spacing and wound corrections,
+    secondary-method calibration, 'sDMA' (dual-method 'Peclet'-based
+    switching), sapwood-area integration and temporal aggregation. Every
+    step is recorded, so each analysis can be written out as a reproducible
+    R script. A companion 'Shiny' application is available for interactive
+    use.
 License: GPL-3
 Encoding: UTF-8
 LazyData: true
