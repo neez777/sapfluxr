@@ -13,8 +13,9 @@
 #' Pipeline steps, their order, outputs and prerequisites
 #'
 #' @return Named list; each element has `order` (number), `columns` (velocity
-#'   columns written), `slots` (object slots written) and `requires` (a
-#'   function of the object returning unmet prerequisites as sentences).
+#'   columns written), `slots` (object slots written), optionally
+#'   `flux_parts` (elements of `x$flux` written) and `requires` (a function of
+#'   the object returning unmet prerequisites as sentences).
 #' @keywords internal
 #' @noRd
 step_registry <- function() {
@@ -73,12 +74,14 @@ step_registry <- function() {
                              requires = function(x) c(needs_velocity(x), needs_wood(x))),
     integrate_flux = list(
       order = 100, columns = character(), slots = character(),
+      flux_parts = c("tree", "areas"),
       requires = function(x) {
         c(if (is.null(x$flux$density)) "it needs sap flux density: run calc_flux_density() first.",
           if (is.null(x$tree$probe)) "the probe configuration is not set: supply `probe` to sapflow().")
       }),
     aggregate_flux = list(
       order = 110, columns = character(), slots = character(),
+      flux_parts = c("daily", "hourly"),
       requires = function(x) {
         if (is.null(x$flux$tree)) "it needs whole-tree flow: run integrate_flux() first." else character()
       })
@@ -170,6 +173,9 @@ invalidate_from <- function(x, step, inclusive = TRUE) {
     }
 
     for (slot in setdiff(entry$slots, "velocity")) x[slot] <- list(NULL)
+    if (!is.null(x$flux)) {
+      x$flux <- x$flux[setdiff(names(x$flux), entry$flux_parts)]
+    }
     if (nrow(x$flags) > 0) x$flags <- x$flags[x$flags$step != name, , drop = FALSE]
   }
 

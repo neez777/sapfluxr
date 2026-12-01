@@ -573,9 +573,9 @@ calc_sap_flux <- function(flux_data,
     detail <- paste(sprintf("%s: %d of %d timestamps", short, n_missing[short],
                             length(Jv_outer)), collapse = "; ")
     warning("Missing flux density was treated as zero flow (", detail, "), so Q is ",
-            "under-estimated at those timestamps. If a sensor has failed, integrate ",
-            "with the working sensor only, e.g. ",
-            "calc_sapwood_areas(sensor_positions = \"outer\").", call. = FALSE)
+            "under-estimated at those timestamps. Fill short gaps first with ",
+            "fill_gaps(); if a sensor has failed, integrate with the working ",
+            "sensor only, e.g. integrate_flux(sensors = \"outer\").", call. = FALSE)
   }
 
   Jv_outer[is.na(Jv_outer)] <- 0

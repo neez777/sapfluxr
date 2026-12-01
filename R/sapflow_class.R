@@ -640,10 +640,35 @@ as_probe <- function(probe) {
 #' @keywords internal
 #' @noRd
 as_wood <- function(wood) {
-  if (is.null(wood) || inherits(wood, "WoodProperties")) return(wood)
-  if (is.character(wood) && length(wood) == 1) return(load_wood_properties(wood))
-  stop("`wood` must be a WoodProperties object or the name or path of one.",
-       call. = FALSE)
+  if (is.null(wood)) return(NULL)
+  if (is.character(wood) && length(wood) == 1) {
+    wood <- load_wood_properties(wood)
+  } else if (inherits(wood, "WoodProperties")) {
+    wood <- wood$clone(deep = TRUE)
+  } else {
+    stop("`wood` must be a WoodProperties object or the name or path of one.",
+         call. = FALSE)
+  }
+  derive_wood(wood)
+}
+
+#' Derive wood properties when the measurements allow it
+#'
+#' Calculates dry density, moisture content, the sap flux conversion factor
+#' and the measured thermal diffusivity from the wood measurements, if that
+#' has not been done. Wood without the measurements is returned unchanged.
+#'
+#' @param wood A `WoodProperties` object.
+#' @return The `WoodProperties` object.
+#' @keywords internal
+#' @noRd
+derive_wood <- function(wood) {
+  if (!is.null(wood$derived_properties$sap_flux_conversion_factor)) return(wood)
+  derived <- NULL
+  utils::capture.output(suppressMessages(suppressWarnings(
+    derived <- tryCatch(calculate_wood_properties(wood), error = function(e) NULL)
+  )))
+  derived %||% wood
 }
 
 #' Work out the site location and time zone
@@ -777,8 +802,8 @@ flux <- function(x, level = c("tree", "density", "daily", "hourly")) {
   check_sapflow(x)
   level <- match.arg(level)
   creator <- c(tree = "integrate_flux()", density = "calc_flux_density()",
-               daily = "aggregate_flux(period = \"daily\")",
-               hourly = "aggregate_flux(period = \"hourly\")")
+               daily = "aggregate_flux()",
+               hourly = "aggregate_flux()")
   result <- x$flux[[level]]
   if (is.null(result)) {
     stop("No '", level, "' flux results yet: run ", creator[[level]], " first.",
