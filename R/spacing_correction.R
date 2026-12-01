@@ -26,6 +26,15 @@
 #'   solution of Burgess et al. (2001); offsets beyond +/-5 cm hr^-1^ fall
 #'   back to a plain subtraction.
 #' * `"linear"`: Vc = Vh - offset.
+#' * `"tmax_geometry"` (Forster 2020): the actual distances of the downstream
+#'   and upstream needles, xd and xu, are found from their times to peak at
+#'   zero flow (Kluitenberg & Ham 2004), and HRM is recalculated with the
+#'   spatially explicit form, Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
+#'   This needs raw temperature traces (for the upstream time to peak) and a
+#'   thermal diffusivity measured independently: k and the distances cannot
+#'   both be found from the same peaks. `model` is ignored; one pair of
+#'   distances per sensor applies to the whole record, and the distances are
+#'   stored in `x$tree$spacing$distances`.
 #'
 #' Rows whose offset is beyond `burgess.fallback_threshold_cm_hr` (5 cm
 #' hr^-1^) are flagged `WARNING` (`offset_beyond_correction`): the needles may
@@ -33,7 +42,7 @@
 #'
 #' @param x A `sapflow` object after [find_zero_flow()].
 #' @param model `"segment"` or `"gradient"`.
-#' @param math `"burgess"` or `"linear"`.
+#' @param math `"burgess"`, `"linear"` or `"tmax_geometry"`.
 #' @param edge For `"gradient"`: before the first and after the last anchor,
 #'   `"extend"` the nearest anchor's offset or apply no correction
 #'   (`"zero"`).
@@ -47,6 +56,9 @@
 #'   anchors (stable, manual or cut-stem approaches).
 #' @references
 #' Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+#' Forster M.A. (2020) Tree Physiology 40, 1183-1199.
+#' Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
+#' 126, 169-173.
 #' @seealso [find_zero_flow()], [correct_wound()]
 #' @export
 #'
@@ -61,7 +73,7 @@
 #' x <- correct_spacing(x, model = "gradient", math = "linear")
 #' range(velocity(x)$zero_offset_cm_hr)
 correct_spacing <- function(x, model = c("segment", "gradient"),
-                            math = c("burgess", "linear"),
+                            math = c("burgess", "linear", "tmax_geometry"),
                             edge = c("extend", "zero"), measurement_time = NULL) {
   model <- match.arg(model)
   math <- match.arg(math)
@@ -76,7 +88,8 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
   if (!any(hrm)) {
     stop("There are no ", method, " velocities to correct.", call. = FALSE)
   }
-  if (model == "gradient" && nrow(x$zero_flow$anchors) == 0) {
+  if ((model == "gradient" || math == "tmax_geometry") &&
+      nrow(x$zero_flow$anchors) == 0) {
     stop("The gradient model needs zero-flow anchors: use find_zero_flow() ",
          "with approach \"stable\", \"manual\" or \"cut_stem\".", call. = FALSE)
   }
@@ -84,9 +97,15 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
   t_meas <- resolve_arg(measurement_time, x, "burgess.default_midpoint_time_s")
   vp <- list(k = NA_real_, probe_spacing = NA_real_)
   lookup <- NULL
-  if (math == "burgess") {
+  distances <- NULL
+  if (math %in% c("burgess", "tmax_geometry")) {
     vp <- x$tree$velocity_parameters %||% velocity_parameters(x)
+  }
+  if (math == "burgess") {
     lookup <- calculate_burgess_coefficients(k = vp$k, x = vp$probe_spacing, t = t_meas)
+  }
+  if (math == "tmax_geometry") {
+    distances <- needle_distances(x, method, vp)
   }
 
   corrected <- rep(NA_real_, nrow(v))
@@ -97,7 +116,11 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
   for (sensor in c("outer", "inner")) {
     rows <- which(hrm & v$sensor_position == sensor)
     if (length(rows) == 0) next
-    result <- if (model == "segment") {
+    result <- if (math == "tmax_geometry") {
+      d <- distances[distances$sensor_position == sensor, ]
+      spacing_tmax_geometry(v$vh_cm_hr[rows], d$x_down_cm, d$x_up_cm,
+                            vp$probe_spacing, t_meas, vp$heat_pulse_duration)
+    } else if (model == "segment") {
       spacing_segment(v$datetime[rows], v$vh_cm_hr[rows], x$zero_flow$breaks,
                       math, lookup, x$tree$site$tz)
     } else {
@@ -129,9 +152,89 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
   }
 
   x$tree$spacing <- list(model = model, math = math, k = vp$k,
-                         probe_spacing = vp$probe_spacing, measurement_time = t_meas)
+                         probe_spacing = vp$probe_spacing, measurement_time = t_meas,
+                         distances = distances)
   x <- record_step(x, "correct_spacing", args = args)
   validate_sapflow(x)
+}
+
+#' Needle distances from the time to peak at zero flow
+#'
+#' Zero-flow pulses are those in the predawn window on each stable or manual
+#' anchor date, and every pulse from a cut-stem anchor onward. Their mean
+#' downstream and upstream times to peak give the needle distances through
+#' the Kluitenberg & Ham zero-flow relation ([spacing_from_tm()]).
+#'
+#' @param x A `sapflow` object with zero-flow anchors.
+#' @param method Reference method whose rows carry the peak times.
+#' @param vp Velocity parameters (k, nominal spacing, pulse duration).
+#' @return Tibble with sensor_position, x_down_cm, x_up_cm, tm_down_s,
+#'   tm_up_s and n_pulses.
+#' @keywords internal
+#' @noRd
+needle_distances <- function(x, method, vp) {
+  v <- x$velocity
+  if (!all(c("tm_down_sec", "tm_up_sec") %in% names(v)) ||
+      all(is.na(v$tm_up_sec))) {
+    stop("Tmax-geometry spacing needs each needle's time to peak, which is ",
+         "calculated from raw temperature traces by calc_velocity().",
+         call. = FALSE)
+  }
+  anchors <- x$zero_flow$anchors
+  tz <- x$tree$site$tz
+  rows <- v[v$method == method, c("datetime", "sensor_position", "tm_down_sec",
+                                  "tm_up_sec")]
+
+  on_dates <- anchors$date[anchors$approach != "cut_stem"]
+  window <- config_value(x, "predawn.window")
+  hours <- resolve_predawn_hours(window, mode = "static")
+  hour <- as.integer(format(rows$datetime, "%H", tz = tz))
+  zero <- as.Date(rows$datetime, tz = tz) %in% on_dates & hour %in% hours
+  cut <- anchors$timestamp[anchors$approach == "cut_stem"]
+  if (length(cut) > 0) zero <- zero | rows$datetime >= min(cut)
+
+  out <- lapply(c("outer", "inner"), function(sensor) {
+    z <- rows[zero & rows$sensor_position == sensor, , drop = FALSE]
+    tm_down <- mean(z$tm_down_sec, na.rm = TRUE)
+    tm_up <- mean(z$tm_up_sec, na.rm = TRUE)
+    tibble::tibble(
+      sensor_position = sensor,
+      x_down_cm = spacing_from_tm(tm_down, vp$k, vp$heat_pulse_duration),
+      x_up_cm = spacing_from_tm(tm_up, vp$k, vp$heat_pulse_duration),
+      tm_down_s = tm_down, tm_up_s = tm_up,
+      n_pulses = sum(!is.na(z$tm_down_sec))
+    )
+  })
+  out <- dplyr::bind_rows(out)
+  if (any(out$n_pulses == 0) || anyNA(out$x_down_cm) || anyNA(out$x_up_cm)) {
+    stop("Could not find the needle distances: no usable zero-flow pulses for ",
+         paste(out$sensor_position[out$n_pulses == 0 | is.na(out$x_down_cm) |
+                                      is.na(out$x_up_cm)], collapse = " and "),
+         ". Check the zero-flow anchors.", call. = FALSE)
+  }
+  out
+}
+
+#' Tmax-geometry spacing correction for one sensor
+#'
+#' Vc = a Vh + b with a = 2x / (xd + xu) and
+#' b = (xd - xu) / (2 (t - t0 / 2)) * 3600, the spatially explicit HRM of
+#' Forster (2020) written in terms of HRM at the nominal spacing x.
+#'
+#' @param vh Current velocities of one sensor, cm/hr.
+#' @param x_down,x_up Needle distances, cm.
+#' @param x_nominal Nominal spacing used to calculate `vh`, cm.
+#' @param t_meas HRM measurement time, s.
+#' @param t0 Heat pulse duration, s.
+#' @return List of `corrected`, `a`, `b` and `offset` vectors.
+#' @keywords internal
+#' @noRd
+spacing_tmax_geometry <- function(vh, x_down, x_up, x_nominal, t_meas, t0) {
+  a <- 2 * x_nominal / (x_down + x_up)
+  b <- (x_down - x_up) / (2 * (t_meas - t0 / 2)) * 3600
+  n <- length(vh)
+  list(corrected = a * vh + b, a = rep(a, n), b = rep(b, n),
+       offset = rep(-b / a, n))
 }
 
 #' Segment-model spacing correction for one sensor

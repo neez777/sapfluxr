@@ -7,7 +7,7 @@
 correct_spacing(
   x,
   model = c("segment", "gradient"),
-  math = c("burgess", "linear"),
+  math = c("burgess", "linear", "tmax_geometry"),
   edge = c("extend", "zero"),
   measurement_time = NULL
 )
@@ -17,7 +17,7 @@ correct_spacing(
 
 \item{model}{\code{"segment"} or \code{"gradient"}.}
 
-\item{math}{\code{"burgess"} or \code{"linear"}.}
+\item{math}{\code{"burgess"}, \code{"linear"} or \code{"tmax_geometry"}.}
 
 \item{edge}{For \code{"gradient"}: before the first and after the last anchor,
 \code{"extend"} the nearest anchor's offset or apply no correction
@@ -53,6 +53,15 @@ Maths (how the offset becomes a correction):
 solution of Burgess et al. (2001); offsets beyond +/-5 cm hr^-1^ fall
 back to a plain subtraction.
 \item \code{"linear"}: Vc = Vh - offset.
+\item \code{"tmax_geometry"} (Forster 2020): the actual distances of the downstream
+and upstream needles, xd and xu, are found from their times to peak at
+zero flow (Kluitenberg & Ham 2004), and HRM is recalculated with the
+spatially explicit form, Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
+This needs raw temperature traces (for the upstream time to peak) and a
+thermal diffusivity measured independently: k and the distances cannot
+both be found from the same peaks. \code{model} is ignored; one pair of
+distances per sensor applies to the whole record, and the distances are
+stored in \code{x$tree$spacing$distances}.
 }
 
 Rows whose offset is beyond \code{burgess.fallback_threshold_cm_hr} (5 cm
@@ -77,6 +86,9 @@ range(velocity(x)$zero_offset_cm_hr)
 }
 \references{
 Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+Forster M.A. (2020) Tree Physiology 40, 1183-1199.
+Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
+126, 169-173.
 }
 \seealso{
 \code{\link[=find_zero_flow]{find_zero_flow()}}, \code{\link[=correct_wound]{correct_wound()}}

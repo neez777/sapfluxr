@@ -17,6 +17,12 @@ baseline:
 pulse:
   pre_pulse_seconds: 30
 
+# Savitzky-Golay smoothing of raw traces (calc_velocity(smoothing = "sg"))
+smoothing:
+  method: none                  # none or sg
+  sg_window_s: 11               # smoothing window, seconds
+  sg_order: 3                   # polynomial order
+
 # HRM calculation window
 hrm:
   start_seconds: 60

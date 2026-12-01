@@ -36,6 +36,20 @@ velocity_methods <- function() {
 #' \eqn{x^2 / 4k}, which happens at slow flow, so those pulses are flagged
 #' `ERROR` (`calc_failed`).
 #'
+#' **Savitzky-Golay smoothing.** With `smoothing = "sg"`, the post-pulse
+#' temperature rises are smoothed with a local polynomial (Savitzky & Golay
+#' 1964) and the time to peak is located between samples. The unsmoothed
+#' methods are still calculated; smoothed variants `MHR_SG`, `Tmax_Coh_SG`
+#' and `Tmax_Klu_SG` are added for each of MHR and the Tmax methods requested.
+#' HRM is not smoothed (it already averages over a 40 s window). The smoothed
+#' methods are ordinary methods downstream: like MHR and Tmax they are brought
+#' onto the HRM scale by [calibrate_methods()].
+#'
+#' For raw traces the time to peak of the downstream and upstream needles is
+#' also recorded for every pulse and sensor (`tm_down_sec`, `tm_up_sec`, s
+#' after the pulse, between samples), for `correct_spacing(math =
+#' "tmax_geometry")` and `estimate_from_tmax()`.
+#'
 #' Pulses missing from the record are added as rows with no velocity and the
 #' flag `ERROR` (`missing_pulse`), so gaps show in plots and can be filled by
 #' [fill_gaps()]. Pulses recovered from a time gap, which have no logger
@@ -51,6 +65,12 @@ velocity_methods <- function() {
 #' @param baseline Pre-pulse baseline: `"mean_30s"` (mean of the 30 s before
 #'   the pulse), `"mean_3s"` (last 3 s) or `"slope_intercept"` (linear trend
 #'   projected to the pulse). Default from the `baseline.method` setting.
+#' @param smoothing `"none"` or `"sg"` (Savitzky-Golay). Default from
+#'   `smoothing.method`. Raw traces only.
+#' @param sg_window Smoothing window, s; converted to an odd number of samples
+#'   at the logger's sampling interval. Default from `smoothing.sg_window_s`.
+#' @param sg_order Polynomial order of the smoothing. Default from
+#'   `smoothing.sg_order`.
 #' @param k Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
 #'   wood properties (the measured value when available).
 #' @param probe_spacing Distance between heater and temperature needles, cm.
@@ -66,6 +86,7 @@ velocity_methods <- function() {
 #' Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
 #' 126, 169-173.
 #' Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
+#' Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.
 #' @seealso [sapflow()], [flag_quality()]
 #' @export
 #'
@@ -80,17 +101,27 @@ velocity_methods <- function() {
 #' x <- calc_velocity(x, k = 0.0027)
 #' velocity(x)$vh_cm_hr
 calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
+                          smoothing = NULL, sg_window = NULL, sg_order = NULL,
                           k = NULL, probe_spacing = NULL, fill_missing = TRUE) {
   x <- begin_step(x, "calc_velocity")
-  args <- list(methods = methods, baseline = baseline, k = k,
+  args <- list(methods = methods, baseline = baseline, smoothing = smoothing,
+               sg_window = sg_window, sg_order = sg_order, k = k,
                probe_spacing = probe_spacing, fill_missing = fill_missing)
 
   if (identical(x$capabilities$input_type, "velocity")) {
     x <- recalc_velocity_from_ratio(x, k = k, probe_spacing = probe_spacing)
   } else {
+    smoothing <- resolve_arg(smoothing, x, "smoothing.method")
+    if (!smoothing %in% c("none", "sg")) {
+      stop("`smoothing` must be \"none\" or \"sg\".", call. = FALSE)
+    }
+    sg <- if (smoothing == "sg") {
+      list(window_s = resolve_arg(sg_window, x, "smoothing.sg_window_s"),
+           order = resolve_arg(sg_order, x, "smoothing.sg_order"))
+    }
     x <- calc_velocity_from_pulses(x, methods = methods, baseline = baseline,
                                    k = k, probe_spacing = probe_spacing,
-                                   fill_missing = fill_missing)
+                                   fill_missing = fill_missing, sg = sg)
   }
 
   x <- record_step(x, "calc_velocity", args = args)
@@ -143,7 +174,7 @@ velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
 #' @keywords internal
 #' @noRd
 calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
-                                      fill_missing) {
+                                      fill_missing, sg = NULL) {
   bad <- setdiff(methods, velocity_methods())
   if (length(bad) > 0 || length(methods) == 0) {
     stop("Unknown or unsupported method(s): ", paste(bad, collapse = ", "),
@@ -201,6 +232,44 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
     smoothing = "none"
   )
 
+  # Per-needle times to peak for every pulse, and the smoothed methods.
+  methods_sg <- if (is.null(sg)) character() else
+    paste0(intersect(methods, c("MHR", "Tmax_Coh", "Tmax_Klu")), "_SG")
+  ok <- !pulse_ids %in% failed
+  extras <- dplyr::bind_rows(lapply(which(ok), function(i) {
+    tryCatch(pulse_extras(by_pulse[[i]], pulse_ids[i], params, baseline,
+                          methods_sg, sg),
+             error = function(e) NULL)
+  }))
+  if (nrow(extras) > 0) {
+    tm <- extras[is.na(extras$method), , drop = FALSE]
+    tm_key <- paste(tm$pulse_id, tm$sensor_position)
+    at <- match(paste(velocity$pulse_id, velocity$sensor_position), tm_key)
+    velocity$tm_down_sec <- tm$tm_down_sec[at]
+    velocity$tm_up_sec <- tm$tm_up_sec[at]
+
+    smoothed <- extras[!is.na(extras$method), , drop = FALSE]
+    if (nrow(smoothed) > 0) {
+      same <- match(paste(smoothed$pulse_id, smoothed$sensor_position),
+                    paste(velocity$pulse_id, velocity$sensor_position))
+      velocity <- dplyr::bind_rows(velocity, tibble::tibble(
+        datetime = velocity$datetime[same],
+        pulse_id = as.integer(smoothed$pulse_id),
+        method = smoothed$method,
+        sensor_position = smoothed$sensor_position,
+        vh_raw_cm_hr = smoothed$vh,
+        temp_ratio = smoothed$temp_ratio,
+        prepulse_temp_c = velocity$prepulse_temp_c[same],
+        mhr_upstream_peak_sec = smoothed$mhr_upstream_peak_sec,
+        mhr_downstream_peak_sec = smoothed$mhr_downstream_peak_sec,
+        tmax_peak_time_sec = smoothed$tmax_peak_time_sec,
+        tm_down_sec = smoothed$tm_down_sec,
+        tm_up_sec = smoothed$tm_up_sec
+      ))
+    }
+  }
+  methods <- c(methods, methods_sg)
+
   failed_start <- vapply(by_pulse[as.character(failed)],
                          function(p) as.numeric(p$datetime[1]), numeric(1))
   missing <- list(
@@ -218,7 +287,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
   placeholder <- dplyr::bind_rows(missing)
   velocity <- dplyr::bind_rows(velocity, placeholder_rows(placeholder, methods))
   velocity$baseline_method <- baseline
-  velocity$smoothing <- "none"
+  velocity$smoothing <- ifelse(grepl("_SG$", velocity$method), "sg", "none")
   velocity <- velocity[order(velocity$datetime, velocity$pulse_id), , drop = FALSE]
   attr(velocity$datetime, "tzone") <- x$tree$site$tz
 
@@ -227,7 +296,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
   x <- refresh_flags(x)
   x <- set_vh_raw_signature(x)
   x$capabilities$methods <- methods
-  x$tree$velocity_parameters <- c(vp, list(baseline = baseline))
+  x$tree$velocity_parameters <- c(vp, list(baseline = baseline, sg = sg))
   x$tree$pulse_gaps <- gap_report
 
   x <- flag_velocity_calculation(x, missing_keys = placeholder)

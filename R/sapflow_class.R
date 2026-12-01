@@ -31,7 +31,8 @@ velocity_schema <- function() {
     rows("sdma_source", "character", FALSE, "correction"),
     rows(c("temp_ratio", "beta", "prepulse_temp_c", "hrm_window_start_sec",
            "hrm_window_end_sec", "mhr_upstream_peak_sec",
-           "mhr_downstream_peak_sec", "tmax_peak_time_sec"),
+           "mhr_downstream_peak_sec", "tmax_peak_time_sec", "tm_down_sec",
+           "tm_up_sec"),
          "double", FALSE, "diagnostic"),
     rows(c("baseline_method", "smoothing"), "character", FALSE, "diagnostic")
   )

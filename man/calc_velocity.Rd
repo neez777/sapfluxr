@@ -8,6 +8,9 @@ calc_velocity(
   x,
   methods = c("HRM", "MHR"),
   baseline = NULL,
+  smoothing = NULL,
+  sg_window = NULL,
+  sg_order = NULL,
   k = NULL,
   probe_spacing = NULL,
   fill_missing = TRUE
@@ -21,6 +24,15 @@ calc_velocity(
 \item{baseline}{Pre-pulse baseline: \code{"mean_30s"} (mean of the 30 s before
 the pulse), \code{"mean_3s"} (last 3 s) or \code{"slope_intercept"} (linear trend
 projected to the pulse). Default from the \code{baseline.method} setting.}
+
+\item{smoothing}{\code{"none"} or \code{"sg"} (Savitzky-Golay). Default from
+\code{smoothing.method}. Raw traces only.}
+
+\item{sg_window}{Smoothing window, s; converted to an odd number of samples
+at the logger's sampling interval. Default from \code{smoothing.sg_window_s}.}
+
+\item{sg_order}{Polynomial order of the smoothing. Default from
+\code{smoothing.sg_order}.}
 
 \item{k}{Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
 wood properties (the measured value when available).}
@@ -56,6 +68,19 @@ The Tmax methods have no solution when the time to peak is longer than
 \eqn{x^2 / 4k}, which happens at slow flow, so those pulses are flagged
 \code{ERROR} (\code{calc_failed}).
 
+\strong{Savitzky-Golay smoothing.} With \code{smoothing = "sg"}, the post-pulse
+temperature rises are smoothed with a local polynomial (Savitzky & Golay
+1964) and the time to peak is located between samples. The unsmoothed
+methods are still calculated; smoothed variants \code{MHR_SG}, \code{Tmax_Coh_SG}
+and \code{Tmax_Klu_SG} are added for each of MHR and the Tmax methods requested.
+HRM is not smoothed (it already averages over a 40 s window). The smoothed
+methods are ordinary methods downstream: like MHR and Tmax they are brought
+onto the HRM scale by \code{\link[=calibrate_methods]{calibrate_methods()}}.
+
+For raw traces the time to peak of the downstream and upstream needles is
+also recorded for every pulse and sensor (\code{tm_down_sec}, \code{tm_up_sec}, s
+after the pulse, between samples), for \code{correct_spacing(math = "tmax_geometry")} and \code{estimate_from_tmax()}.
+
 Pulses missing from the record are added as rows with no velocity and the
 flag \code{ERROR} (\code{missing_pulse}), so gaps show in plots and can be filled by
 \code{\link[=fill_gaps]{fill_gaps()}}. Pulses recovered from a time gap, which have no logger
@@ -88,6 +113,7 @@ Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
 Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
 126, 169-173.
 Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
+Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.
 }
 \seealso{
 \code{\link[=sapflow]{sapflow()}}, \code{\link[=flag_quality]{flag_quality()}}
