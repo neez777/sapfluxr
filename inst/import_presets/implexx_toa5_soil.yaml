@@ -1,0 +1,13 @@
+name: implexx_toa5_soil
+reader: series
+description: Soil water content column of an Edaphic/Implexx Campbell Scientific TOA5 file
+format:
+  toa5: true
+columns:
+  datetime: ["^timestamp$"]
+  value: ["^soil_water$"]
+  temperature: ["^soil_temp$"]
+variable: soil_moisture
+series: soil
+units:
+  value: m3/m3

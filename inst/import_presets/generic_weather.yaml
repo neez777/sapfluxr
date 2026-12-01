@@ -1,16 +1,14 @@
 name: generic_weather
 reader: weather
-description: Weather station CSV with date-time, air temperature, relative humidity and optional pressure and wind
+description: Weather station CSV with date-time, air temperature, relative humidity and optional pressure, wind, VPD, radiation and rain
 format:
   delimiter: auto
-  datetime:
-    columns: [datetime]
-    format: auto
 columns:
   datetime: ["^date ?_?time", "^timestamp", "^datetime", "^date$", "^time$"]
   air_temp_c: ["^air ?_?temp", "^temp", "^ta$", "^t_?air"]
   relative_humidity: ["^relative ?_?humidity", "^rh", "humid"]
   pressure_kpa: ["pressure", "^press", "^atm"]
   wind_speed_m_s: ["^wind ?_?speed", "^ws$", "^wind$"]
-units:
-  pressure: kpa
+  vpd_kpa: ["^vpd", "vapou?r ?pressure ?deficit"]
+  solar_w_m2: ["^solar", "^rad", "^sw_?in", "shortwave"]
+  rain_mm: ["^rain", "^precip", "^ppt"]

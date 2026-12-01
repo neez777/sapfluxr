@@ -1,0 +1,14 @@
+name: implexx_toa5_weather
+reader: weather
+description: Weather columns of an Edaphic/Implexx Campbell Scientific TOA5 file (CR350 with a weather sensor)
+format:
+  toa5: true
+columns:
+  datetime: ["^timestamp$"]
+  air_temp_c: ["^airtemp$"]
+  relative_humidity: ["^relhumidity$"]
+  pressure_kpa: ["^atmpressure$"]
+  wind_speed_m_s: ["^windspeed$"]
+  vpd_kpa: ["^vpd$"]
+  solar_w_m2: ["^solar$"]
+  rain_mm: ["^precipitation$"]

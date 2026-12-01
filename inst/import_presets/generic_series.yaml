@@ -1,0 +1,10 @@
+name: generic_series
+reader: series
+description: Logger series CSV (dendrometer or soil moisture) with a date-time, a value and optionally a series identifier and temperature
+format:
+  delimiter: auto
+columns:
+  datetime: ["^date ?_?time", "^timestamp", "^datetime", "^date$"]
+  series: ["^series", "^tree", "^sensor", "^id$", "^logger"]
+  value: ["^value", "^dendro", "^radius", "^diameter", "^swc", "^soil ?_?water", "^vwc", "^moisture"]
+  temperature: ["^temp"]
