@@ -822,7 +822,7 @@ read_heat_pulse <- function(
 #'   when no velocity column is mapped). Not used for ICT SFM1 files.
 #' @param probe_spacing Optional single positive numeric distance between the
 #'   heater and temperature probes in cm. Used alongside `k` to calculate
-#'   velocities from ratios in Implexx (default `0.6` cm) and generic ratio-only
+#'   velocities from ratios in Implexx (default `0.8` cm) and generic ratio-only
 #'   files. Not used for ICT SFM1 files.
 #' @param heat_pulse_duration Optional single positive numeric heat pulse
 #'   duration in s. Used for Kluitenberg Tmax (`"Tmax_Klu"`) velocity

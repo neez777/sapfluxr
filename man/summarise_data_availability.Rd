@@ -7,9 +7,14 @@
 summarise_data_availability(sources, tz = NULL)
 }
 \arguments{
-\item{sources}{A named list of data sources: \code{heat_pulse_data}, \code{vh_results},
-\code{logger_series} or any data frame with a \code{datetime} column. Names label
-the sources.}
+\item{sources}{A named list of data sources, as returned by the readers:
+raw heat pulse data (\code{\link[=read_heat_pulse]{read_heat_pulse()}}), velocities
+(\code{\link[=read_velocity]{read_velocity()}}, including its named list for several probes or
+deployments), weather (\code{\link[=read_weather]{read_weather()}}), series (\code{\link[=read_series]{read_series()}}) or
+any data frame with a \code{datetime} column. Names label the sources. A
+series table holding several series (for example one dendrometer per
+tree) is shown as one source per series, labelled \code{"<name>: <series>"},
+and so is a named list of velocity tables.}
 
 \item{tz}{Time zone that defines the calendar days (normally the analysis
 zone). If \code{NULL}, each source's own zone is used.}
@@ -27,9 +32,9 @@ compares them with the number expected from the source's usual interval.
 \details{
 What counts as a reading depends on the source: a pulse for raw heat pulse
 data (placeholder rows for missing pulses are ignored), a timestamp with at
-least one valid velocity for \code{vh_results}, a timestamp with at least one
-non-missing value for weather and other data frames, and a non-missing
-\code{value_raw} for dendrometer and soil moisture series.
+least one velocity for imported velocities, a non-missing \code{value} for
+dendrometer and soil moisture series, and a timestamp with at least one
+non-missing value for weather and other data frames.
 }
 \examples{
 d <- data.frame(datetime = as.POSIXct("2024-11-01", tz = "UTC") + 3600 * (0:47))

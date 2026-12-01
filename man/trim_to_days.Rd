@@ -4,35 +4,54 @@
 \alias{trim_to_days}
 \title{Trim data to whole local days}
 \usage{
-trim_to_days(x, dates, tz = NULL, datetime_col = "datetime")
+trim_to_days(
+  x,
+  dates = NULL,
+  from = NULL,
+  to = NULL,
+  tz = NULL,
+  datetime_col = "datetime"
+)
 }
 \arguments{
-\item{x}{A \code{heat_pulse_data}, \code{vh_results}, \code{logger_series} or data frame
+\item{x}{Data from a reader: raw heat pulse data (\code{\link[=read_heat_pulse]{read_heat_pulse()}}),
+velocities (\code{\link[=read_velocity]{read_velocity()}}, or its named list for several units),
+weather (\code{\link[=read_weather]{read_weather()}}), series (\code{\link[=read_series]{read_series()}}) or any data frame
 with a \code{datetime} column.}
 
 \item{dates}{\code{Date} vector of the local days to keep.}
 
-\item{tz}{Time zone that defines the days (normally the analysis zone). If
-\code{NULL}, the data's own zone is used.}
+\item{from, to}{First and last local day to keep (\code{Date}, or text such as
+\code{"2024-11-02"}); \code{NULL} leaves that end open.}
+
+\item{tz}{Time zone that defines the days (normally the analysis zone,
+from \code{\link[=site_standard_tz]{site_standard_tz()}}). If \code{NULL}, the data's own zone is used.}
 
 \item{datetime_col}{Name of the datetime column for a plain data frame.}
 }
 \value{
 \code{x} restricted to the chosen days, with its class and attributes
-kept. Raw heat pulse data keep each pulse's full set of temperature rows
-and record \code{metadata$trimmed_days}.
+kept and the days kept recorded in \code{attr(x, "trimmed_days")} (raw heat
+pulse data: \code{metadata$trimmed_days}). Raw heat pulse data keep each
+pulse's full set of temperature rows.
 }
 \description{
 Keeps only the readings that fall on the chosen local calendar days, from
-midnight to midnight, so no day starts or ends part-way through. Days need
-not be consecutive.
+midnight to midnight, so no day starts or ends part-way through. Choose the
+days with \code{dates} (for example from \code{\link[=select_common_days]{select_common_days()}}; they need not
+be consecutive), with a \code{from}/\code{to} range, or both.
+}
+\details{
+Apply it to the imported data before \code{\link[=sapflow]{sapflow()}}. Data read with a
+sapfluxr reader remember the trim, so \code{\link[=write_script]{write_script()}} writes it after the
+import line.
 }
 \examples{
 d <- data.frame(datetime = as.POSIXct("2024-11-01", tz = "UTC") + 3600 * (0:71))
 nrow(trim_to_days(d, as.Date("2024-11-02"), tz = "UTC"))
+nrow(trim_to_days(d, from = "2024-11-02", tz = "UTC"))
 
 }
 \seealso{
-\code{\link[=summarise_data_availability]{summarise_data_availability()}}, \code{\link[=select_common_days]{select_common_days()}},
-\code{\link[=subset_heat_pulse_data]{subset_heat_pulse_data()}}
+\code{\link[=summarise_data_availability]{summarise_data_availability()}}, \code{\link[=select_common_days]{select_common_days()}}
 }

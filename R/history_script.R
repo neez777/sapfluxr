@@ -264,7 +264,13 @@ write_script <- function(x, file = NULL) {
   for (name in names(inputs)) {
     call <- inputs[[name]]
     if (is.language(call)) {
-      lines <- c(lines, paste0(name, " <- ", paste(deparse(call), collapse = " ")))
+      chain <- input_call_lines(call)
+      chain[1] <- paste0(name, " <- ", chain[1])
+      if (length(chain) > 1) {
+        chain <- c(paste0(chain[1], " |>"),
+                   paste0("  ", chain[-1], c(rep(" |>", length(chain) - 2), "")))
+      }
+      lines <- c(lines, chain)
     } else {
       lines <- c(lines, paste0("# ", name, " <- ...  (supply this data: it was not ",
                                "imported with a sapfluxr reader)"))
@@ -460,4 +466,83 @@ deparse_atomic <- function(value) {
     code <- paste(deparse(value, control = c(control, "digits17")), collapse = "")
   }
   code
+}
+
+# ---------------------------------------------------------------------------
+# Preparation steps applied to imported data before sapflow()
+# ---------------------------------------------------------------------------
+
+#' Steps that may be chained onto a reader's call
+#'
+#' @return Character vector of function names.
+#' @keywords internal
+#' @noRd
+input_chain_steps <- function() {
+  c("apply_clock_offset", "fix_clock_drift", "trim_to_days")
+}
+
+#' Record a preparation step on imported data
+#'
+#' Readers store the call that re-runs them in `attr(x, "sapfluxr_call")`.
+#' Preparation steps applied before [sapflow()] (clock offset, drift, trimming)
+#' wrap that call, so [write_script()] can write the whole chain. Data that
+#' did not come from a sapfluxr reader are returned unchanged.
+#'
+#' @param from The data the step was applied to.
+#' @param to The step's result.
+#' @param fn Name of the step.
+#' @param args Named list of the step's arguments; `NULL` entries are left
+#'   out, and language objects are used as given.
+#' @return `to`, with its `sapfluxr_call` attribute updated.
+#' @keywords internal
+#' @noRd
+chain_call <- function(from, to, fn, args) {
+  previous <- attr(from, "sapfluxr_call")
+  if (!is.language(previous)) return(to)
+  args <- args[!vapply(args, is.null, logical(1))]
+  args <- lapply(args, function(value) {
+    if (is.language(value)) value else str2lang(strip_attributes(deparse_arg(value)))
+  })
+  attr(to, "sapfluxr_call") <- as.call(c(list(as.name(fn), previous), args))
+  to
+}
+
+#' Write a set of days as compact R code
+#'
+#' Runs of three or more consecutive days become `seq()` calls.
+#'
+#' @param dates `Date` vector.
+#' @return A language object that recreates the sorted, unique days.
+#' @keywords internal
+#' @noRd
+dates_call <- function(dates) {
+  dates <- sort(unique(as.Date(dates)))
+  run <- cumsum(c(1, diff(as.numeric(dates)) != 1))
+  parts <- vapply(split(dates, run), function(d) {
+    if (length(d) >= 3) {
+      sprintf('seq(as.Date("%s"), as.Date("%s"), by = "day")',
+              format(d[1]), format(d[length(d)]))
+    } else {
+      sprintf('as.Date(%s)', deparse_atomic(format(d, "%Y-%m-%d")))
+    }
+  }, character(1))
+  str2lang(if (length(parts) == 1) parts else paste0("c(", paste(parts, collapse = ", "), ")"))
+}
+
+#' Split a chained input call into its reader and preparation steps
+#'
+#' @param call A reader call, possibly wrapped by [chain_call()].
+#' @return Character vector: the reader call, then each step without its
+#'   data argument, ready to join with the native pipe.
+#' @keywords internal
+#' @noRd
+input_call_lines <- function(call) {
+  one_line <- function(cl) paste(deparse(cl, width.cutoff = 500L), collapse = " ")
+  steps <- character()
+  while (is.call(call) && length(call) >= 2 &&
+         as.character(call[[1]])[1] %in% input_chain_steps() && is.call(call[[2]])) {
+    steps <- c(one_line(call[-2]), steps)
+    call <- call[[2]]
+  }
+  c(one_line(call), steps)
 }

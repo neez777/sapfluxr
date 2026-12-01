@@ -51,7 +51,8 @@ Checks, in order, on rows not already flagged:
 \itemize{
 \item \strong{illogical} (\code{ERROR}, \code{illogical_value}): |Vh| above \code{hard_max}, or
 above the species limit in the wood properties
-(\code{quality_thresholds$max_velocity_cm_hr}).
+(\code{quality_thresholds$max_velocity_cm_hr}). This check also applies to
+rows that only carry a \code{WARNING}, such as \code{extreme_velocity}.
 \item \strong{outlier} (\code{SUSPECT}, \code{outlier}): more than \code{outlier_threshold}
 standard deviations from the mean of the surrounding
 \code{2 * outlier_window + 1} values.

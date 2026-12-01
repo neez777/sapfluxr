@@ -20,7 +20,7 @@ set.seed(20261202)
 
 out <- "tests/testthat/fixtures/import"
 k <- 0.0025          # cm2/s, sensor default
-x <- 0.6             # cm
+x <- 0.8             # cm
 t0 <- 3              # s
 
 stamps <- as.POSIXct("2026-01-10 00:15:00", tz = "UTC") + (0:(3 * 96 - 1)) * 900

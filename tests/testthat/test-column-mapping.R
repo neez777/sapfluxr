@@ -82,5 +82,5 @@ test_that("probe and wood presets are listed, including the Implexx probe", {
 
   probe <- load_probe_config("implexx_ix_sf30")
   expect_equal(probe$heat_pulse_duration, 3)
-  expect_equal(probe$required_parameters$x, 0.6)
+  expect_equal(probe$required_parameters$x, 0.8)
 })

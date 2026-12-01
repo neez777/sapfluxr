@@ -154,6 +154,12 @@ apply_clock_offset <- function(x, utc_offset, tz, datetime_col = "datetime") {
   if (!is.character(tz) || length(tz) != 1L || is.na(tz) || !tz %in% OlsonNames()) {
     stop("tz must be a valid IANA time zone name", call. = FALSE)
   }
+  input <- x
+  record <- function(out) {
+    chain_call(input, out, "apply_clock_offset", list(
+      utc_offset = utc_offset, tz = tz,
+      datetime_col = if (!identical(datetime_col, "datetime")) datetime_col))
+  }
 
   if (inherits(x, "heat_pulse_data")) {
     if (!is.null(x$metadata$clock_offset)) {
@@ -169,7 +175,7 @@ apply_clock_offset <- function(x, utc_offset, tz, datetime_col = "datetime") {
     }
     x$metadata$clock_offset <- utc_offset
     x$metadata$timezone <- tz
-    return(x)
+    return(record(x))
   }
 
   if (!is.data.frame(x)) {
@@ -194,7 +200,7 @@ apply_clock_offset <- function(x, utc_offset, tz, datetime_col = "datetime") {
   }
 
   attr(x, "clock_offset") <- utc_offset
-  x
+  record(x)
 }
 
 #' Shift one datetime vector (face value read as `utc_offset`, shown in `tz`)
@@ -398,41 +404,3 @@ fill_circular <- function(x) {
   filled[(n + 1):(2 * n)]
 }
 
-#' Subset raw heat pulse data to a time window
-#'
-#' Keeps the pulses whose logger time falls in `[from, to)`, together with all
-#' of their raw temperature rows, so `measurements` and `diagnostics` stay
-#' consistent. Used to run a quick calculation on a few days of a long record
-#' and to trim data to whole days.
-#'
-#' @param x A `heat_pulse_data` object from [read_heat_pulse_data()].
-#' @param from,to POSIXct, Date or character. `NULL` leaves that end open.
-#'   Date and character values are read in the data's own time zone.
-#'
-#' @return A `heat_pulse_data` object with only the selected pulses. The
-#'   pulse count in `metadata` is updated; `validation` and `gap_detection`
-#'   still describe the original record.
-#'
-#' @examples
-#' \dontrun{
-#' two_days <- subset_heat_pulse_data(hp, "2024-11-02", "2024-11-04")
-#' }
-#'
-#' @seealso [trim_to_days()]
-#' @export
-subset_heat_pulse_data <- function(x, from = NULL, to = NULL) {
-  if (!inherits(x, "heat_pulse_data")) {
-    stop("x must be a heat_pulse_data object", call. = FALSE)
-  }
-  diag <- x$diagnostics
-  tz <- lubridate::tz(diag$datetime)
-  if (is.na(tz) || !nzchar(tz)) tz <- "UTC"
-  as_time <- function(v) if (inherits(v, "POSIXct")) v else as.POSIXct(v, tz = tz)
-
-  keep <- rep(TRUE, nrow(diag))
-  if (!is.null(from)) keep <- keep & diag$datetime >= as_time(from)
-  if (!is.null(to)) keep <- keep & diag$datetime < as_time(to)
-  out <- filter_heat_pulse_pulses(x, keep)
-  out$metadata$subset <- list(from = from, to = to)
-  out
-}

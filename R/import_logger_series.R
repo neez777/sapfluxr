@@ -49,7 +49,8 @@
 #'
 #' @seealso [read_soil_moisture_data()], [summarise_logger_series()],
 #'   [select_series()], [apply_clock_offset()]
-#' @export
+#' @keywords internal
+#' @noRd
 read_dendrometer_data <- function(file_path,
                                   format = c("auto", "tomst_combined", "tomst_raw", "csv"),
                                   datetime_col = NULL, value_col = NULL,
@@ -71,7 +72,8 @@ read_dendrometer_data <- function(file_path,
 #' @return A `logger_series` tibble; see [read_dendrometer_data()].
 #'
 #' @seealso [read_dendrometer_data()], [summarise_logger_series()]
-#' @export
+#' @keywords internal
+#' @noRd
 read_soil_moisture_data <- function(file_path,
                                     format = c("auto", "tomst_combined", "tomst_raw", "csv"),
                                     datetime_col = NULL, value_col = NULL,
@@ -261,7 +263,8 @@ finish_logger_series <- function(parsed, variable, format, file_path) {
 #'   `interval_min` and `has_temperature`.
 #'
 #' @seealso [select_series()]
-#' @export
+#' @keywords internal
+#' @noRd
 summarise_logger_series <- function(x) {
   if (!inherits(x, "logger_series")) {
     stop("x must be a logger_series table from read_dendrometer_data() or read_soil_moisture_data()",
@@ -299,7 +302,8 @@ summarise_logger_series <- function(x) {
 #' @return A `logger_series` table with only the requested series.
 #'
 #' @seealso [summarise_logger_series()]
-#' @export
+#' @keywords internal
+#' @noRd
 select_series <- function(x, series) {
   if (!inherits(x, "logger_series")) stop("x must be a logger_series table", call. = FALSE)
   series <- unique(as.character(series))

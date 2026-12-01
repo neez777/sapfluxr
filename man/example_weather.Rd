@@ -23,7 +23,7 @@ example_weather
 \description{
 Ten days of weather-station observations (2024-11-01 to 2024-11-10, local
 time) recorded near the \link{example_heat_pulse} sap flow sensor, at 10-minute
-intervals. It is the object returned by \code{\link[=read_weather_data]{read_weather_data()}} applied to the
+intervals. It is the object returned by \code{\link[=read_weather]{read_weather()}} applied to the
 bundled raw file \code{Sample_Meteorological_Data.txt} (see
 \link{sapfluxr_example_files}), and pairs with \link{example_heat_pulse} for
 demonstrating vapour pressure deficit (VPD) and environmental analyses.
@@ -39,6 +39,6 @@ head(example_weather)
 summary(example_weather$air_temp_c)
 }
 \seealso{
-\link{example_heat_pulse}, \link{sapfluxr_example_files}, \code{\link[=read_weather_data]{read_weather_data()}}
+\link{example_heat_pulse}, \link{sapfluxr_example_files}, \code{\link[=read_weather]{read_weather()}}
 }
 \keyword{datasets}

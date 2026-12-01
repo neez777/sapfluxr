@@ -35,7 +35,7 @@ example_heat_pulse
 A parsed heat pulse dataset covering a 10-day window (2024-11-01 to
 2024-11-10, UTC) from a single ICT SFM1 sap flow sensor deployed on a
 \emph{Eucalyptus marginata} (jarrah) tree near Perth, Western Australia. It is the
-object returned by \code{\link[=read_heat_pulse_data]{read_heat_pulse_data()}} applied to the bundled raw file
+object returned by \code{\link[=read_heat_pulse]{read_heat_pulse()}} applied to the bundled raw file
 \code{Sample_HeatPulse_Data.txt} (see \link{sapfluxr_example_files}), and is intended
 for examples, vignettes, and testing the downstream pipeline (heat pulse
 velocity, corrections, sDMA, flux density, aggregation).
@@ -51,6 +51,6 @@ str(example_heat_pulse$measurements)
 range(example_heat_pulse$measurements$datetime)
 }
 \seealso{
-\link{example_weather}, \link{sapfluxr_example_files}, \code{\link[=read_heat_pulse_data]{read_heat_pulse_data()}}
+\link{example_weather}, \link{sapfluxr_example_files}, \code{\link[=read_heat_pulse]{read_heat_pulse()}}
 }
 \keyword{datasets}

@@ -104,7 +104,8 @@ show_message <- function(msg, type = "message", duration = NULL) {
 #' }
 #'
 #' @seealso [sapflow()], [calc_velocity()]
-#' @export
+#' @keywords internal
+#' @noRd
 read_heat_pulse_data <- function(file_path,
                                  format = NULL,
                                  validate_data = TRUE,
@@ -1115,12 +1116,28 @@ fix_clock_drift <- function(data,
                             device_time_col = "datetime",
                             observed_device_time,
                             observed_actual_time) {
+  out <- drift_correct(data, device_time_col, observed_device_time,
+                       observed_actual_time)
+  chain_call(data, out, "fix_clock_drift", list(
+    device_time_col = if (!identical(device_time_col, "datetime")) device_time_col,
+    observed_device_time = observed_device_time,
+    observed_actual_time = observed_actual_time))
+}
+
+#' Linear clock drift correction (the work behind fix_clock_drift())
+#' @inheritParams fix_clock_drift
+#' @keywords internal
+#' @noRd
+drift_correct <- function(data,
+                          device_time_col = "datetime",
+                          observed_device_time,
+                          observed_actual_time) {
 
   # Handle heat_pulse_data objects
   if (inherits(data, "heat_pulse_data")) {
     # Apply correction to measurements
     if (!is.null(data$measurements) && nrow(data$measurements) > 0) {
-      data$measurements <- fix_clock_drift(
+      data$measurements <- drift_correct(
         data = data$measurements,
         device_time_col = device_time_col,
         observed_device_time = observed_device_time,
@@ -1130,7 +1147,7 @@ fix_clock_drift <- function(data,
 
     # Apply correction to diagnostics
     if (!is.null(data$diagnostics) && nrow(data$diagnostics) > 0) {
-      data$diagnostics <- fix_clock_drift(
+      data$diagnostics <- drift_correct(
         data = data$diagnostics,
         device_time_col = device_time_col,
         observed_device_time = observed_device_time,

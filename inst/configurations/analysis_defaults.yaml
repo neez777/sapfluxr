@@ -41,6 +41,10 @@ quality_calculation:
   max_change_cm_hr: 4           # largest believable change between consecutive pulses
   max_gap_to_fill_hours: 24     # longest gap given placeholder rows for missing pulses
 
+# Thermal diffusivity / needle spacing from zero-flow peak times (estimate_from_tmax)
+tmax_estimate:
+  window_minutes: 60            # pulses within this many minutes of a zero-flow anchor
+
 # Zero-flow detection (find_zero_flow)
 zero_flow:
   reference_method: HRM         # velocity series used to pick dates and offsets

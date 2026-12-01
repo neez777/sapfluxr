@@ -1,9 +1,10 @@
 # Sap Flow Analysis Configuration - Implexx IX-SF30-G2
 # Generated on: 2026-12-01
 # Geometry from the Implexx Sap Flow Sensor manual (July 2025). Needle spacing
-# is 6 mm as given in the Implexx needle-misalignment guide (confirmed for
-# these sensors); the manual's overview describes the needles as "approximately
-# 8 mm apart".
+# is 8 mm, as in the manual and confirmed for these sensors by Grant's
+# supervisor (2026-12-01). The 6 mm in the needle-misalignment guide is a
+# worked example, not these sensors. Zero-flow peak times in the field data
+# (about 64.5 s at k = 0.0025) agree with 8 mm.
 
 metadata:
   config_name: Implexx IX-SF30-G2
@@ -14,8 +15,8 @@ metadata:
 
 probe:
   heater_position: 0           # mm, heater at origin
-  upstream_distance: 6         # mm, sensor distance upstream of heater
-  downstream_distance: 6       # mm, sensor distance downstream of heater
+  upstream_distance: 8         # mm, sensor distance upstream of heater
+  downstream_distance: 8       # mm, sensor distance downstream of heater
   diameter: 1.8               # mm, needle diameter
   length: 30                  # mm, needle length
   needle_diameter: 1.8        # mm, needle diameter

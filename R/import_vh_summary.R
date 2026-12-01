@@ -146,7 +146,8 @@ sfm1_ascii <- function(x) {
 #' d <- select_deployment(x, "SFM1MB06_20230717")
 #' }
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 read_vh_summary <- function(file_path,
                             format = "auto",
                             diffusivity = NULL,
@@ -751,7 +752,8 @@ assemble_vh_summary <- function(parsed, format, source_file, diffusivity,
 #'
 #' @seealso [read_vh_summary()], [select_deployment()]
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 summarise_deployments <- function(x, min_valid_pct = 50) {
   if (!inherits(x, "vh_results") || !"deployment_id" %in% names(x) ||
       is.null(attr(x, "deployments"))) {
@@ -824,7 +826,8 @@ summarise_deployments <- function(x, min_valid_pct = 50) {
 #'
 #' @seealso [read_vh_summary()], [summarise_deployments()]
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 select_deployment <- function(x, deployment_id, timezone = NULL) {
   if (!inherits(x, "vh_results") || !"deployment_id" %in% names(x)) {
     stop("x must be a vh_results object created by read_vh_summary()", call. = FALSE)

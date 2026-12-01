@@ -9,7 +9,7 @@
 #' A parsed heat pulse dataset covering a 10-day window (2024-11-01 to
 #' 2024-11-10, UTC) from a single ICT SFM1 sap flow sensor deployed on a
 #' *Eucalyptus marginata* (jarrah) tree near Perth, Western Australia. It is the
-#' object returned by [read_heat_pulse_data()] applied to the bundled raw file
+#' object returned by [read_heat_pulse()] applied to the bundled raw file
 #' `Sample_HeatPulse_Data.txt` (see [sapfluxr_example_files]), and is intended
 #' for examples, vignettes, and testing the downstream pipeline (heat pulse
 #' velocity, corrections, sDMA, flux density, aggregation).
@@ -40,7 +40,7 @@
 #'   *Eucalyptus marginata*, Perth, Western Australia. Raw temperatures only;
 #'   no derived ratios.
 #'
-#' @seealso [example_weather], [sapfluxr_example_files], [read_heat_pulse_data()]
+#' @seealso [example_weather], [sapfluxr_example_files], [read_heat_pulse()]
 #'
 #' @examples
 #' data(example_heat_pulse)
@@ -52,7 +52,7 @@
 #'
 #' Ten days of weather-station observations (2024-11-01 to 2024-11-10, local
 #' time) recorded near the [example_heat_pulse] sap flow sensor, at 10-minute
-#' intervals. It is the object returned by [read_weather_data()] applied to the
+#' intervals. It is the object returned by [read_weather()] applied to the
 #' bundled raw file `Sample_Meteorological_Data.txt` (see
 #' [sapfluxr_example_files]), and pairs with [example_heat_pulse] for
 #' demonstrating vapour pressure deficit (VPD) and environmental analyses.
@@ -72,7 +72,7 @@
 #' @source A 10-day slice of weather observations accompanying the thesis field
 #'   data (G. Joyce), Perth, Western Australia.
 #'
-#' @seealso [example_heat_pulse], [sapfluxr_example_files], [read_weather_data()]
+#' @seealso [example_heat_pulse], [sapfluxr_example_files], [read_weather()]
 #'
 #' @examples
 #' data(example_weather)
@@ -90,10 +90,10 @@
 #' \describe{
 #'   \item{`Sample_HeatPulse_Data.txt`}{Raw ICT "current" format heat pulse
 #'     export (single-line JSON of raw probe temperatures). Read with
-#'     [read_heat_pulse_data()].}
+#'     [read_heat_pulse()].}
 #'   \item{`Sample_Meteorological_Data.txt`}{Raw weather-station CSV (air
 #'     temperature, relative humidity, atmospheric pressure). Read with
-#'     [read_weather_data()].}
+#'     [read_weather()] (`tz = "Australia/Perth"`).}
 #'   \item{`Sample_Wood_Config.yml`}{An example wood/tree/site configuration for
 #'     *Eucalyptus marginata*, including wood properties, sapwood and tree
 #'     measurements, wound-correction parameters, and site location.}
@@ -101,14 +101,15 @@
 #'     (processed pulses with no raw traces), built to reproduce the structure and
 #'     the hazards of real exports: four deployments, two header sections,
 #'     floor clamps, a failed thermistor and a dead inner sensor. All values are
-#'     invented. Read with [read_vh_summary()].}
+#'     invented. Read with [read_velocity()], which returns one table per
+#'     deployment.}
 #'   \item{`Sample_Dendrometer_Data.csv`}{A synthetic TOMST-style dendrometer
 #'     export (two series, 15-minute readings, UTC logger time) for 1 to 10
 #'     November 2024 in Perth, the same days as the heat pulse and weather
 #'     examples. Values are invented raw units. Read with
-#'     [read_dendrometer_data()].}
+#'     [read_series()].}
 #'   \item{`Sample_SoilMoisture_Data.csv`}{The same layout for one soil moisture
-#'     series. Read with [read_soil_moisture_data()].}
+#'     series. Read with [read_series()] (`variable = "soil_moisture"`).}
 #' }
 #'
 #' @examples
@@ -116,19 +117,20 @@
 #'   "extdata", "Sample_HeatPulse_Data.txt",
 #'   package = "sapfluxr"
 #' )
-#' hp <- read_heat_pulse_data(hp_file)
+#' hp <- read_heat_pulse(hp_file)
 #'
 #' wx_file <- system.file(
 #'   "extdata", "Sample_Meteorological_Data.txt",
 #'   package = "sapfluxr"
 #' )
-#' wx <- read_weather_data(wx_file, confirm = FALSE, timezone = "Australia/Perth")
+#' wx <- read_weather(wx_file, tz = "Australia/Perth")
 #'
 #' sfm_file <- system.file(
 #'   "extdata", "Sample_SFM1_Summary.csv",
 #'   package = "sapfluxr"
 #' )
-#' summarise_deployments(read_vh_summary(sfm_file, verbose = FALSE))
+#' deployments <- read_velocity(sfm_file)
+#' names(deployments)
 #'
 #' @name sapfluxr_example_files
 #' @seealso [example_heat_pulse], [example_weather]

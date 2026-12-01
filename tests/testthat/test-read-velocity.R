@@ -74,7 +74,7 @@ test_that("a TOA5 file with two probes returns one table per probe", {
   device <- attr(a, "sapfluxr_device")
   expect_equal(device[c("source", "unit", "k", "probe_spacing", "heat_pulse_duration",
                         "ratio_type", "probe")],
-               list(source = "implexx_toa5", unit = "a", k = 0.0025, probe_spacing = 0.6,
+               list(source = "implexx_toa5", unit = "a", k = 0.0025, probe_spacing = 0.8,
                     heat_pulse_duration = 3, ratio_type = "log", probe = "implexx_ix_sf30"))
   expect_equal(device$station_name, "Synthetic")
 })
@@ -97,7 +97,7 @@ test_that("TOA5 velocities recover the known truth", {
 
   # the logged alpha is a log ratio; the stored ratio is linear
   a <- e$a[e$a$method == "HRM", ]
-  expect_equal(a$vh_raw_cm_hr, (0.0025 / 0.6) * log(a$temp_ratio) * 3600)
+  expect_equal(a$vh_raw_cm_hr, (0.0025 / 0.8) * log(a$temp_ratio) * 3600)
 })
 
 test_that("missing TOA5 readings and impossible peak times are flagged", {
@@ -111,7 +111,7 @@ test_that("missing TOA5 readings and impossible peak times are flagged", {
 
   # Cohen's solution has no answer once the peak is later than x^2 / 4k
   coh <- e$a[e$a$method == "Tmax_Coh", ]
-  late <- coh$tm_down_sec > 0.6^2 / (4 * 0.0025)
+  late <- coh$tm_down_sec > 0.8^2 / (4 * 0.0025)
   expect_true(all(coh$flag_reason[which(late)] == "tmax_no_solution"))
   expect_true(all(is.na(coh$vh_raw_cm_hr[which(late)])))
 })
@@ -136,7 +136,7 @@ test_that("TOA5 velocities start a pipeline with the Implexx probe preset", {
   x <- sapflow(velocity = a, site = perth_site, tree_id = "probe_a")
 
   expect_equal(x$capabilities$methods, c("HRM", "Tmax_Coh", "Tmax_Klu"))
-  expect_equal(x$tree$probe$required_parameters$x, 0.6)
+  expect_equal(x$tree$probe$required_parameters$x, 0.8)
   script <- paste(write_script(x), collapse = "\n")
   expect_match(script, "read_velocity(", fixed = TRUE)
   expect_match(script, "select = \"a\"", fixed = TRUE)

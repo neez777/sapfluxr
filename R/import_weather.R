@@ -67,7 +67,8 @@
 #' }
 #'
 #' @family weather data functions
-#' @export
+#' @keywords internal
+#' @noRd
 read_weather_data <- function(file_path,
                               datetime_col = NULL,
                               temp_col = NULL,

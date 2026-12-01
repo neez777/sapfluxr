@@ -27,5 +27,5 @@ units:
 # the peak rise (s), used with the heat pulse duration for Tmax_Klu.
 device:
   k: 0.0025                 # cm2/s, sensor default
-  probe_spacing: 0.6        # cm (Grant, 2026-12-01; misalignment guide)
+  probe_spacing: 0.8        # cm (Implexx manual; confirmed 2026-12-01)
   heat_pulse_duration: 3    # s, sensor default

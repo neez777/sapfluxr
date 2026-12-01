@@ -439,7 +439,7 @@ velocity_problems <- function(velocity, x) {
 #' step.
 #'
 #' @param pulses Raw temperature traces: a heat pulse data object from
-#'   [read_heat_pulse_data()], or a data frame with `datetime`, `pulse_id`,
+#'   [read_heat_pulse()], or a data frame with `datetime`, `pulse_id`,
 #'   `do`, `di`, `uo` and `ui` (temperatures in degrees C).
 #' @param velocity Pre-processed velocities, usually from [read_velocity()]: a
 #'   data frame with `datetime`,

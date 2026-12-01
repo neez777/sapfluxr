@@ -13,10 +13,10 @@ scratch. Reach them with \code{\link[=system.file]{system.file()}}:
 \describe{
 \item{\code{Sample_HeatPulse_Data.txt}}{Raw ICT "current" format heat pulse
 export (single-line JSON of raw probe temperatures). Read with
-\code{\link[=read_heat_pulse_data]{read_heat_pulse_data()}}.}
+\code{\link[=read_heat_pulse]{read_heat_pulse()}}.}
 \item{\code{Sample_Meteorological_Data.txt}}{Raw weather-station CSV (air
 temperature, relative humidity, atmospheric pressure). Read with
-\code{\link[=read_weather_data]{read_weather_data()}}.}
+\code{\link[=read_weather]{read_weather()}} (\code{tz = "Australia/Perth"}).}
 \item{\code{Sample_Wood_Config.yml}}{An example wood/tree/site configuration for
 \emph{Eucalyptus marginata}, including wood properties, sapwood and tree
 measurements, wound-correction parameters, and site location.}
@@ -24,14 +24,15 @@ measurements, wound-correction parameters, and site location.}
 (processed pulses with no raw traces), built to reproduce the structure and
 the hazards of real exports: four deployments, two header sections,
 floor clamps, a failed thermistor and a dead inner sensor. All values are
-invented. Read with \code{\link[=read_vh_summary]{read_vh_summary()}}.}
+invented. Read with \code{\link[=read_velocity]{read_velocity()}}, which returns one table per
+deployment.}
 \item{\code{Sample_Dendrometer_Data.csv}}{A synthetic TOMST-style dendrometer
 export (two series, 15-minute readings, UTC logger time) for 1 to 10
 November 2024 in Perth, the same days as the heat pulse and weather
 examples. Values are invented raw units. Read with
-\code{\link[=read_dendrometer_data]{read_dendrometer_data()}}.}
+\code{\link[=read_series]{read_series()}}.}
 \item{\code{Sample_SoilMoisture_Data.csv}}{The same layout for one soil moisture
-series. Read with \code{\link[=read_soil_moisture_data]{read_soil_moisture_data()}}.}
+series. Read with \code{\link[=read_series]{read_series()}} (\code{variable = "soil_moisture"}).}
 }
 }
 \examples{
@@ -39,19 +40,20 @@ hp_file <- system.file(
   "extdata", "Sample_HeatPulse_Data.txt",
   package = "sapfluxr"
 )
-hp <- read_heat_pulse_data(hp_file)
+hp <- read_heat_pulse(hp_file)
 
 wx_file <- system.file(
   "extdata", "Sample_Meteorological_Data.txt",
   package = "sapfluxr"
 )
-wx <- read_weather_data(wx_file, confirm = FALSE, timezone = "Australia/Perth")
+wx <- read_weather(wx_file, tz = "Australia/Perth")
 
 sfm_file <- system.file(
   "extdata", "Sample_SFM1_Summary.csv",
   package = "sapfluxr"
 )
-summarise_deployments(read_vh_summary(sfm_file, verbose = FALSE))
+deployments <- read_velocity(sfm_file)
+names(deployments)
 
 }
 \seealso{

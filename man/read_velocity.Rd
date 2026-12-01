@@ -58,7 +58,7 @@ when no velocity column is mapped). Not used for ICT SFM1 files.}
 
 \item{probe_spacing}{Optional single positive numeric distance between the
 heater and temperature probes in cm. Used alongside \code{k} to calculate
-velocities from ratios in Implexx (default \code{0.6} cm) and generic ratio-only
+velocities from ratios in Implexx (default \code{0.8} cm) and generic ratio-only
 files. Not used for ICT SFM1 files.}
 
 \item{heat_pulse_duration}{Optional single positive numeric heat pulse

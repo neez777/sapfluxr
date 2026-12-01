@@ -27,7 +27,7 @@ sapflow(
 }
 \arguments{
 \item{pulses}{Raw temperature traces: a heat pulse data object from
-\code{\link[=read_heat_pulse_data]{read_heat_pulse_data()}}, or a data frame with \code{datetime}, \code{pulse_id},
+\code{\link[=read_heat_pulse]{read_heat_pulse()}}, or a data frame with \code{datetime}, \code{pulse_id},
 \code{do}, \code{di}, \code{uo} and \code{ui} (temperatures in degrees C).}
 
 \item{velocity}{Pre-processed velocities, usually from \code{\link[=read_velocity]{read_velocity()}}: a

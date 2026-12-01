@@ -97,11 +97,11 @@ test_that("apply_clock_offset shifts logger-summary results and their source rec
                rep(8 * 3600, nrow(rec)))
 })
 
-# ---- subset_heat_pulse_data --------------------------------------------------
+# ---- trim_to_days with from / to (replaced subset_heat_pulse_data) -----------
 
-test_that("subset_heat_pulse_data keeps pulses and their traces together", {
+test_that("trim_to_days from/to keeps pulses and their traces together", {
   x <- sapfluxr::example_heat_pulse
-  y <- subset_heat_pulse_data(x, "2024-11-02", "2024-11-04")
+  y <- trim_to_days(x, from = "2024-11-02", to = "2024-11-03", tz = "UTC")
 
   expect_s3_class(y, "heat_pulse_data")
   expect_gt(nrow(y$diagnostics), 90)
@@ -110,17 +110,19 @@ test_that("subset_heat_pulse_data keeps pulses and their traces together", {
   expect_true(all(y$diagnostics$datetime < as.POSIXct("2024-11-04", tz = "UTC")))
   expect_true(all(y$measurements$pulse_id %in% y$diagnostics$pulse_id))
   expect_equal(y$metadata$n_pulses, nrow(y$diagnostics))
-  expect_lt(nrow(y$measurements), nrow(x$measurements))
+  expect_equal(y$metadata$trimmed_days, as.Date(c("2024-11-02", "2024-11-03")))
 })
 
-test_that("subset_heat_pulse_data with no limits keeps everything with a pulse id", {
-  x <- sapfluxr::example_heat_pulse
-  y <- subset_heat_pulse_data(x)
-  expect_equal(nrow(y$diagnostics), nrow(x$diagnostics))
-})
-
-test_that("subset_heat_pulse_data rejects other objects", {
-  expect_error(subset_heat_pulse_data(data.frame()), "heat_pulse_data")
+test_that("trim_to_days combines dates with an open-ended range", {
+  d <- data.frame(datetime = as.POSIXct("2024-11-01", tz = "UTC") + 3600 * (0:119))
+  y <- trim_to_days(d, from = "2024-11-03", tz = "UTC")
+  expect_equal(unique(as.Date(y$datetime)),
+               as.Date(c("2024-11-03", "2024-11-04", "2024-11-05")))
+  z <- trim_to_days(d, dates = as.Date(c("2024-11-01", "2024-11-04")), to = "2024-11-02",
+                    tz = "UTC")
+  expect_equal(unique(as.Date(z$datetime)), as.Date("2024-11-01"))
+  expect_error(trim_to_days(d), "Give `dates`")
+  expect_error(trim_to_days(d, from = "soon"), "single day")
 })
 
 # ---- estimate_clock_offset ---------------------------------------------------
