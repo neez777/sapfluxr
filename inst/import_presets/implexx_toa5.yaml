@@ -22,3 +22,10 @@ ratio_type: log
 probe: implexx_ix_sf30
 units:
   tmax: s
+# Sensor settings used to turn the logged values into velocities. Alpha is
+# ln(dTd/dTu), so Vh = (k / x) * alpha * 3600; Tmax is the downstream time to
+# the peak rise (s), used with the heat pulse duration for Tmax_Klu.
+device:
+  k: 0.0025                 # cm2/s, sensor default
+  probe_spacing: 0.6        # cm (Grant, 2026-12-01; misalignment guide)
+  heat_pulse_duration: 3    # s, sensor default

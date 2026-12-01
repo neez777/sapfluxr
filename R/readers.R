@@ -752,3 +752,1094 @@ read_heat_pulse <- function(
   attr(res, "sapfluxr_call") <- call_obj
   res
 }
+
+# ---------------------------------------------------------------------------
+# Velocities calculated by a logger (drafted by agy from a spec, reviewed)
+# ---------------------------------------------------------------------------
+
+#' Read velocities calculated by a logger
+#'
+#' Reads heat pulse velocity or temperature-ratio files where the logger has
+#' already computed velocities or ratios from the heat pulse traces. Because no
+#' raw temperature traces are present in these files, processing in
+#' \pkg{sapfluxr} starts after the velocity calculation step.
+#'
+#' Three logger formats are supported:
+#' \itemize{
+#'   \item \strong{ICT SFM1 summary files} (`preset = "ict_sfm1"`): read via the
+#'     legacy SFM1 summary reader, retaining raw logger heat pulse velocities,
+#'     temperature ratios, pre-pulse temperatures, deployment metadata, and
+#'     quality flags.
+#'   \item \strong{Implexx / Edaphic TOA5 files} (`preset = "implexx_toa5"`):
+#'     Campbell Scientific TOA5 files with per-probe alpha, beta, and Tmax
+#'     columns (`Alpha_Outer_<probe>`, etc.). Heat pulse velocities are computed
+#'     for HRM and, where peak-time columns exist, Cohen and Kluitenberg Tmax
+#'     methods.
+#'   \item \strong{Generic delimited files} (`preset = "generic_velocity"` or a
+#'     custom YAML preset): CSV, semicolon-, or tab-delimited tables in either
+#'     wide layout (`vh_outer`/`vh_inner` or `ratio_outer`/`ratio_inner`) or
+#'     long layout (`vh`/`temp_ratio` with optional `sensor_position`).
+#' }
+#'
+#' Logger-corrected outputs (such as ICT "Corrected" columns, or Implexx `SFD_*`
+#' and `TotalSapFlow_*` columns) are never imported because \pkg{sapfluxr}
+#' applies its own probe-spacing, wound, and sapwood-area corrections
+#' downstream.
+#'
+#' In \pkg{sapfluxr}, one velocity tibble represents a single tree or logger
+#' unit (one ICT SFM1 deployment, one Implexx probe letter, or one value of the
+#' mapped `tree` column in a generic file). When a file contains several units,
+#' `read_velocity()` returns a named list of tibbles, one per unit, unless
+#' `select` narrows the result to a single unit.
+#'
+#' @param file Character string giving the path to the logger velocity file.
+#' @param preset Character string naming an import preset (`"auto"`,
+#'   `"ict_sfm1"`, `"implexx_toa5"`, `"generic_velocity"`) or a path to a custom
+#'   YAML preset file. Defaults to `"auto"`, which detects the format from the
+#'   file header (or uses the generic reader when `col_map` is supplied).
+#' @param col_map Optional named character vector mapping target column names
+#'   (e.g. `c(datetime = "time", vh_outer = "v_out")`) to column headers in
+#'   `file`. Overrides automatic column detection.
+#' @param ratio_type Optional character string specifying whether temperature
+#'   ratios in the file are `"linear"` (`dTd / dTu`) or `"log"`
+#'   (`ln(dTd / dTu)`). When `NULL`, uses the preset default (`"log"` for
+#'   Implexx TOA5, `"linear"` for generic files). Ratios are always stored as
+#'   linear values in the returned `temp_ratio` column.
+#' @param method Character string giving the heat pulse velocity method to
+#'   assign when a generic file does not contain a method column. Defaults to
+#'   `"HRM"`. Methods `"HRMXa"` and `"HRMXb"` are not supported in this release.
+#' @param tz Character string specifying the Olson time zone (e.g. `"UTC"`,
+#'   `"Etc/GMT-8"`, `"Australia/Perth"`) used to label timestamps. Defaults to
+#'   `"UTC"`.
+#' @param datetime_format Optional character string (or vector) of `strptime`
+#'   format(s) for parsing timestamps, overriding automatic detection and any
+#'   preset format.
+#' @param select Optional character vector of unit identifiers (deployment IDs,
+#'   probe letters, or `tree` values) to extract from a multi-unit file.
+#' @param k Optional single positive numeric thermal diffusivity of green wood
+#'   in cm^2/s. Used to compute heat pulse velocities from temperature ratios in
+#'   Implexx (default `0.0025` cm^2/s) and generic ratio-only files (required
+#'   when no velocity column is mapped). Not used for ICT SFM1 files.
+#' @param probe_spacing Optional single positive numeric distance between the
+#'   heater and temperature probes in cm. Used alongside `k` to calculate
+#'   velocities from ratios in Implexx (default `0.6` cm) and generic ratio-only
+#'   files. Not used for ICT SFM1 files.
+#' @param heat_pulse_duration Optional single positive numeric heat pulse
+#'   duration in s. Used for Kluitenberg Tmax (`"Tmax_Klu"`) velocity
+#'   calculations in Implexx files (default `3` s).
+#'
+#' @return A single [tibble::tibble()] when the file (after applying `select`)
+#'   contains one unit, or a named list of tibbles (named by unit identifier in
+#'   file order) when multiple units are present. Each tibble contains columns
+#'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_raw_cm_hr`,
+#'   `quality_flag`, and `flag_reason`, followed by any populated diagnostic
+#'   columns (`temp_ratio`, `beta`, `prepulse_temp_c`, `tm_down_sec`). Each
+#'   tibble carries `"sapfluxr_call"`, `"sapfluxr_device"`, and (for Implexx and
+#'   generic files) `"column_mapping"` attributes.
+#'
+#' @seealso [sapflow()], [calc_velocity()]
+#'
+#' @examples
+#' tmp <- tempfile(fileext = ".csv")
+#' writeLines(c(
+#'   "time,vh_outer,vh_inner",
+#'   "2025-01-15 08:00:00,4.2,3.1",
+#'   "2025-01-15 08:30:00,6.5,4.8",
+#'   "2025-01-15 09:00:00,9.1,6.7"
+#' ), tmp)
+#' vh <- read_velocity(tmp, tz = "Etc/GMT-8")
+#' sf <- sapflow(
+#'   velocity = vh,
+#'   probe = "symmetrical",
+#'   site = list(latitude = -31.95, longitude = 115.86, tz = "Etc/GMT-8")
+#' )
+#' unlink(tmp)
+#'
+#' @export
+read_velocity <- function(file, preset = "auto", col_map = NULL, ratio_type = NULL,
+                          method = "HRM", tz = "UTC", datetime_format = NULL,
+                          select = NULL, k = NULL, probe_spacing = NULL,
+                          heat_pulse_duration = NULL) {
+  call_args <- list(
+    file = file,
+    preset = preset,
+    col_map = col_map,
+    ratio_type = ratio_type,
+    method = method,
+    tz = tz,
+    datetime_format = datetime_format,
+    select = select,
+    k = k,
+    probe_spacing = probe_spacing,
+    heat_pulse_duration = heat_pulse_duration
+  )
+
+  if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) {
+    stop("`file` must be a single non-empty file path.", call. = FALSE)
+  }
+  if (!file.exists(file)) {
+    stop("File not found: ", file, call. = FALSE)
+  }
+  if (!is.character(preset) || length(preset) != 1L || is.na(preset) || !nzchar(preset)) {
+    stop("`preset` must be a single non-empty string.", call. = FALSE)
+  }
+  if (!is.null(col_map)) {
+    if (!is.character(col_map) || is.null(names(col_map)) ||
+        any(is.na(names(col_map)) | !nzchar(names(col_map)))) {
+      stop(
+        "`col_map` must be a named character vector (target = \"file column\").",
+        call. = FALSE
+      )
+    }
+  }
+  if (!is.null(ratio_type)) {
+    if (!is.character(ratio_type) || length(ratio_type) != 1L ||
+        is.na(ratio_type) || !(ratio_type %in% c("linear", "log"))) {
+      stop("`ratio_type` must be NULL, \"linear\", or \"log\".", call. = FALSE)
+    }
+  }
+  if (!is.character(method) || length(method) != 1L || is.na(method) || !nzchar(method)) {
+    stop("`method` must be a single non-empty string.", call. = FALSE)
+  }
+  if (method %in% c("HRMXa", "HRMXb")) {
+    stop("Methods HRMXa and HRMXb are not supported in this release.", call. = FALSE)
+  }
+  if (!is.character(tz) || length(tz) != 1L || is.na(tz) || !nzchar(tz)) {
+    stop("`tz` must be a single non-empty string.", call. = FALSE)
+  }
+  if (!is.null(datetime_format)) {
+    if (!is.character(datetime_format) || length(datetime_format) == 0L ||
+        any(is.na(datetime_format) | !nzchar(datetime_format))) {
+      stop("`datetime_format` must be NULL or a non-empty character vector.", call. = FALSE)
+    }
+  }
+  if (!is.null(select)) {
+    if (!is.character(select) || length(select) == 0L || any(is.na(select))) {
+      stop("`select` must be NULL or a non-empty character vector of unit IDs.", call. = FALSE)
+    }
+  }
+  validate_positive_scalar(k, "k")
+  validate_positive_scalar(probe_spacing, "probe_spacing")
+  validate_positive_scalar(heat_pulse_duration, "heat_pulse_duration")
+
+  if (identical(preset, "auto")) {
+    if (!is.null(col_map)) {
+      preset_name <- "generic_velocity"
+    } else {
+      preset_name <- detect_velocity_preset(file)
+    }
+    p <- load_import_preset(preset_name)
+  } else {
+    p <- load_import_preset(preset)
+  }
+
+  is_sfm1 <- identical(p$name, "ict_sfm1")
+  is_implexx <- isTRUE(p$format$toa5) &&
+    !is.null(p$format$probe_suffix) &&
+    nzchar(p$format$probe_suffix)
+
+  if (is_sfm1) {
+    units <- read_velocity_sfm1(
+      file = file,
+      tz = tz,
+      k = k,
+      probe_spacing = probe_spacing
+    )
+  } else if (is_implexx) {
+    units <- read_velocity_implexx(
+      file = file,
+      p = p,
+      col_map = col_map,
+      ratio_type = ratio_type,
+      tz = tz,
+      datetime_format = datetime_format,
+      k = k,
+      probe_spacing = probe_spacing,
+      heat_pulse_duration = heat_pulse_duration
+    )
+  } else {
+    units <- read_velocity_generic(
+      file = file,
+      p = p,
+      preset_arg = preset,
+      col_map = col_map,
+      ratio_type = ratio_type,
+      method = method,
+      tz = tz,
+      datetime_format = datetime_format,
+      k = k,
+      probe_spacing = probe_spacing,
+      heat_pulse_duration = heat_pulse_duration
+    )
+  }
+
+  velocity_units_result(units, call_args)
+}
+
+#' Validate an optional positive finite scalar numeric argument
+#'
+#' @keywords internal
+#' @noRd
+validate_positive_scalar <- function(val, name) {
+  if (!is.null(val)) {
+    if (!is.numeric(val) || length(val) != 1L || !is.finite(val) || val <= 0) {
+      stop("`", name, "` must be a single positive finite number.", call. = FALSE)
+    }
+  }
+  invisible(NULL)
+}
+
+#' Detect the import preset for a velocity file
+#'
+#' @keywords internal
+#' @noRd
+detect_velocity_preset <- function(file) {
+  if (identical(detect_vh_summary_format(file), "ict_sfm1_summary")) {
+    return("ict_sfm1")
+  }
+  lines <- readLines(file, n = 2L, warn = FALSE)
+  if (length(lines) >= 2L) {
+    line1 <- sub("^\ufeff", "", lines[1L])
+    if (grepl('^"?TOA5', line1)) {
+      tokens <- trimws(strsplit(lines[2L], "[,;\t]")[[1L]])
+      if (any(grepl('^"?alpha_(outer|inner)_[a-z]"?$', tokens, ignore.case = TRUE))) {
+        return("implexx_toa5")
+      }
+    }
+  }
+  "generic_velocity"
+}
+
+#' Construct a standardised data frame of velocity records
+#'
+#' @keywords internal
+#' @noRd
+velocity_rows <- function(datetime, pulse_id = NA_integer_, method,
+                          sensor_position, vh, flag, reason, ...) {
+  n <- length(datetime)
+  if (length(pulse_id) == 1L) pulse_id <- rep(pulse_id, n)
+  if (length(method) == 1L) method <- rep(method, n)
+  if (length(sensor_position) == 1L) sensor_position <- rep(sensor_position, n)
+  if (length(flag) == 1L) flag <- rep(flag, n)
+  if (length(reason) == 1L) reason <- rep(reason, n)
+
+  flag <- as.character(flag)
+  reason <- as.character(reason)
+  flag[is.na(flag)] <- "ERROR"
+  reason[is.na(reason)] <- ""
+  reason[flag == "OK"] <- ""
+
+  df <- data.frame(
+    datetime = datetime,
+    pulse_id = as.integer(pulse_id),
+    method = as.character(method),
+    sensor_position = as.character(sensor_position),
+    vh_raw_cm_hr = as.numeric(vh),
+    quality_flag = flag,
+    flag_reason = reason,
+    stringsAsFactors = FALSE
+  )
+
+  extras <- list(...)
+  if (length(extras) > 0L) {
+    for (nm in names(extras)) {
+      val <- extras[[nm]]
+      if (!is.null(val)) {
+        if (length(val) == 1L) val <- rep(val, n)
+        df[[nm]] <- as.numeric(val)
+      }
+    }
+  }
+
+  df
+}
+
+#' Order velocity rows, assign integer pulse IDs, and attach unit attributes
+#'
+#' @keywords internal
+#' @noRd
+finish_velocity_unit <- function(rows, device, mapping = NULL, call = NULL,
+                                 method_order = NULL, raw_pulse_id = NULL) {
+  if (!is.null(raw_pulse_id)) {
+    pid_chr <- trimws(as.character(raw_pulse_id))
+    missing_pid <- is.na(pid_chr) | !nzchar(pid_chr)
+    pid_key <- ifelse(
+      missing_pid,
+      paste0("__dt_", as.numeric(rows$datetime)),
+      pid_chr
+    )
+    time_ord <- order(as.numeric(rows$datetime))
+    pid_levels <- unique(pid_key[time_ord])
+    rows$pulse_id <- as.integer(match(pid_key, pid_levels))
+  } else {
+    ts_num <- as.numeric(rows$datetime)
+    dt_levels <- sort(unique(ts_num))
+    rows$pulse_id <- as.integer(match(ts_num, dt_levels))
+  }
+
+  if (is.null(method_order)) {
+    method_order <- unique(rows$method)
+  }
+  m_ord <- match(rows$method, method_order, nomatch = length(method_order) + 1L)
+  s_ord <- match(rows$sensor_position, c("outer", "inner"), nomatch = 3L)
+
+  ord <- order(rows$pulse_id, m_ord, s_ord)
+  rows <- rows[ord, , drop = FALSE]
+
+  core_cols <- c(
+    "datetime", "pulse_id", "method", "sensor_position",
+    "vh_raw_cm_hr", "quality_flag", "flag_reason"
+  )
+  diag_cols <- c("temp_ratio", "beta", "prepulse_temp_c", "tm_down_sec")
+  keep_diag <- diag_cols[vapply(
+    diag_cols,
+    function(col) col %in% names(rows) && any(!is.na(rows[[col]])),
+    logical(1L)
+  )]
+
+  out <- tibble::as_tibble(rows[, c(core_cols, keep_diag), drop = FALSE])
+  attr(out, "sapfluxr_device") <- device
+  if (!is.null(mapping)) {
+    attr(out, "column_mapping") <- mapping
+  }
+  if (!is.null(call)) {
+    attr(out, "sapfluxr_call") <- call
+  }
+  out
+}
+
+#' Filter units by `select`, attach `sapfluxr_call`, and unbox single-unit results
+#'
+#' @keywords internal
+#' @noRd
+velocity_units_result <- function(units, call_args) {
+  n_total <- length(units)
+  multi_unit <- n_total > 1L
+
+  if (!is.null(call_args$select)) {
+    sel <- as.character(call_args$select)
+    avail <- names(units)
+    if (is.null(avail)) {
+      avail_valid <- character(0L)
+    } else {
+      avail_valid <- avail[!is.na(avail) & nzchar(avail)]
+    }
+    found <- intersect(avail_valid, sel)
+    missing_units <- setdiff(sel, avail_valid)
+
+    if (length(found) == 0L) {
+      avail_str <- if (length(avail_valid) > 0L) {
+        paste(avail_valid, collapse = ", ")
+      } else {
+        "(none)"
+      }
+      stop(
+        "None of the requested units were found: ",
+        paste(sel, collapse = ", "),
+        ". Available units: ", avail_str, ".",
+        call. = FALSE
+      )
+    }
+    if (length(missing_units) > 0L) {
+      warning(
+        "Requested unit(s) not found and skipped: ",
+        paste(missing_units, collapse = ", "),
+        ". Available units: ", paste(avail_valid, collapse = ", "), ".",
+        call. = FALSE
+      )
+    }
+    units <- units[found]
+  }
+
+  u_names <- names(units)
+  for (i in seq_along(units)) {
+    u_args <- call_args
+    if (multi_unit && !is.null(u_names) && !is.na(u_names[i]) && nzchar(u_names[i])) {
+      u_args$select <- u_names[i]
+    }
+    attr(units[[i]], "sapfluxr_call") <- reader_call("read_velocity", u_args)
+  }
+
+  if (length(units) == 1L) {
+    return(units[[1L]])
+  }
+  units
+}
+
+#' Map legacy ICT SFM1 quality flags to standardised flag and reason columns
+#'
+#' @keywords internal
+#' @noRd
+map_sfm1_flags <- function(raw_flags) {
+  raw_chr <- as.character(raw_flags)
+  n <- length(raw_chr)
+  flag <- rep("WARNING", n)
+  reason <- tolower(ifelse(is.na(raw_chr) | !nzchar(raw_chr), "unknown", raw_chr))
+
+  is_ok <- !is.na(raw_chr) & raw_chr == "OK"
+  flag[is_ok] <- "OK"
+  reason[is_ok] <- ""
+
+  is_suspect <- !is.na(raw_chr) & raw_chr == "DATA_SUSPECT"
+  flag[is_suspect] <- "SUSPECT"
+  reason[is_suspect] <- "off_schedule_pulse"
+
+  is_extreme <- !is.na(raw_chr) & raw_chr == "CALC_EXTREME"
+  flag[is_extreme] <- "ERROR"
+  reason[is_extreme] <- "logger_floor_value"
+
+  is_illogical <- !is.na(raw_chr) & raw_chr == "DATA_ILLOGICAL"
+  flag[is_illogical] <- "ERROR"
+  reason[is_illogical] <- "thermistor_out_of_range"
+
+  is_failed <- !is.na(raw_chr) & raw_chr == "CALC_FAILED"
+  flag[is_failed] <- "ERROR"
+  reason[is_failed] <- "logger_calc_failed"
+
+  list(flag = flag, reason = reason)
+}
+
+#' Read ICT SFM1 summary velocity file into per-deployment tibbles
+#'
+#' @keywords internal
+#' @noRd
+read_velocity_sfm1 <- function(file, tz = "UTC", k = NULL, probe_spacing = NULL) {
+  if (!is.null(k) || !is.null(probe_spacing)) {
+    warning(
+      "`k` and `probe_spacing` are not used for ICT SFM1 files: ",
+      "the logger's velocities are kept. Use calc_velocity(k = ) on ",
+      "the sapflow object to recalculate.",
+      call. = FALSE
+    )
+  }
+
+  v <- suppressMessages(read_vh_summary(file, timezone = tz, verbose = FALSE))
+  if (!is.data.frame(v) || nrow(v) == 0L) {
+    stop("No velocity records found in ICT SFM1 file: ", file, call. = FALSE)
+  }
+
+  dep_tbl <- attr(v, "deployments")
+  src_meta <- attr(v, "source_metadata")
+  src_rec <- attr(v, "source_records")
+
+  v_dep <- as.character(v$deployment_id)
+  dep_ids <- unique(v_dep)
+
+  get_dep_field <- function(row, field, default = NA) {
+    if (!is.null(row) && field %in% names(row) && length(row[[field]]) >= 1L) {
+      row[[field]][[1L]]
+    } else {
+      default
+    }
+  }
+
+  get_meta_field <- function(meta, field) {
+    if (is.list(meta) && !is.null(meta[[field]]) && length(meta[[field]]) >= 1L) {
+      meta[[field]][[1L]]
+    } else {
+      NA
+    }
+  }
+
+  units <- vector("list", length(dep_ids))
+  names(units) <- dep_ids
+
+  for (i in seq_along(dep_ids)) {
+    dep_id <- dep_ids[i]
+    sub <- v[v_dep == dep_id, , drop = FALSE]
+    sub <- sub[!is.na(sub$datetime), , drop = FALSE]
+
+    dep_row <- NULL
+    if (is.data.frame(dep_tbl) && "deployment_id" %in% names(dep_tbl)) {
+      d_idx <- match(dep_id, as.character(dep_tbl$deployment_id))
+      if (!is.na(d_idx)) {
+        dep_row <- dep_tbl[d_idx, , drop = FALSE]
+      }
+    }
+
+    sec_meta <- NULL
+    if (is.data.frame(src_rec) &&
+        all(c("deployment_id", "section") %in% names(src_rec)) &&
+        is.list(src_meta)) {
+      rec_idx <- match(dep_id, as.character(src_rec$deployment_id))
+      if (!is.na(rec_idx)) {
+        sec_id <- src_rec$section[rec_idx]
+        if (!is.na(sec_id)) {
+          if (is.numeric(sec_id) && sec_id >= 1L && sec_id <= length(src_meta)) {
+            sec_meta <- src_meta[[sec_id]]
+          } else if (is.character(sec_id) && sec_id %in% names(src_meta)) {
+            sec_meta <- src_meta[[sec_id]]
+          }
+        }
+      }
+    }
+
+    mapped_flags <- map_sfm1_flags(sub$quality_flag)
+    rows <- velocity_rows(
+      datetime = sub$datetime,
+      method = "HRM",
+      sensor_position = tolower(trimws(as.character(sub$sensor_position))),
+      vh = sub$Vh_cm_hr_raw,
+      flag = mapped_flags$flag,
+      reason = mapped_flags$reason,
+      temp_ratio = sub$temp_ratio,
+      prepulse_temp_c = sub$prepulse_temp_c
+    )
+
+    device <- list(
+      source = "ict_sfm1",
+      unit = dep_id,
+      serial_number = get_dep_field(dep_row, "serial_number", NA_character_),
+      instrument_name = get_dep_field(dep_row, "instrument_name", NA_character_),
+      comment = get_dep_field(dep_row, "comment", NA_character_),
+      k = as.numeric(get_dep_field(dep_row, "k_used", NA_real_)),
+      probe_spacing = 0.5,
+      heat_pulse_duration = NULL,
+      ratio_type = "linear",
+      probe = NULL,
+      wound_coefficient = get_meta_field(sec_meta, "wounding_coefficient"),
+      vs_factor = get_meta_field(sec_meta, "vs_factor"),
+      pulse_energy_j = get_meta_field(sec_meta, "pulse_energy_j")
+    )
+
+    units[[i]] <- finish_velocity_unit(
+      rows = rows,
+      device = device,
+      mapping = NULL,
+      method_order = "HRM"
+    )
+  }
+
+  units
+}
+
+#' Parse Campbell Scientific TOA5 first-line logger metadata
+#'
+#' @keywords internal
+#' @noRd
+parse_toa5_header_info <- function(file) {
+  na_info <- list(
+    station_name = NA_character_,
+    logger_model = NA_character_,
+    logger_serial = NA_character_,
+    program = NA_character_
+  )
+  line1 <- readLines(file, n = 1L, warn = FALSE)
+  if (length(line1) == 0L || !nzchar(trimws(line1))) {
+    return(na_info)
+  }
+  line1 <- sub("^\ufeff", "", line1)
+  fields <- tryCatch(
+    utils::read.csv(
+      text = line1,
+      header = FALSE,
+      colClasses = "character",
+      stringsAsFactors = FALSE
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(fields) || ncol(fields) == 0L) {
+    return(na_info)
+  }
+  get_field <- function(idx) {
+    if (ncol(fields) >= idx) {
+      val <- trimws(as.character(fields[[idx]][1L]))
+      if (is.na(val) || !nzchar(val)) NA_character_ else val
+    } else {
+      NA_character_
+    }
+  }
+  list(
+    station_name = get_field(2L),
+    logger_model = get_field(3L),
+    logger_serial = get_field(4L),
+    program = get_field(6L)
+  )
+}
+
+#' Read Implexx / Edaphic TOA5 velocity file into per-probe tibbles
+#'
+#' @keywords internal
+#' @noRd
+read_velocity_implexx <- function(file, p, col_map = NULL, ratio_type = NULL,
+                                  tz = "UTC", datetime_format = NULL,
+                                  k = NULL, probe_spacing = NULL,
+                                  heat_pulse_duration = NULL) {
+  tab <- read_logger_table(
+    file,
+    list(toa5 = TRUE, delimiter = p$format$delimiter %||% ",")
+  )
+  toa5_info <- parse_toa5_header_info(file)
+
+  if (!is.null(col_map)) {
+    missing_cols <- setdiff(stats::na.omit(unname(col_map)), names(tab))
+    if (length(missing_cols) > 0L) {
+      stop(
+        "Column(s) in `col_map` not found in file: ",
+        paste(missing_cols, collapse = ", "),
+        ". Available columns: ",
+        paste(names(tab), collapse = ", "),
+        call. = FALSE
+      )
+    }
+  }
+
+  orig_names <- names(tab)
+  norm_names <- normalise_header(orig_names)
+  alpha_pats <- c(p$columns$temp_ratio_outer, p$columns$temp_ratio_inner)
+  suffix_rx <- p$format$probe_suffix
+
+  is_alpha <- rep(FALSE, length(norm_names))
+  for (pat in alpha_pats) {
+    is_alpha <- is_alpha | grepl(pat, norm_names)
+  }
+  alpha_norm <- norm_names[is_alpha]
+  has_suffix <- grepl(suffix_rx, alpha_norm)
+  matches <- regmatches(
+    alpha_norm[has_suffix],
+    regexec(suffix_rx, alpha_norm[has_suffix])
+  )
+  probe_ids <- unique(vapply(
+    matches,
+    function(x) if (length(x) >= 2L) x[2L] else NA_character_,
+    character(1L)
+  ))
+  probe_ids <- probe_ids[!is.na(probe_ids) & nzchar(probe_ids)]
+
+  if (length(probe_ids) == 0L) {
+    stop("No Implexx probe columns (Alpha_Outer_<probe>) found in ", file, ".", call. = FALSE)
+  }
+
+  k_val <- k %||% p$device$k
+  x_val <- probe_spacing %||% p$device$probe_spacing
+  t0_val <- heat_pulse_duration %||% p$device$heat_pulse_duration
+  rt <- ratio_type %||% p$ratio_type %||% "log"
+  ignore_pats <- p$ignore %||% character()
+
+  ts_map <- detect_columns(orig_names, p$columns["timestamp"], ignore_pats)
+  ts_col <- unname(ts_map["timestamp"])
+  if (!is.null(col_map) && "timestamp" %in% names(col_map)) {
+    ts_col <- unname(col_map["timestamp"])
+  }
+  if (is.na(ts_col) || !(ts_col %in% orig_names)) {
+    stop(
+      "Could not identify a timestamp column in Implexx file. Available columns: ",
+      paste(orig_names, collapse = ", "),
+      call. = FALSE
+    )
+  }
+
+  dt_fmt <- datetime_format %||% p$format$datetime$format
+  dt_all <- parse_datetime_auto(tab[[ts_col]], tz = tz, format = dt_fmt)
+  valid_dt <- !is.na(dt_all)
+  tab_valid <- tab[valid_dt, , drop = FALSE]
+  dt <- dt_all[valid_dt]
+  if (length(dt) == 0L) {
+    stop("No valid timestamps found in ", file, ".", call. = FALSE)
+  }
+
+  probe_patterns <- p$columns[setdiff(names(p$columns), "timestamp")]
+  methods_to_run <- p$methods %||% c("HRM", "Tmax_Coh", "Tmax_Klu")
+  sensors <- c("outer", "inner")
+
+  units <- vector("list", length(probe_ids))
+  names(units) <- probe_ids
+
+  for (i in seq_along(probe_ids)) {
+    id <- probe_ids[i]
+    sub_header <- orig_names[endsWith(norm_names, paste0("_", id))]
+    cm_probe <- detect_columns(sub_header, probe_patterns, ignore_pats)
+    cm <- c(ts_map, cm_probe)
+    if (!is.null(col_map)) {
+      cm[names(col_map)] <- unname(col_map)
+    }
+    cm_used <- cm[!is.na(cm)]
+
+    row_blocks <- list()
+    for (meth in methods_to_run) {
+      for (s in sensors) {
+        if (meth == "HRM") {
+          alpha_target <- paste0("temp_ratio_", s)
+          if (!(alpha_target %in% names(cm_used))) next
+          a <- suppressWarnings(as.numeric(tab_valid[[cm_used[[alpha_target]]]]))
+          if (rt == "log") {
+            tr <- exp(a)
+            vh <- (k_val / x_val) * a * 3600
+          } else {
+            tr <- a
+            vh <- rep(NA_real_, length(a))
+            pos <- !is.na(a) & a > 0
+            vh[pos] <- (k_val / x_val) * log(a[pos]) * 3600
+          }
+
+          flag <- rep("OK", length(a))
+          reason <- rep("", length(a))
+          no_val <- is.na(a)
+          calc_fail <- !no_val & !is.finite(vh)
+          flag[no_val] <- "ERROR"
+          reason[no_val] <- "logger_no_value"
+          flag[calc_fail] <- "ERROR"
+          reason[calc_fail] <- "calc_failed"
+          vh[!is.finite(vh)] <- NA_real_
+
+          beta_target <- paste0("beta_", s)
+          if (beta_target %in% names(cm_used)) {
+            beta_val <- suppressWarnings(as.numeric(tab_valid[[cm_used[[beta_target]]]]))
+          } else {
+            beta_val <- rep(NA_real_, length(a))
+          }
+
+          row_blocks[[length(row_blocks) + 1L]] <- velocity_rows(
+            datetime = dt,
+            method = "HRM",
+            sensor_position = s,
+            vh = vh,
+            flag = flag,
+            reason = reason,
+            temp_ratio = tr,
+            beta = beta_val,
+            tm_down_sec = rep(NA_real_, length(a))
+          )
+        } else if (meth %in% c("Tmax_Coh", "Tmax_Klu")) {
+          tm_target <- paste0("tmax_peak_time_sec_", s)
+          if (!(tm_target %in% names(cm_used))) next
+          tm <- suppressWarnings(as.numeric(tab_valid[[cm_used[[tm_target]]]]))
+          if (meth == "Tmax_Coh") {
+            vh_tm <- tmax_coh_velocity(tm, k_val, x_val)
+          } else {
+            if (is.null(t0_val)) {
+              stop(
+                "`heat_pulse_duration` is required to calculate Tmax_Klu velocities.",
+                call. = FALSE
+              )
+            }
+            vh_tm <- tmax_klu_velocity(tm, k_val, x_val, t0_val)
+          }
+
+          flag <- rep("OK", length(tm))
+          reason <- rep("", length(tm))
+          no_val <- is.na(tm)
+          no_sol <- !no_val & !is.finite(vh_tm)
+          flag[no_val] <- "ERROR"
+          reason[no_val] <- "logger_no_value"
+          flag[no_sol] <- "ERROR"
+          reason[no_sol] <- "tmax_no_solution"
+          vh_tm[!is.finite(vh_tm)] <- NA_real_
+
+          row_blocks[[length(row_blocks) + 1L]] <- velocity_rows(
+            datetime = dt,
+            method = meth,
+            sensor_position = s,
+            vh = vh_tm,
+            flag = flag,
+            reason = reason,
+            temp_ratio = rep(NA_real_, length(tm)),
+            beta = rep(NA_real_, length(tm)),
+            tm_down_sec = tm
+          )
+        }
+      }
+    }
+
+    if (length(row_blocks) == 0L) {
+      stop("No velocity or ratio columns were matched for probe '", id, "'.", call. = FALSE)
+    }
+
+    rows <- do.call(rbind, row_blocks)
+    device <- list(
+      source = p$name %||% "implexx_toa5",
+      unit = id,
+      k = k_val,
+      probe_spacing = x_val,
+      heat_pulse_duration = t0_val,
+      ratio_type = rt,
+      probe = p$probe,
+      station_name = toa5_info$station_name,
+      logger_model = toa5_info$logger_model,
+      logger_serial = toa5_info$logger_serial,
+      program = toa5_info$program
+    )
+
+    units[[i]] <- finish_velocity_unit(
+      rows = rows,
+      device = device,
+      mapping = cm_used,
+      method_order = methods_to_run
+    )
+  }
+
+  units
+}
+
+#' Convert raw temperature ratios to linear dTd/dTu values
+#'
+#' @keywords internal
+#' @noRd
+ratio_to_linear <- function(r_raw, ratio_type) {
+  r_num <- suppressWarnings(as.numeric(r_raw))
+  if (identical(ratio_type, "log")) exp(r_num) else r_num
+}
+
+#' Compute heat pulse velocity (cm/hr) from a temperature ratio vector
+#'
+#' @keywords internal
+#' @noRd
+ratio_to_vh <- function(r_raw, r_linear, ratio_type, k, probe_spacing) {
+  if (identical(ratio_type, "log")) {
+    r_num <- suppressWarnings(as.numeric(r_raw))
+    vh <- (k / probe_spacing) * r_num * 3600
+  } else {
+    vh <- rep(NA_real_, length(r_linear))
+    pos <- !is.na(r_linear) & r_linear > 0
+    vh[pos] <- (k / probe_spacing) * log(r_linear[pos]) * 3600
+  }
+  vh[!is.finite(vh)] <- NA_real_
+  vh
+}
+
+#' Read generic delimited velocity file into one or more unit tibbles
+#'
+#' @keywords internal
+#' @noRd
+read_velocity_generic <- function(file, p, preset_arg = "generic_velocity",
+                                  col_map = NULL, ratio_type = NULL,
+                                  method = "HRM", tz = "UTC",
+                                  datetime_format = NULL, k = NULL,
+                                  probe_spacing = NULL,
+                                  heat_pulse_duration = NULL) {
+  tab <- read_logger_table(file, p$format %||% list())
+  cm <- detect_columns(names(tab), p$columns %||% list(), p$ignore %||% character())
+
+  if (!is.null(col_map)) {
+    missing_cols <- setdiff(stats::na.omit(unname(col_map)), names(tab))
+    if (length(missing_cols) > 0L) {
+      stop(
+        "Column(s) in `col_map` not found in file: ",
+        paste(missing_cols, collapse = ", "),
+        ". Available columns: ",
+        paste(names(tab), collapse = ", "),
+        call. = FALSE
+      )
+    }
+    cm[names(col_map)] <- unname(col_map)
+  }
+
+  cm_used <- cm[!is.na(cm)]
+  val_targets <- c("vh", "temp_ratio", "vh_outer", "vh_inner", "ratio_outer", "ratio_inner")
+  if (!("datetime" %in% names(cm_used)) || !any(val_targets %in% names(cm_used))) {
+    stop(
+      "Could not identify a datetime column and at least one velocity or ratio column. ",
+      "Available columns: ", paste(names(tab), collapse = ", "),
+      call. = FALSE
+    )
+  }
+
+  wide_targets <- c("vh_outer", "vh_inner", "ratio_outer", "ratio_inner")
+  long_only_targets <- c("vh", "temp_ratio", "sensor_position")
+  is_wide <- any(wide_targets %in% names(cm_used))
+  if (is_wide) {
+    dropped <- intersect(long_only_targets, names(cm_used))
+    if (length(dropped) > 0L) {
+      warning(
+        "Wide layout detected; ignoring mapping for: ",
+        paste(dropped, collapse = ", "), ".",
+        call. = FALSE
+      )
+      cm_used <- cm_used[setdiff(names(cm_used), dropped)]
+    }
+  }
+
+  mapped <- map_columns(tab, cm_used)
+  dt_fmt <- datetime_format %||% p$format$datetime$format
+  dt_all <- parse_datetime_auto(mapped$datetime, tz = tz, format = dt_fmt)
+  valid_dt <- !is.na(dt_all)
+  mapped <- mapped[valid_dt, , drop = FALSE]
+  dt <- dt_all[valid_dt]
+  if (nrow(mapped) == 0L) {
+    stop("No valid timestamps found in ", file, ".", call. = FALSE)
+  }
+
+  if ("method" %in% names(mapped)) {
+    meth_vec <- trimws(as.character(mapped$method))
+    empty_meth <- is.na(meth_vec) | !nzchar(meth_vec)
+    if (any(empty_meth)) {
+      meth_vec[empty_meth] <- method
+    }
+    if (any(meth_vec %in% c("HRMXa", "HRMXb"))) {
+      stop("Methods HRMXa and HRMXb are not supported in this release.", call. = FALSE)
+    }
+  } else {
+    meth_vec <- rep(method, nrow(mapped))
+  }
+
+  rt <- ratio_type %||% p$ratio_type %||% "linear"
+  k_val <- k %||% p$device$k
+  x_val <- probe_spacing %||% p$device$probe_spacing
+  t0_val <- heat_pulse_duration %||% p$device$heat_pulse_duration
+
+  needs_calc <- if (is_wide) {
+    ("ratio_outer" %in% names(mapped) && !("vh_outer" %in% names(mapped))) ||
+      ("ratio_inner" %in% names(mapped) && !("vh_inner" %in% names(mapped)))
+  } else {
+    "temp_ratio" %in% names(mapped) && !("vh" %in% names(mapped))
+  }
+  if (needs_calc && (is.null(k_val) || is.null(x_val))) {
+    stop(
+      "Velocities must be calculated from the ratio: give `k` (cm^2/s) and `probe_spacing` (cm).",
+      call. = FALSE
+    )
+  }
+
+  has_tree <- "tree" %in% names(mapped)
+  has_pid <- "pulse_id" %in% names(mapped)
+
+  if (has_tree) {
+    tree_vec <- trimws(as.character(mapped$tree))
+    bad_tree <- is.na(tree_vec) | !nzchar(tree_vec)
+    if (any(bad_tree)) {
+      warning(
+        "Dropping ", sum(bad_tree), " row(s) with missing `tree` identifier.",
+        call. = FALSE
+      )
+      mapped <- mapped[!bad_tree, , drop = FALSE]
+      dt <- dt[!bad_tree]
+      meth_vec <- meth_vec[!bad_tree]
+      tree_vec <- tree_vec[!bad_tree]
+      if (nrow(mapped) == 0L) {
+        stop("No rows with valid `tree` identifiers found in ", file, ".", call. = FALSE)
+      }
+    }
+    unit_ids <- unique(tree_vec)
+  } else {
+    tree_vec <- NULL
+    unit_ids <- NA_character_
+  }
+
+  pid_src <- if (has_pid) as.character(mapped$pulse_id) else NULL
+
+  if (is_wide) {
+    blocks <- list()
+    block_trees <- list()
+    block_pids <- list()
+    for (s in c("outer", "inner")) {
+      vh_col <- paste0("vh_", s)
+      rat_col <- paste0("ratio_", s)
+      has_vh_s <- vh_col %in% names(mapped)
+      has_rat_s <- rat_col %in% names(mapped)
+      if (!has_vh_s && !has_rat_s) next
+
+      tr_s <- if (has_rat_s) {
+        ratio_to_linear(mapped[[rat_col]], rt)
+      } else {
+        rep(NA_real_, nrow(mapped))
+      }
+      vh_s <- if (has_vh_s) {
+        suppressWarnings(as.numeric(mapped[[vh_col]]))
+      } else {
+        ratio_to_vh(mapped[[rat_col]], tr_s, rt, k_val, x_val)
+      }
+      tr_s[!(meth_vec %in% c("HRM", "MHR"))] <- NA_real_
+
+      bad_vh <- is.na(vh_s) | !is.finite(vh_s)
+      vh_s[bad_vh] <- NA_real_
+      flag_s <- ifelse(bad_vh, "ERROR", "OK")
+      reason_s <- ifelse(bad_vh, "no_value", "")
+
+      idx <- length(blocks) + 1L
+      blocks[[idx]] <- velocity_rows(
+        datetime = dt,
+        method = meth_vec,
+        sensor_position = s,
+        vh = vh_s,
+        flag = flag_s,
+        reason = reason_s,
+        temp_ratio = tr_s
+      )
+      if (has_tree) block_trees[[idx]] <- tree_vec
+      if (has_pid) block_pids[[idx]] <- pid_src
+    }
+    all_rows <- do.call(rbind, blocks)
+    all_trees <- if (has_tree) unlist(block_trees, use.names = FALSE) else NULL
+    all_pids <- if (has_pid) unlist(block_pids, use.names = FALSE) else NULL
+  } else {
+    if ("sensor_position" %in% names(mapped)) {
+      sp <- tolower(trimws(as.character(mapped$sensor_position)))
+      bad_sp <- unique(sp[is.na(sp) | !(sp %in% c("outer", "inner"))])
+      if (length(bad_sp) > 0L) {
+        stop(
+          "Unrecognised `sensor_position` value(s): ",
+          paste(bad_sp, collapse = ", "),
+          ". Expected \"outer\" or \"inner\".",
+          call. = FALSE
+        )
+      }
+    } else {
+      sp <- rep("outer", nrow(mapped))
+    }
+
+    has_vh <- "vh" %in% names(mapped)
+    has_rat <- "temp_ratio" %in% names(mapped)
+    tr <- if (has_rat) ratio_to_linear(mapped$temp_ratio, rt) else NULL
+    vh <- if (has_vh) {
+      suppressWarnings(as.numeric(mapped$vh))
+    } else {
+      ratio_to_vh(mapped$temp_ratio, tr, rt, k_val, x_val)
+    }
+    if (!is.null(tr)) {
+      tr[!(meth_vec %in% c("HRM", "MHR"))] <- NA_real_
+    }
+
+    bad_vh <- is.na(vh) | !is.finite(vh)
+    vh[bad_vh] <- NA_real_
+    flag <- ifelse(bad_vh, "ERROR", "OK")
+    reason <- ifelse(bad_vh, "no_value", "")
+
+    all_rows <- velocity_rows(
+      datetime = dt,
+      method = meth_vec,
+      sensor_position = sp,
+      vh = vh,
+      flag = flag,
+      reason = reason,
+      temp_ratio = tr
+    )
+    all_trees <- tree_vec
+    all_pids <- pid_src
+  }
+
+  units <- vector("list", length(unit_ids))
+  if (has_tree) {
+    names(units) <- unit_ids
+  }
+
+  for (i in seq_along(unit_ids)) {
+    uid <- unit_ids[i]
+    if (has_tree) {
+      keep <- all_trees == uid
+      u_rows <- all_rows[keep, , drop = FALSE]
+      u_pids <- if (has_pid) all_pids[keep] else NULL
+    } else {
+      u_rows <- all_rows
+      u_pids <- all_pids
+    }
+
+    device <- list(
+      source = p$name %||% preset_arg,
+      unit = uid,
+      k = k_val,
+      probe_spacing = x_val,
+      heat_pulse_duration = t0_val,
+      ratio_type = rt,
+      probe = p$probe
+    )
+
+    units[[i]] <- finish_velocity_unit(
+      rows = u_rows,
+      device = device,
+      mapping = cm_used,
+      raw_pulse_id = u_pids
+    )
+  }
+
+  units
+}

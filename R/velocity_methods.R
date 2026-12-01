@@ -440,14 +440,31 @@ flag_velocity_calculation <- function(x, missing_keys = NULL) {
   }
 
   vh <- v$vh_raw_cm_hr
-  high <- config_value(x, "quality_calculation.calc_extreme_vh_cm_hr")
-  low <- config_value(x, "quality_calculation.extreme_negative_vh_cm_hr")
   x <- add_flags(x, keys(!placeholder & is.na(vh)), "ERROR", "calc_failed",
                  "calc_velocity")
   x <- add_flags(x, keys(is.infinite(vh)), "ERROR", "calc_infinite",
                  "calc_velocity")
+  flag_extreme_velocity(x, "calc_velocity")
+}
+
+#' Flag velocities outside the extreme limits
+#'
+#' Shared by calculated and imported velocities, so a logger's out-of-range
+#' value is flagged the same way as one sapfluxr calculated.
+#'
+#' @param x A `sapflow` object with a velocity table.
+#' @param step Step name recorded with the flags.
+#' @return `x` with `WARNING` (`extreme_velocity`) flags added.
+#' @keywords internal
+#' @noRd
+flag_extreme_velocity <- function(x, step) {
+  v <- x$velocity
+  vh <- v$vh_raw_cm_hr
+  high <- config_value(x, "quality_calculation.calc_extreme_vh_cm_hr")
+  low <- config_value(x, "quality_calculation.extreme_negative_vh_cm_hr")
   extreme <- is.finite(vh) & (abs(vh) > high | vh < low)
-  add_flags(x, keys(extreme), "WARNING", "extreme_velocity", "calc_velocity")
+  add_flags(x, v[extreme, c("pulse_id", "method", "sensor_position")], "WARNING",
+            "extreme_velocity", step)
 }
 
 #' Recalculate imported HRM and MHR velocities from their ratios

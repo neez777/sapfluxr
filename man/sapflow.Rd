@@ -30,7 +30,8 @@ sapflow(
 \code{\link[=read_heat_pulse_data]{read_heat_pulse_data()}}, or a data frame with \code{datetime}, \code{pulse_id},
 \code{do}, \code{di}, \code{uo} and \code{ui} (temperatures in degrees C).}
 
-\item{velocity}{Pre-processed velocities: a data frame with \code{datetime},
+\item{velocity}{Pre-processed velocities, usually from \code{\link[=read_velocity]{read_velocity()}}: a
+data frame with \code{datetime},
 \code{pulse_id}, \code{method}, \code{sensor_position} (\code{"outer"} or \code{"inner"}) and
 \code{vh_raw_cm_hr} (heat velocity, cm hr^-1^), plus any optional diagnostic
 columns.}
@@ -43,7 +44,9 @@ deficit (kPa) is added.}
 soil moisture) with \code{datetime}, \code{series}, \code{variable}, \code{value} and \code{unit}.}
 
 \item{probe}{Probe configuration: a \code{ProbeConfiguration} object, or the name
-or YAML path of one (see \code{\link[=list_presets]{list_presets()}}).}
+or YAML path of one (see \code{\link[=list_presets]{list_presets()}}). When \code{NULL} and the
+velocities come from \code{\link[=read_velocity]{read_velocity()}} for a known sensor (for example
+Implexx IX-SF30), that sensor's probe preset is used.}
 
 \item{wood}{Wood properties: a \code{WoodProperties} object, or the name or YAML
 path of one.}

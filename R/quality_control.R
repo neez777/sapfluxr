@@ -15,7 +15,8 @@
 #' Checks, in order, on rows not already flagged:
 #' * **illogical** (`ERROR`, `illogical_value`): |Vh| above `hard_max`, or
 #'   above the species limit in the wood properties
-#'   (`quality_thresholds$max_velocity_cm_hr`).
+#'   (`quality_thresholds$max_velocity_cm_hr`). This check also applies to
+#'   rows that only carry a `WARNING`, such as `extreme_velocity`.
 #' * **outlier** (`SUSPECT`, `outlier`): more than `outlier_threshold`
 #'   standard deviations from the mean of the surrounding
 #'   `2 * outlier_window + 1` values.
@@ -84,7 +85,8 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   }
 
   limit <- min(c(hard_max, species_max[is.finite(species_max)]))
-  illogical <- ok & is.finite(vh) & abs(vh) > limit
+  # Also escalates rows that only carry a warning, such as extreme_velocity.
+  illogical <- v$quality_flag %in% c("OK", "WARNING") & is.finite(vh) & abs(vh) > limit
   x <- flag(x, illogical, "ERROR", "illogical_value")
   ok <- ok & !illogical
 

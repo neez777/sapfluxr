@@ -1,0 +1,22 @@
+name: generic_velocity
+reader: velocity
+description: Pre-processed velocities or temperature ratios in a delimited file, one row per pulse (wide, outer and inner columns) or one row per pulse and sensor (long)
+format:
+  delimiter: auto
+columns:
+  datetime: ["^date ?_?time", "^timestamp", "^datetime", "^time$", "^date$"]
+  tree: ["^tree", "^plant", "^logger"]
+  pulse_id: ["^pulse ?_?id", "^pulse$", "^record$"]
+  method: ["^method$"]
+  sensor_position: ["^sensor ?_?position", "^sensor$", "^position$", "^depth$"]
+  vh_outer: ["^vh ?_?out", "^outer ?_?vh", "^velocity ?_?out"]
+  vh_inner: ["^vh ?_?in", "^inner ?_?vh", "^velocity ?_?in"]
+  ratio_outer: ["^ratio ?_?out", "^outer ?_?ratio", "^alpha ?_?out"]
+  ratio_inner: ["^ratio ?_?in", "^inner ?_?ratio", "^alpha ?_?in"]
+  vh: ["^vh", "^velocity", "^hpv"]
+  temp_ratio: ["^ratio", "^temp ?_?ratio", "^alpha$"]
+ignore: ["^corrected", "^sap ?flow", "^sfd", "^flux"]
+methods: [HRM]
+ratio_type: linear
+units:
+  vh: cm_hr

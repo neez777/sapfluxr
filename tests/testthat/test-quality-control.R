@@ -23,8 +23,9 @@ test_that("flag_quality() catches illogical, negative and cross-sensor values", 
   vh$vh_raw_cm_hr[5] <- -0.5
   x <- flag_quality(sapflow(velocity = vh), outlier_window = 3)
   v <- velocity(x)
+  # flagged extreme_velocity on import, then escalated
   expect_identical(v$flag_reason[v$pulse_id == 3 & v$sensor_position == "outer"],
-                   "illogical_value")
+                   "extreme_velocity;illogical_value")
   expect_identical(v$quality_flag[v$pulse_id == 3 & v$sensor_position == "outer"], "ERROR")
   expect_identical(v$flag_reason[v$pulse_id == 5 & v$sensor_position == "outer"],
                    "negative_velocity")

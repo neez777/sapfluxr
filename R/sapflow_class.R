@@ -441,7 +441,8 @@ velocity_problems <- function(velocity, x) {
 #' @param pulses Raw temperature traces: a heat pulse data object from
 #'   [read_heat_pulse_data()], or a data frame with `datetime`, `pulse_id`,
 #'   `do`, `di`, `uo` and `ui` (temperatures in degrees C).
-#' @param velocity Pre-processed velocities: a data frame with `datetime`,
+#' @param velocity Pre-processed velocities, usually from [read_velocity()]: a
+#'   data frame with `datetime`,
 #'   `pulse_id`, `method`, `sensor_position` (`"outer"` or `"inner"`) and
 #'   `vh_raw_cm_hr` (heat velocity, cm hr^-1^), plus any optional diagnostic
 #'   columns.
@@ -451,7 +452,9 @@ velocity_problems <- function(velocity, x) {
 #' @param series Optional long data frame of other logger series (dendrometer,
 #'   soil moisture) with `datetime`, `series`, `variable`, `value` and `unit`.
 #' @param probe Probe configuration: a `ProbeConfiguration` object, or the name
-#'   or YAML path of one (see [list_presets()]).
+#'   or YAML path of one (see [list_presets()]). When `NULL` and the
+#'   velocities come from [read_velocity()] for a known sensor (for example
+#'   Implexx IX-SF30), that sensor's probe preset is used.
 #' @param wood Wood properties: a `WoodProperties` object, or the name or YAML
 #'   path of one.
 #' @param site Optional list with `latitude`, `longitude` (decimal degrees) and
@@ -493,7 +496,7 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
 
   if (!is.null(pulses)) pulses <- as_pulses(pulses)
   if (!is.null(velocity)) velocity <- as_velocity(velocity)
-  probe_obj <- as_probe(probe)
+  probe_obj <- as_probe(probe %||% device$probe)
   wood_obj <- as_wood(wood)
 
   datetimes <- if (is.null(velocity)) pulses$measurements$datetime else velocity$datetime
@@ -525,6 +528,7 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   if (!is.null(velocity)) {
     x <- set_vh_raw_signature(x)
     x <- import_flags(x)
+    x <- flag_extreme_velocity(x, "sapflow")
   }
 
   x <- record_step(x, "sapflow",
