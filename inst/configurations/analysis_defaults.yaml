@@ -13,6 +13,10 @@ baseline:
   mean_window_seconds: 30       # Used if method = mean_30s
   short_window_seconds: 3       # Used if method = mean_3s
 
+# Heat pulse recording: seconds of trace recorded before the heat pulse fires
+pulse:
+  pre_pulse_seconds: 30
+
 # HRM calculation window
 hrm:
   start_seconds: 60
@@ -28,7 +32,13 @@ quality_calculation:
   rolling_window_size: 5
   rolling_outlier_threshold: 3
   cross_sensor_threshold: 3
-  max_gap_to_fill_hours: 24
+  max_change_cm_hr: 4           # largest believable change between consecutive pulses
+  max_gap_to_fill_hours: 24     # longest gap given placeholder rows for missing pulses
+
+# Gap filling (fill_gaps)
+gap_filling:
+  max_gap_hours: 1              # longest gap interpolated
+  method: linear                # linear or moving_average
 
 # Burgess spacing correction
 burgess:

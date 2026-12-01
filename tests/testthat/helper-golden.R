@@ -1,0 +1,45 @@
+# Access to the golden fixtures recorded from legacy-0.9.3
+# (data-raw/golden/capture_legacy_fixtures.R). Rebuilt stages must reproduce
+# them.
+
+golden_example <- local({
+  cache <- NULL
+  function() {
+    path <- testthat::test_path("fixtures", "golden", "legacy_example.rds")
+    testthat::skip_if_not(file.exists(path), "golden example fixture not available")
+    if (is.null(cache)) cache <<- readRDS(path)
+    cache
+  }
+})
+
+golden_stage <- function(name) {
+  stage <- golden_example()$stages[[name]]
+  testthat::skip_if(is.null(stage), paste("golden stage", name, "not recorded"))
+  stage$output
+}
+
+# The wood and probe objects the fixtures were recorded with.
+golden_wood <- function() {
+  path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  wood <- NULL
+  utils::capture.output(suppressMessages(
+    wood <- calculate_wood_properties(load_wood_properties(path))
+  ))
+  wood
+}
+
+golden_sapflow <- function() {
+  sapflow(pulses = golden_stage("trim_heat_pulse"), probe = "symmetrical",
+          wood = golden_wood(), tree_id = "example",
+          site = list(latitude = -31.95077, longitude = 115.85103,
+                      tz = "Australia/Perth"))
+}
+
+# Legacy rows matched to new rows by pulse, method and sensor.
+match_legacy_rows <- function(new, legacy) {
+  real <- !is.na(legacy$pulse_id)
+  legacy <- legacy[real, , drop = FALSE]
+  index <- match(paste(legacy$pulse_id, legacy$method, legacy$sensor_position),
+                 paste(new$pulse_id, new$method, new$sensor_position))
+  list(legacy = legacy, new = new[index, , drop = FALSE], index = index)
+}

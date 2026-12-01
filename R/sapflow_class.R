@@ -100,14 +100,17 @@ row_key <- function(pulse_id, method, sensor_position) {
 empty_flags <- function() {
   tibble::tibble(pulse_id = integer(), method = character(),
                  sensor_position = character(), step = character(),
-                 flag = character(), reason = character())
+                 flag = character(), reason = character(),
+                 supersedes = logical())
 }
 
 #' Rebuild quality_flag and flag_reason from the flag table
 #'
-#' Each velocity row takes its most severe flag. Reasons are listed once each,
-#' in the order they were added, separated by `";"`. Rows without flags are
-#' `"OK"` with an empty reason.
+#' Each velocity row takes its most severe flag. A flag added with
+#' `supersedes = TRUE` (for example `interpolated`, which replaces the bad
+#' value it flags) resets the level: only it and later flags count. Reasons
+#' are always all listed, once each, in the order they were added, separated
+#' by `";"`. Rows without flags are `"OK"` with an empty reason.
 #'
 #' @param x A `sapflow` object.
 #' @return `x` with the velocity flag columns rebuilt.
@@ -130,8 +133,17 @@ refresh_flags <- function(x) {
     row <- row[keep]
 
     if (length(row) > 0) {
+      position <- seq_along(row)
+      supersedes <- flags$supersedes %in% TRUE
+      last_reset <- rep(0L, length(row))
+      if (any(supersedes)) {
+        resets <- tapply(position[supersedes], row[supersedes], max)
+        last_reset <- resets[match(row, as.integer(names(resets)))]
+        last_reset[is.na(last_reset)] <- 0L
+      }
+      counts <- position >= last_reset
       severity <- match(flags$flag, flag_levels())
-      worst <- tapply(severity, row, max)
+      worst <- tapply(severity[counts], row[counts], max)
       flag[as.integer(names(worst))] <- flag_levels()[worst]
 
       first <- !duplicated(paste(row, flags$reason, sep = "\r"))
@@ -155,10 +167,12 @@ refresh_flags <- function(x) {
 #' @param flag One of `"WARNING"`, `"SUSPECT"` or `"ERROR"`.
 #' @param reason Short snake_case code, for example `"outlier"`.
 #' @param step Name of the step adding the flag.
+#' @param supersedes When `TRUE`, earlier flags on these rows no longer set
+#'   their level (their reasons are still listed).
 #' @return `x` with the flags added and the velocity flag columns rebuilt.
 #' @keywords internal
 #' @noRd
-add_flags <- function(x, keys, flag, reason, step) {
+add_flags <- function(x, keys, flag, reason, step, supersedes = FALSE) {
   if (length(flag) != 1 || !flag %in% flag_levels()[-1]) {
     stop("`flag` must be one of: ", paste(flag_levels()[-1], collapse = ", "),
          ".", call. = FALSE)
@@ -169,7 +183,7 @@ add_flags <- function(x, keys, flag, reason, step) {
     pulse_id = as.integer(keys$pulse_id),
     method = as.character(keys$method),
     sensor_position = as.character(keys$sensor_position),
-    step = step, flag = flag, reason = reason
+    step = step, flag = flag, reason = reason, supersedes = supersedes
   )
   x$flags <- dplyr::bind_rows(x$flags, added)
   refresh_flags(x)
@@ -600,7 +614,7 @@ import_flags <- function(x) {
     x$flags <- tibble::tibble(
       pulse_id = rows$pulse_id, method = rows$method,
       sensor_position = rows$sensor_position, step = "sapflow",
-      flag = rows$quality_flag, reason = reason
+      flag = rows$quality_flag, reason = reason, supersedes = FALSE
     )
   }
   refresh_flags(x)

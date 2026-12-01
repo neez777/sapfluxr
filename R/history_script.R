@@ -157,15 +157,16 @@ invalidate_from <- function(x, step, inclusive = TRUE) {
     entry <- registry[[name]]
 
     if (name == "calc_velocity" && identical(x$capabilities$input_type, "raw")) {
-      x$velocity <- NULL
-      x$integrity$vh_raw_signature <- NULL
-    } else if (!is.null(x$velocity)) {
-      drop <- setdiff(entry$columns, c("vh_raw_cm_hr", "temp_ratio", "beta"))
-      x$velocity <- x$velocity[setdiff(names(x$velocity), drop)]
-      if (name == "calc_velocity" && !is.null(x$integrity$imported_vh_raw)) {
+      x["velocity"] <- list(NULL)
+      x$integrity["vh_raw_signature"] <- list(NULL)
+    } else if (name == "calc_velocity") {
+      # Imported velocities: keep the imported columns, restore the values.
+      if (!is.null(x$velocity) && !is.null(x$integrity$imported_vh_raw)) {
         x$velocity$vh_raw_cm_hr <- x$integrity$imported_vh_raw
         x <- set_vh_raw_signature(x)
       }
+    } else if (!is.null(x$velocity)) {
+      x$velocity <- x$velocity[setdiff(names(x$velocity), entry$columns)]
     }
 
     for (slot in setdiff(entry$slots, "velocity")) x[slot] <- list(NULL)

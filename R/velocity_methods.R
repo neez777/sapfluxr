@@ -1,0 +1,426 @@
+# Heat pulse velocity: the first pipeline step.
+#
+# The maths is the legacy kernel (calc_vh_single_pulse() and the Rcpp
+# functions it calls), unchanged, so results match legacy-0.9.3. What is new
+# is the wrapper: it reads its settings from the sapflow object, writes the
+# velocity schema, flags with OK/WARNING/SUSPECT/ERROR, gives missing pulses
+# their own rows, and records itself for write_script().
+
+#' Velocity methods this release can calculate
+#'
+#' @return Character vector.
+#' @keywords internal
+#' @noRd
+velocity_methods <- function() {
+  c("HRM", "MHR", "Tmax_Coh", "Tmax_Klu")
+}
+
+#' Calculate heat pulse velocity
+#'
+#' Calculates heat velocity (cm hr^-1^) for every pulse with one or more
+#' methods, from the raw temperature traces in a `sapflow` object. The
+#' results start the velocity table: `vh_raw_cm_hr` holds the uncorrected
+#' velocity and is never changed by later steps.
+#'
+#' Methods:
+#' * `"HRM"`, heat ratio method (Burgess et al. 2001): accurate at low,
+#'   zero and reverse flow.
+#' * `"MHR"`, maximum heat ratio (Lopez et al. 2021): ratio of the peak
+#'   temperature rises.
+#' * `"Tmax_Coh"`, time to maximum temperature (Cohen et al. 1981), for
+#'   faster flow.
+#' * `"Tmax_Klu"`, Tmax with the finite pulse duration (Kluitenberg & Ham
+#'   2004).
+#'
+#' The Tmax methods have no solution when the time to peak is longer than
+#' \eqn{x^2 / 4k}, which happens at slow flow, so those pulses are flagged
+#' `ERROR` (`calc_failed`).
+#'
+#' Pulses missing from the record are added as rows with no velocity and the
+#' flag `ERROR` (`missing_pulse`), so gaps show in plots and can be filled by
+#' [fill_gaps()]. Pulses recovered from a time gap, which have no logger
+#' pulse number, get negative `pulse_id`s.
+#'
+#' For velocities imported from a logger, `calc_velocity()` instead
+#' recalculates HRM and MHR from the stored temperature ratio, for example
+#' with a measured thermal diffusivity `k`. The imported values are kept so
+#' undoing this step restores them.
+#'
+#' @param x A `sapflow` object.
+#' @param methods Methods to calculate (see Details).
+#' @param baseline Pre-pulse baseline: `"mean_30s"` (mean of the 30 s before
+#'   the pulse), `"mean_3s"` (last 3 s) or `"slope_intercept"` (linear trend
+#'   projected to the pulse). Default from the `baseline.method` setting.
+#' @param k Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
+#'   wood properties (the measured value when available).
+#' @param probe_spacing Distance between heater and temperature needles, cm.
+#'   Default from the probe configuration.
+#' @param fill_missing Add rows for pulses missing from the record.
+#'
+#' @return `x` with its velocity table created (or recalculated).
+#' @section Prerequisites: raw temperature traces, or imported velocities with
+#'   a temperature ratio.
+#' @references
+#' Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+#' Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
+#' Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
+#' 126, 169-173.
+#' Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
+#' @seealso [sapflow()], [flag_quality()]
+#' @export
+#'
+#' @examples
+#' # Velocities imported from a logger, recalculated with a measured k
+#' vh <- data.frame(
+#'   datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:1 * 1800,
+#'   pulse_id = 1:2, method = "HRM", sensor_position = "outer",
+#'   vh_raw_cm_hr = c(4.5, 5.4), temp_ratio = c(1.35, 1.43)
+#' )
+#' x <- sapflow(velocity = vh, probe = "symmetrical")
+#' x <- calc_velocity(x, k = 0.0027)
+#' velocity(x)$vh_cm_hr
+calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
+                          k = NULL, probe_spacing = NULL, fill_missing = TRUE) {
+  x <- begin_step(x, "calc_velocity")
+  args <- list(methods = methods, baseline = baseline, k = k,
+               probe_spacing = probe_spacing, fill_missing = fill_missing)
+
+  if (identical(x$capabilities$input_type, "velocity")) {
+    x <- recalc_velocity_from_ratio(x, k = k, probe_spacing = probe_spacing)
+  } else {
+    x <- calc_velocity_from_pulses(x, methods = methods, baseline = baseline,
+                                   k = k, probe_spacing = probe_spacing,
+                                   fill_missing = fill_missing)
+  }
+
+  x <- record_step(x, "calc_velocity", args = args)
+  validate_sapflow(x)
+}
+
+#' Velocity calculation settings for a sapflow object
+#'
+#' @param x A `sapflow` object.
+#' @param k,probe_spacing Overrides, or `NULL`.
+#' @return List with `k` (cm^2^ s^-1^), `probe_spacing` (cm) and
+#'   `heat_pulse_duration` (s).
+#' @keywords internal
+#' @noRd
+velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
+  wood <- x$tree$wood
+  probe <- x$tree$probe
+
+  if (is.null(k) && !is.null(wood)) {
+    k <- wood$derived_properties$thermal_diffusivity_actual_cm2_s %||%
+      wood$wood_constants$thermal_diffusivity_default_cm2_s
+  }
+  if (is.null(k)) {
+    stop("Thermal diffusivity is unknown: supply `wood` to sapflow() or ",
+         "give `k` (cm^2/s).", call. = FALSE)
+  }
+  if (is.null(probe_spacing) && !is.null(probe)) {
+    probe_spacing <- probe$required_parameters$x
+  }
+  if (is.null(probe_spacing)) {
+    stop("Probe spacing is unknown: supply `probe` to sapflow() or give ",
+         "`probe_spacing` (cm).", call. = FALSE)
+  }
+  if (!is.numeric(k) || length(k) != 1 || !is.finite(k) || k <= 0) {
+    stop("`k` must be a single positive number (cm^2/s).", call. = FALSE)
+  }
+  if (!is.numeric(probe_spacing) || length(probe_spacing) != 1 ||
+      !is.finite(probe_spacing) || probe_spacing <= 0) {
+    stop("`probe_spacing` must be a single positive number (cm).", call. = FALSE)
+  }
+
+  list(k = k, probe_spacing = probe_spacing,
+       heat_pulse_duration = (if (!is.null(probe)) probe$heat_pulse_duration) %||% 2)
+}
+
+#' Calculate velocities from raw temperature traces
+#'
+#' @inheritParams calc_velocity
+#' @return `x` with a new velocity table and flags.
+#' @keywords internal
+#' @noRd
+calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
+                                      fill_missing) {
+  bad <- setdiff(methods, velocity_methods())
+  if (length(bad) > 0 || length(methods) == 0) {
+    stop("Unknown or unsupported method(s): ", paste(bad, collapse = ", "),
+         ". Choose from: ", paste(velocity_methods(), collapse = ", "), ".",
+         call. = FALSE)
+  }
+  methods <- velocity_methods()[velocity_methods() %in% methods]
+  baseline <- resolve_arg(baseline, x, "baseline.method")
+  baselines <- c("mean_30s", "mean_3s", "slope_intercept")
+  if (!baseline %in% baselines) {
+    stop("`baseline` must be one of: ", paste(baselines, collapse = ", "), ".",
+         call. = FALSE)
+  }
+
+  vp <- velocity_parameters(x, k, probe_spacing)
+  params <- list(
+    diffusivity = vp$k, probe_spacing = vp$probe_spacing,
+    tp_1 = vp$heat_pulse_duration, L = 0.5, H = 0.8,
+    HRM_start = config_value(x, "hrm.start_seconds"),
+    HRM_end = config_value(x, "hrm.end_seconds"),
+    pre_pulse = config_value(x, "pulse.pre_pulse_seconds")
+  )
+
+  measurements <- x$pulses$measurements
+  by_pulse <- split(measurements, measurements$pulse_id)
+  pulse_ids <- as.integer(names(by_pulse))
+
+  failed <- integer()
+  rows <- lapply(seq_along(by_pulse), function(i) {
+    tryCatch(
+      calc_vh_single_pulse(by_pulse[[i]], pulse_ids[i], params, methods,
+                           baseline_method = baseline),
+      error = function(e) {
+        failed <<- c(failed, pulse_ids[i])
+        NULL
+      }
+    )
+  })
+  calculated <- dplyr::bind_rows(rows)
+
+  velocity <- tibble::tibble(
+    datetime = calculated$datetime,
+    pulse_id = as.integer(calculated$pulse_id),
+    method = calculated$method,
+    sensor_position = calculated$sensor_position,
+    vh_raw_cm_hr = calculated$Vh_cm_hr_raw,
+    temp_ratio = calculated$temp_ratio,
+    prepulse_temp_c = calculated$prepulse_temp_c,
+    hrm_window_start_sec = calculated$hrm_window_start_sec,
+    hrm_window_end_sec = calculated$hrm_window_end_sec,
+    mhr_upstream_peak_sec = calculated$mhr_upstream_peak_sec,
+    mhr_downstream_peak_sec = calculated$mhr_downstream_peak_sec,
+    tmax_peak_time_sec = calculated$tmax_peak_time_sec,
+    baseline_method = baseline,
+    smoothing = "none"
+  )
+
+  failed_start <- vapply(by_pulse[as.character(failed)],
+                         function(p) as.numeric(p$datetime[1]), numeric(1))
+  missing <- list(
+    failed = pulse_time_table(failed, failed_start),
+    logged = logged_missing_pulses(x$pulses$diagnostics),
+    gaps = NULL
+  )
+  gap_report <- NULL
+  if (fill_missing) {
+    known <- c(velocity$datetime, missing$logged$datetime, missing$failed$datetime)
+    gaps <- find_pulse_gaps(known, config_value(x, "quality_calculation.max_gap_to_fill_hours"))
+    gap_report <- gaps$report
+    missing$gaps <- gaps$missing
+  }
+  placeholder <- dplyr::bind_rows(missing)
+  velocity <- dplyr::bind_rows(velocity, placeholder_rows(placeholder, methods))
+  velocity$baseline_method <- baseline
+  velocity$smoothing <- "none"
+  velocity <- velocity[order(velocity$datetime, velocity$pulse_id), , drop = FALSE]
+  attr(velocity$datetime, "tzone") <- x$tree$site$tz
+
+  x$velocity <- refresh_vh_current(velocity)
+  x$flags <- empty_flags()
+  x <- refresh_flags(x)
+  x <- set_vh_raw_signature(x)
+  x$capabilities$methods <- methods
+  x$tree$velocity_parameters <- c(vp, list(baseline = baseline))
+  x$tree$pulse_gaps <- gap_report
+
+  x <- flag_velocity_calculation(x, missing_keys = placeholder)
+  if (length(failed) > 0) {
+    warning(length(failed), " pulse(s) could not be processed and are flagged ",
+            "ERROR (pulse_failed).", call. = FALSE)
+  }
+  x
+}
+
+#' Pulse ids and times as a table
+#'
+#' @param pulse_id Integer vector.
+#' @param seconds Start times, seconds since the epoch.
+#' @return Tibble with `pulse_id` and `datetime` (UTC).
+#' @keywords internal
+#' @noRd
+pulse_time_table <- function(pulse_id, seconds) {
+  tibble::tibble(pulse_id = as.integer(pulse_id),
+                 datetime = as.POSIXct(as.numeric(seconds), origin = "1970-01-01",
+                                       tz = "UTC"),
+                 reason = rep("pulse_failed", length(pulse_id)))
+}
+
+#' Pulses the logger recorded as missing
+#'
+#' @param diagnostics Pulse diagnostics table, or `NULL`.
+#' @return Tibble with `pulse_id`, `datetime` and `reason`, or `NULL`.
+#' @keywords internal
+#' @noRd
+logged_missing_pulses <- function(diagnostics) {
+  if (!is.data.frame(diagnostics) || !"is_missing_pulse" %in% names(diagnostics)) {
+    return(NULL)
+  }
+  missing <- diagnostics[diagnostics$is_missing_pulse %in% TRUE, , drop = FALSE]
+  if (nrow(missing) == 0) return(NULL)
+  tibble::tibble(pulse_id = as.integer(missing$pulse_id),
+                 datetime = missing$datetime, reason = "missing_pulse")
+}
+
+#' Find pulses missing from gaps in the record
+#'
+#' The usual pulse interval is the most common gap between pulses. A gap
+#' longer than 1.5 intervals holds `round(gap / interval) - 1` missing
+#' pulses, spaced evenly. Gaps longer than `max_gap_hours` are reported but
+#' not filled.
+#'
+#' @param datetimes POSIXct times of the known pulses.
+#' @param max_gap_hours Largest gap to fill, hours.
+#' @return List with `missing` (tibble of `pulse_id`, `datetime`, `reason`,
+#'   with negative pulse ids) and `report` (one row per gap).
+#' @keywords internal
+#' @noRd
+find_pulse_gaps <- function(datetimes, max_gap_hours) {
+  times <- sort(unique(datetimes))
+  if (length(times) < 3) return(list(missing = NULL, report = NULL))
+
+  steps <- as.numeric(diff(times), units = "hours")
+  positive <- steps[steps > 0]
+  counts <- table(round(positive, 4))
+  interval <- as.numeric(names(counts)[which.max(counts)])
+  if (!is.finite(interval) || interval <= 0) interval <- 1
+
+  gap <- which(steps > interval * 1.5)
+  if (length(gap) == 0) return(list(missing = NULL, report = NULL))
+
+  n_missing <- round(steps[gap] / interval) - 1
+  keep <- n_missing > 0
+  gap <- gap[keep]
+  n_missing <- n_missing[keep]
+  if (length(gap) == 0) return(list(missing = NULL, report = NULL))
+
+  report <- tibble::tibble(
+    gap_start = times[gap], gap_end = times[gap + 1], n_missing = n_missing,
+    duration_hours = steps[gap], filled = steps[gap] <= max_gap_hours
+  )
+
+  fill <- which(report$filled)
+  filled_times <- unlist(lapply(fill, function(i) {
+    start <- as.numeric(report$gap_start[i])
+    end <- as.numeric(report$gap_end[i])
+    start + (end - start) * seq_len(report$n_missing[i]) / (report$n_missing[i] + 1)
+  }))
+  missing <- NULL
+  if (length(filled_times) > 0) {
+    missing <- tibble::tibble(
+      pulse_id = -seq_along(filled_times),
+      datetime = as.POSIXct(filled_times, origin = "1970-01-01",
+                            tz = attr(times, "tzone") %||% "UTC"),
+      reason = "missing_pulse"
+    )
+  }
+  list(missing = missing, report = report)
+}
+
+#' Velocity rows for pulses without a calculation
+#'
+#' @param missing Tibble with `pulse_id`, `datetime` and `reason`.
+#' @param methods Methods calculated.
+#' @return Velocity rows with `NA` velocities, one per pulse, method and
+#'   sensor.
+#' @keywords internal
+#' @noRd
+placeholder_rows <- function(missing, methods) {
+  if (is.null(missing) || nrow(missing) == 0) return(NULL)
+  grid <- expand.grid(i = seq_len(nrow(missing)), method = methods,
+                      sensor_position = c("outer", "inner"),
+                      stringsAsFactors = FALSE)
+  tibble::tibble(
+    datetime = missing$datetime[grid$i],
+    pulse_id = missing$pulse_id[grid$i],
+    method = grid$method,
+    sensor_position = grid$sensor_position,
+    vh_raw_cm_hr = NA_real_
+  )
+}
+
+#' Flag the results of the velocity calculation
+#'
+#' * missing or failed pulses: `ERROR` with the reason given;
+#' * no result from the method: `ERROR` (`calc_failed`);
+#' * infinite result: `ERROR` (`calc_infinite`);
+#' * outside the extreme limits (`quality_calculation` settings):
+#'   `WARNING` (`extreme_velocity`).
+#'
+#' @param x A `sapflow` object with a new velocity table.
+#' @param missing_keys Tibble of placeholder pulses with `pulse_id` and
+#'   `reason`.
+#' @return `x` with flags added.
+#' @keywords internal
+#' @noRd
+flag_velocity_calculation <- function(x, missing_keys = NULL) {
+  v <- x$velocity
+  keys <- function(rows) v[rows, c("pulse_id", "method", "sensor_position")]
+
+  placeholder <- v$pulse_id %in% missing_keys$pulse_id
+  reasons <- missing_keys$reason[match(v$pulse_id, missing_keys$pulse_id)]
+  for (reason in unique(stats::na.omit(reasons[placeholder]))) {
+    x <- add_flags(x, keys(placeholder & reasons %in% reason), "ERROR", reason,
+                   "calc_velocity")
+  }
+
+  vh <- v$vh_raw_cm_hr
+  high <- config_value(x, "quality_calculation.calc_extreme_vh_cm_hr")
+  low <- config_value(x, "quality_calculation.extreme_negative_vh_cm_hr")
+  x <- add_flags(x, keys(!placeholder & is.na(vh)), "ERROR", "calc_failed",
+                 "calc_velocity")
+  x <- add_flags(x, keys(is.infinite(vh)), "ERROR", "calc_infinite",
+                 "calc_velocity")
+  extreme <- is.finite(vh) & (abs(vh) > high | vh < low)
+  add_flags(x, keys(extreme), "WARNING", "extreme_velocity", "calc_velocity")
+}
+
+#' Recalculate imported HRM and MHR velocities from their ratios
+#'
+#' Vh = (k / x) ln(ratio) * 3600, with the ratio stored linear.
+#'
+#' @inheritParams calc_velocity
+#' @return `x` with `vh_raw_cm_hr` recalculated where a ratio exists.
+#' @keywords internal
+#' @noRd
+recalc_velocity_from_ratio <- function(x, k, probe_spacing) {
+  v <- x$velocity
+  if (!"temp_ratio" %in% names(v)) {
+    stop("The imported velocities have no temperature ratio to recalculate from.",
+         call. = FALSE)
+  }
+  if (is.null(k)) {
+    stop("Give `k` (cm^2/s): recalculating imported velocities needs the new ",
+         "thermal diffusivity.", call. = FALSE)
+  }
+  if (is.null(probe_spacing)) {
+    probe_spacing <- x$tree$device$probe_spacing %||%
+      (if (!is.null(x$tree$probe)) x$tree$probe$required_parameters$x)
+  }
+  vp <- velocity_parameters(x, k, probe_spacing)
+
+  if (is.null(x$integrity$imported_vh_raw)) {
+    x$integrity$imported_vh_raw <- v$vh_raw_cm_hr
+  }
+
+  usable <- v$method %in% c("HRM", "MHR") & !is.na(v$temp_ratio) & v$temp_ratio > 0
+  vh <- x$integrity$imported_vh_raw
+  vh[usable] <- (vp$k / vp$probe_spacing) * log(v$temp_ratio[usable]) * 3600
+  v$vh_raw_cm_hr <- vh
+
+  not_ratio <- setdiff(unique(v$method), c("HRM", "MHR"))
+  if (length(not_ratio) > 0) {
+    warning("Not recalculated (no ratio): ", paste(not_ratio, collapse = ", "),
+            ".", call. = FALSE)
+  }
+
+  x$velocity <- refresh_vh_current(v)
+  x$tree$velocity_parameters <- vp
+  set_vh_raw_signature(x)
+}
