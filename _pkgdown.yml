@@ -43,6 +43,7 @@ reference:
   - velocity
   - flux
   - steps
+  - pipeline_status
   - write_script
 - title: Probe and wood
   contents:
@@ -66,6 +67,7 @@ reference:
   - aggregate_flux
 - title: Diagnostics
   contents:
+  - check_sensor_position
   - estimate_from_tmax
   - print.tmax_estimate
   - plot.tmax_estimate

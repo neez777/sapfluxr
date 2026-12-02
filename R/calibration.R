@@ -33,6 +33,15 @@
 #' calibration and should skip this step and continue straight to subsequent
 #' processing.
 #'
+#' With `check_flow = TRUE`, a sensor whose primary-method trace shows no
+#' clear daily cycle while another sensor's does, such as an inner sensor in
+#' heartwood, is not calibrated: a fit there would describe
+#' noise, not flow. Its secondary values are left as they are, flagged
+#' `WARNING` (`not_calibrated`), and [apply_sdma()] keeps the primary method
+#' for that sensor. The daily-cycle test is the one used by
+#' [check_sensor_position()], with its thresholds from the `sensor_check`
+#' settings.
+#'
 #' @param x A `sapflow` object containing velocity estimates for the primary
 #'   method and at least one secondary method.
 #' @param secondary Character vector of secondary method names to calibrate
@@ -61,6 +70,9 @@
 #'   observations (count) required inside the handover window to fit a
 #'   calibration. Defaults to `NULL`, resolving from configuration
 #'   (`"calibration.min_points"`).
+#' @param check_flow Logical. When `TRUE` (default), leave uncalibrated any
+#'   sensor whose primary-method trace shows no daily cycle while another
+#'   sensor's does. Set `FALSE` to calibrate every sensor regardless.
 #'
 #' @return The updated `sapflow` object `x` with `vh_cal_cm_hr` added to
 #'   `x$velocity`, `vh_cm_hr` refreshed, any uncalibrated pairs flagged, and
@@ -70,7 +82,8 @@
 #'   - `fits`: tibble with one row per attempted sensor-by-method pair
 #'     (`sensor_position`, `method`, `threshold`, `threshold_source`,
 #'     `fit_type`, `intercept`, `slope`, `quadratic`, `r_squared`, `rmse`,
-#'     `n_points`, `handover_lower`, `handover_upper`, `calibrated`).
+#'     `n_points`, `handover_lower`, `handover_upper`, `calibrated`, and
+#'     `reason`, which says why a pair was not calibrated).
 #'   - `comparisons`: named list (`"<sensor>_<method>"`) of breakpoint
 #'     regression objects (or `NULL`).
 #'   - `data`: named list (`"<sensor>_<method>"`) of paired calibration data
@@ -83,7 +96,7 @@
 #' applied beforehand so that secondary methods are calibrated onto the
 #' corrected HRM scale.
 #'
-#' @seealso [correct_wound()]
+#' @seealso [correct_wound()], [check_sensor_position()]
 #'
 #' @export
 #'
@@ -113,7 +126,8 @@ calibrate_methods <- function(x,
                               regression = NULL,
                               handover_pct = NULL,
                               fit = NULL,
-                              min_points = NULL) {
+                              min_points = NULL,
+                              check_flow = TRUE) {
   x <- begin_step(x, "calibrate_methods")
   args <- list(
     secondary = secondary,
@@ -121,8 +135,12 @@ calibrate_methods <- function(x,
     regression = regression,
     handover_pct = handover_pct,
     fit = fit,
-    min_points = min_points
+    min_points = min_points,
+    check_flow = check_flow
   )
+  if (!is.logical(check_flow) || length(check_flow) != 1L || is.na(check_flow)) {
+    stop("`check_flow` must be TRUE or FALSE.", call. = FALSE)
+  }
 
   primary <- resolve_arg(NULL, x, "calibration.primary_method")
   regression <- resolve_arg(regression, x, "calibration.regression")
@@ -155,6 +173,7 @@ calibrate_methods <- function(x,
   cal_data <- list()
   failed_idx <- integer(0L)
   failure_reasons <- character(0L)
+  daily_flow <- if (check_flow) primary_daily_flow(x, v, primary) else list()
 
   sensors <- c("outer", "inner")
   for (sensor in sensors) {
@@ -173,6 +192,23 @@ calibrate_methods <- function(x,
       }
 
       pair_key <- paste0(sensor, "_", method)
+
+      if (identical(daily_flow[[sensor]], FALSE)) {
+        reason <- sprintf(
+          "the %s sensor's %s trace shows no clear daily cycle", sensor, primary
+        )
+        message(sprintf("%s (%s) was not calibrated: %s.", method, sensor, reason))
+        failed_idx <- c(failed_idx, row_idx)
+        failure_reasons <- c(failure_reasons,
+                             sprintf("%s (%s): %s", method, sensor, reason))
+        comparisons[pair_key] <- list(NULL)
+        cal_data[pair_key] <- list(NULL)
+        fit_rows[[length(fit_rows) + 1L]] <- uncalibrated_fit_row(
+          sensor, method, NA_real_, NA_character_, "no_daily_flow"
+        )
+        next
+      }
+
       thr_info <- pair_threshold(
         v = v,
         primary = primary,
@@ -221,21 +257,9 @@ calibrate_methods <- function(x,
           sprintf("%s (%s): %s", method, sensor, cal_out$error)
         )
         cal_data[pair_key] <- list(NULL)
-        fit_rows[[length(fit_rows) + 1L]] <- list(
-          sensor_position = sensor,
-          method = method,
-          threshold = scalar_num(thr_info$threshold),
-          threshold_source = thr_info$source,
-          fit_type = NA_character_,
-          intercept = NA_real_,
-          slope = NA_real_,
-          quadratic = NA_real_,
-          r_squared = NA_real_,
-          rmse = NA_real_,
-          n_points = NA_integer_,
-          handover_lower = NA_real_,
-          handover_upper = NA_real_,
-          calibrated = FALSE
+        fit_rows[[length(fit_rows) + 1L]] <- uncalibrated_fit_row(
+          sensor, method, scalar_num(thr_info$threshold), thr_info$source,
+          cal_out$error
         )
         next
       }
@@ -294,7 +318,8 @@ calibrate_methods <- function(x,
         n_points = scalar_int(cal_res$n_points),
         handover_lower = hw_lower,
         handover_upper = hw_upper,
-        calibrated = TRUE
+        calibrated = TRUE,
+        reason = NA_character_
       )
     }
   }
@@ -647,8 +672,56 @@ fits_tibble <- function(rows) {
     n_points = vapply(rows, `[[`, integer(1L), "n_points"),
     handover_lower = vapply(rows, `[[`, numeric(1L), "handover_lower"),
     handover_upper = vapply(rows, `[[`, numeric(1L), "handover_upper"),
-    calibrated = vapply(rows, `[[`, logical(1L), "calibrated")
+    calibrated = vapply(rows, `[[`, logical(1L), "calibrated"),
+    reason = vapply(rows, `[[`, character(1L), "reason")
   )
+}
+
+#' A fits row for a pair that was not calibrated
+#'
+#' @param sensor,method Sensor position and secondary method.
+#' @param threshold,threshold_source Threshold found, if any, and its source.
+#' @param reason Why the pair was not calibrated.
+#' @return Named list in the layout `fits_tibble()` expects.
+#' @keywords internal
+#' @noRd
+uncalibrated_fit_row <- function(sensor, method, threshold, threshold_source,
+                                 reason) {
+  list(
+    sensor_position = sensor, method = method, threshold = threshold,
+    threshold_source = threshold_source, fit_type = NA_character_,
+    intercept = NA_real_, slope = NA_real_, quadratic = NA_real_,
+    r_squared = NA_real_, rmse = NA_real_, n_points = NA_integer_,
+    handover_lower = NA_real_, handover_upper = NA_real_,
+    calibrated = FALSE, reason = reason
+  )
+}
+
+#' Does each sensor's primary-method trace show a daily cycle?
+#'
+#' @param x A `sapflow` object.
+#' @param v Its velocity table.
+#' @param primary Primary method name.
+#' @return Named list of logicals by sensor position; `NA` where too few days
+#'   were available to judge, or where no sensor shows a daily cycle.
+#' @keywords internal
+#' @noRd
+primary_daily_flow <- function(x, v, primary) {
+  hours <- function(key) as.numeric(unlist(config_value(x, key)))
+  sig <- sensor_signal(
+    v = v, method = primary,
+    min_days = config_value(x, "sensor_check.min_days"),
+    shape_r2_min = config_value(x, "sensor_check.shape_r2_min"),
+    amplitude_min = config_value(x, "sensor_check.amplitude_min_cm_hr"),
+    amplitude_rel_min = config_value(x, "sensor_check.amplitude_rel_min"),
+    midday_hours = hours("sensor_check.midday_hours"),
+    predawn_hours = hours("sensor_check.predawn_hours")
+  )
+  flow <- sig$daily_flow
+  # With no sensor showing a daily cycle there is nothing to compare against
+  # (a short or synthetic record, say), so no sensor is held back.
+  if (!any(flow %in% TRUE)) flow[] <- NA
+  stats::setNames(as.list(flow), sig$sensor_position)
 }
 
 #' Coerce a value to a length-one numeric scalar

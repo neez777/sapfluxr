@@ -12,7 +12,8 @@ flag_quality(
   max_change = NULL,
   flag_negative = TRUE,
   cross_sensor = FALSE,
-  cross_sensor_threshold = NULL
+  cross_sensor_threshold = NULL,
+  check_position = TRUE
 )
 }
 \arguments{
@@ -36,6 +37,11 @@ cm hr^-1^. Default from \code{quality_calculation.max_change_cm_hr}.}
 
 \item{cross_sensor_threshold}{Standard deviations for the cross-sensor
 check. Default from \code{quality_calculation.cross_sensor_threshold}.}
+
+\item{check_position}{Run \code{\link[=check_sensor_position]{check_sensor_position()}} after flagging: compare
+each sensor's depth with the sapwood depth and with whether its trace
+shows a daily cycle, and warn when they disagree. The table is kept in
+\code{x$checks$sensor_position}.}
 }
 \value{
 \code{x} with flags added.
@@ -64,6 +70,12 @@ removed.
 \item \strong{cross-sensor} (\code{SUSPECT}, \code{cross_sensor}), when \code{cross_sensor}: far
 from the other sensors' values at the same time.
 }
+
+Then, when \code{check_position}, each sensor's position is checked against its
+daily flow signal (see \code{\link[=check_sensor_position]{check_sensor_position()}}). A sensor the probe and
+wood settings place in heartwood that shows clear daily flow, or one placed
+in sapwood that shows none, gives a warning: the sapwood depth, the bark
+thickness at the probe or the probe spacer may be wrong.
 }
 \section{Prerequisites}{
  \code{\link[=calc_velocity]{calc_velocity()}}, or imported velocities.
@@ -79,5 +91,5 @@ x <- flag_quality(sapflow(velocity = vh))
 table(velocity(x)$flag_reason)
 }
 \seealso{
-\code{\link[=fill_gaps]{fill_gaps()}}
+\code{\link[=fill_gaps]{fill_gaps()}}, \code{\link[=check_sensor_position]{check_sensor_position()}}
 }

@@ -28,6 +28,12 @@
 #' * **cross-sensor** (`SUSPECT`, `cross_sensor`), when `cross_sensor`: far
 #'   from the other sensors' values at the same time.
 #'
+#' Then, when `check_position`, each sensor's position is checked against its
+#' daily flow signal (see [check_sensor_position()]). A sensor the probe and
+#' wood settings place in heartwood that shows clear daily flow, or one placed
+#' in sapwood that shows none, gives a warning: the sapwood depth, the bark
+#' thickness at the probe or the probe spacer may be wrong.
+#'
 #' @param x A `sapflow` object with velocities.
 #' @param hard_max Largest believable |Vh|, cm hr^-1^. Default from
 #'   `quality_calculation.hard_max_vh_cm_hr`.
@@ -41,10 +47,14 @@
 #' @param cross_sensor Compare sensors at each time.
 #' @param cross_sensor_threshold Standard deviations for the cross-sensor
 #'   check. Default from `quality_calculation.cross_sensor_threshold`.
+#' @param check_position Run [check_sensor_position()] after flagging: compare
+#'   each sensor's depth with the sapwood depth and with whether its trace
+#'   shows a daily cycle, and warn when they disagree. The table is kept in
+#'   `x$checks$sensor_position`.
 #'
 #' @return `x` with flags added.
 #' @section Prerequisites: [calc_velocity()], or imported velocities.
-#' @seealso [fill_gaps()]
+#' @seealso [fill_gaps()], [check_sensor_position()]
 #' @export
 #'
 #' @examples
@@ -58,12 +68,13 @@
 flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
                          outlier_threshold = NULL, max_change = NULL,
                          flag_negative = TRUE, cross_sensor = FALSE,
-                         cross_sensor_threshold = NULL) {
+                         cross_sensor_threshold = NULL, check_position = TRUE) {
   x <- begin_step(x, "flag_quality")
   args <- list(hard_max = hard_max, outlier_window = outlier_window,
                outlier_threshold = outlier_threshold, max_change = max_change,
                flag_negative = flag_negative, cross_sensor = cross_sensor,
-               cross_sensor_threshold = cross_sensor_threshold)
+               cross_sensor_threshold = cross_sensor_threshold,
+               check_position = check_position)
 
   hard_max <- resolve_arg(hard_max, x, "quality_calculation.hard_max_vh_cm_hr")
   window <- resolve_arg(outlier_window, x, "quality_calculation.rolling_window_size")
@@ -122,6 +133,12 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   if (cross_sensor) {
     odd <- cross_sensor_outliers(v$datetime, vh, ok, cross_threshold)
     x <- flag(x, odd, "SUSPECT", "cross_sensor")
+  }
+
+  if (isTRUE(check_position)) {
+    position <- check_sensor_position(x)
+    x$checks <- list(sensor_position = position)
+    warn_sensor_position(position)
   }
 
   x <- record_step(x, "flag_quality", args = args)

@@ -11,7 +11,8 @@ calibrate_methods(
   regression = NULL,
   handover_pct = NULL,
   fit = NULL,
-  min_points = NULL
+  min_points = NULL,
+  check_flow = TRUE
 )
 }
 \arguments{
@@ -49,6 +50,10 @@ configuration (\code{"calibration.fit"}).}
 observations (count) required inside the handover window to fit a
 calibration. Defaults to \code{NULL}, resolving from configuration
 (\code{"calibration.min_points"}).}
+
+\item{check_flow}{Logical. When \code{TRUE} (default), leave uncalibrated any
+sensor whose primary-method trace shows no daily cycle while another
+sensor's does. Set \code{FALSE} to calibrate every sensor regardless.}
 }
 \value{
 The updated \code{sapflow} object \code{x} with \code{vh_cal_cm_hr} added to
@@ -60,7 +65,8 @@ The updated \code{sapflow} object \code{x} with \code{vh_cal_cm_hr} added to
 \item \code{fits}: tibble with one row per attempted sensor-by-method pair
 (\code{sensor_position}, \code{method}, \code{threshold}, \code{threshold_source},
 \code{fit_type}, \code{intercept}, \code{slope}, \code{quadratic}, \code{r_squared}, \code{rmse},
-\code{n_points}, \code{handover_lower}, \code{handover_upper}, \code{calibrated}).
+\code{n_points}, \code{handover_lower}, \code{handover_upper}, \code{calibrated}, and
+\code{reason}, which says why a pair was not calibrated).
 \item \code{comparisons}: named list (\code{"<sensor>_<method>"}) of breakpoint
 regression objects (or \code{NULL}).
 \item \code{data}: named list (\code{"<sensor>_<method>"}) of paired calibration data
@@ -94,6 +100,15 @@ This step requires at least two methods in \code{x$velocity}. Datasets containin
 only HRM (whether calculated or imported) do not need cross-method
 calibration and should skip this step and continue straight to subsequent
 processing.
+
+With \code{check_flow = TRUE}, a sensor whose primary-method trace shows no
+clear daily cycle while another sensor's does, such as an inner sensor in
+heartwood, is not calibrated: a fit there would describe
+noise, not flow. Its secondary values are left as they are, flagged
+\code{WARNING} (\code{not_calibrated}), and \code{\link[=apply_sdma]{apply_sdma()}} keeps the primary method
+for that sensor. The daily-cycle test is the one used by
+\code{\link[=check_sensor_position]{check_sensor_position()}}, with its thresholds from the \code{sensor_check}
+settings.
 }
 \section{Prerequisites}{
 
@@ -126,5 +141,5 @@ x <- calibrate_methods(x, threshold = 20, min_points = 20)
 x$calibration$fits
 }
 \seealso{
-\code{\link[=correct_wound]{correct_wound()}}
+\code{\link[=correct_wound]{correct_wound()}}, \code{\link[=check_sensor_position]{check_sensor_position()}}
 }

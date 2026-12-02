@@ -42,7 +42,9 @@ spacing held in \code{x}, then assigned to all rows sharing the same \code{pulse
 The combined velocity is written on the HRM rows as \code{vh_sdma_cm_hr} and becomes
 their current velocity (\code{vh_cm_hr}), while \code{sdma_source} records which method
 each pulse used (\code{"HRM"} or the secondary method). The secondary method's own
-rows are left unchanged. Pulses with a missing Peclet number retain HRM. If a
+rows are left unchanged. Pulses with a missing Peclet number retain HRM. A
+sensor whose secondary method was not calibrated (see \code{\link[=calibrate_methods]{calibrate_methods()}})
+keeps HRM throughout. If a
 pulse meets or exceeds \code{threshold} but the matching secondary velocity is
 missing, HRM is retained (with \code{sdma_source} set to \code{"HRM"}) and that row is
 flagged \code{WARNING} with reason \code{"sdma_secondary_missing"}. If all Peclet numbers

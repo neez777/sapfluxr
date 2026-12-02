@@ -41,6 +41,16 @@ quality_calculation:
   max_change_cm_hr: 4           # largest believable change between consecutive pulses
   max_gap_to_fill_hours: 24     # longest gap given placeholder rows for missing pulses
 
+# Sensor position check (check_sensor_position, run by flag_quality)
+sensor_check:
+  min_days: 3                   # fewest days with midday and predawn readings
+  shape_r2_min: 0.5             # share of within-day variation on a 24-hour cycle
+  amplitude_min_cm_hr: 1.0      # median daily amplitude (midday peak - predawn)
+  amplitude_rel_min: 0.1        # amplitude relative to the largest sensor's
+  boundary_margin_cm: 0.5       # within this of the sapwood boundary: "near"
+  midday_hours: [10, 16]        # local standard hours, start inclusive
+  predawn_hours: [2, 6]
+
 # Thermal diffusivity / needle spacing from zero-flow peak times (estimate_from_tmax)
 tmax_estimate:
   window_minutes: 60            # pulses within this many minutes of a zero-flow anchor

@@ -24,7 +24,9 @@
 #' The combined velocity is written on the HRM rows as `vh_sdma_cm_hr` and becomes
 #' their current velocity (`vh_cm_hr`), while `sdma_source` records which method
 #' each pulse used (`"HRM"` or the secondary method). The secondary method's own
-#' rows are left unchanged. Pulses with a missing Peclet number retain HRM. If a
+#' rows are left unchanged. Pulses with a missing Peclet number retain HRM. A
+#' sensor whose secondary method was not calibrated (see [calibrate_methods()])
+#' keeps HRM throughout. If a
 #' pulse meets or exceeds `threshold` but the matching secondary velocity is
 #' missing, HRM is retained (with `sdma_source` set to `"HRM"`) and that row is
 #' flagged `WARNING` with reason `"sdma_secondary_missing"`. If all Peclet numbers
@@ -108,7 +110,13 @@ apply_sdma <- function(x, secondary = NULL, threshold = NULL) {
   sec_match <- match(keys[primary_idx], keys[secondary_idx])
   secondary_vh <- v$vh_cm_hr[secondary_idx[sec_match]]
 
-  use_primary <- is.na(pe) | pe < threshold
+  # Sensors whose secondary method was not calibrated keep the primary method.
+  fits <- x$calibration$fits
+  calibrated_sensors <- fits$sensor_position[fits$method == secondary &
+                                               fits$calibrated %in% TRUE]
+  uncalibrated <- !v$sensor_position[primary_idx] %in% calibrated_sensors
+
+  use_primary <- is.na(pe) | pe < threshold | uncalibrated
   missing_secondary <- !use_primary & is.na(secondary_vh)
   use_secondary <- !use_primary & !is.na(secondary_vh)
 

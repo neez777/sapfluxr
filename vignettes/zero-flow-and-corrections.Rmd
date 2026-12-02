@@ -48,6 +48,22 @@ sort(table(velocity(x)$flag_reason[flagged]), decreasing = TRUE)
 `fill_gaps(x, dry_run = TRUE)` shows what would be filled without changing
 anything.
 
+`flag_quality()` also checks each sensor's position. The probe and wood
+settings say how deep each sensor sits and whether that is in sapwood. The
+trace says whether the sensor sees flow: a clear daily cycle of meaningful
+size. If the two disagree, you get a warning to check the sapwood depth, the
+bark thickness at the probe and the probe spacer:
+
+```{r position}
+x$checks$sensor_position[, c("sensor_position", "depth_cm", "expected", "amplitude_cm_hr",
+                             "daily_flow", "quality_flag")]
+```
+
+Here the inner sensor sits 2.25 cm from the cambium, beyond the 2 cm of
+sapwood. Its trace follows a daily cycle, but at about 2% of the outer
+sensor's size: heat conducted from the live sapwood beside it, not flow past
+it. That is what heartwood should look like, so both sensors are `OK`.
+
 ## Finding zero flow
 
 The spacing correction needs times when sap flow is zero: usually predawn on

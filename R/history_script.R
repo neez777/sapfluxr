@@ -38,7 +38,7 @@ step_registry <- function() {
           "it needs raw temperature traces, or imported velocities with a temperature ratio."
         } else character()
       }),
-    flag_quality = list(order = 20, columns = character(), slots = character(),
+    flag_quality = list(order = 20, columns = character(), slots = "checks",
                         requires = needs_velocity),
     exclude_points = list(order = 25, columns = character(), slots = character(),
                           requires = needs_velocity),
@@ -85,6 +85,49 @@ step_registry <- function() {
       requires = function(x) {
         if (is.null(x$flux$tree)) "it needs whole-tree flow: run integrate_flux() first." else character()
       })
+  )
+}
+
+#' Which pipeline steps have run and which can run next
+#'
+#' Reports, for each processing step, whether it has been applied to the
+#' object and whether its prerequisites are met. A step that is not ready
+#' gives the reason, for example "it needs at least two velocity methods" for
+#' calibration on data with HRM only. The Shiny app uses this to mark finished
+#' steps and to explain why a page is unavailable.
+#'
+#' @param x A `sapflow` object.
+#' @return A tibble with one row per step, in pipeline order: `step` (function
+#'   name), `done` (applied and still current), `ready` (prerequisites met) and
+#'   `reason` (why it is not ready; empty when ready).
+#' @seealso [steps()]
+#' @export
+#'
+#' @examples
+#' vh <- data.frame(
+#'   datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:1 * 1800,
+#'   pulse_id = 1:2, method = "HRM", sensor_position = "outer",
+#'   vh_raw_cm_hr = c(1.2, 1.4)
+#' )
+#' pipeline_status(sapflow(velocity = vh))
+pipeline_status <- function(x) {
+  check_sapflow(x)
+  registry <- step_registry()
+  exported <- getNamespaceExports("sapfluxr")
+  registry <- registry[names(registry) != "sapflow" & names(registry) %in% exported]
+  registry <- registry[order(vapply(registry, function(e) e$order, numeric(1)))]
+
+  done <- history_steps(x)
+  reasons <- vapply(registry, function(entry) {
+    unmet <- entry$requires(x)
+    if (length(unmet) == 0) "" else paste(unmet, collapse = " ")
+  }, character(1))
+
+  tibble::tibble(
+    step = names(registry),
+    done = names(registry) %in% done,
+    ready = !nzchar(reasons),
+    reason = unname(reasons)
   )
 }
 

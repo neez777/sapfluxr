@@ -53,17 +53,19 @@ which is used to rescale the secondary method.
 
 ```{r calibrate}
 x <- calibrate_methods(x, secondary = "MHR")
-x$calibration$fits[, c("sensor_position", "method", "threshold", "intercept", "slope",
-                       "r_squared", "calibrated")]
+x$calibration$fits[, c("sensor_position", "method", "threshold", "slope",
+                       "r_squared", "calibrated", "reason")]
 plot_calibration(x)
 ```
 
 Check the fits before going on. The outer sensor's fit is close (r^2^ near 1).
-The inner sensor sits in heartwood in this tree, beyond the 2 cm of sapwood,
-and records almost no flow, so its fit (r^2^ near 0) means nothing. It does
-no harm here, because `integrate_flux()` gives a sensor outside the sapwood no
-weight. In a tree where both sensors are in sapwood, a poor fit is a reason to
-set `threshold` yourself or to keep HRM alone.
+The inner sensor sits in heartwood in this tree and its HRM trace shows no
+daily cycle of any size, so a fit there would describe noise. It is not
+calibrated (`reason` is `"no_daily_flow"`), and `apply_sdma()` keeps HRM for
+it. This uses the same test as the sensor position check run by
+`flag_quality()` (see `check_sensor_position()`). `check_flow = FALSE`
+calibrates every sensor regardless. Where a sensor is calibrated but its fit
+is poor, set `threshold` yourself or keep HRM alone.
 
 The calibrated values are in `vh_cal_cm_hr`. Give `threshold` (cm hr^-1^) to
 set the breakpoint yourself, or `regression = "enhanced"` to also test a

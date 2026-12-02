@@ -236,8 +236,9 @@ set_vh_raw_signature <- function(x) {
 #' @keywords internal
 #' @noRd
 sapflow_slots <- function() {
-  c("pulses", "velocity", "flags", "weather", "series", "tree", "zero_flow",
-    "calibration", "flux", "config", "history", "capabilities", "integrity")
+  c("pulses", "velocity", "flags", "weather", "series", "tree", "checks",
+    "zero_flow", "calibration", "flux", "config", "history", "capabilities",
+    "integrity")
 }
 
 #' Build a sapflow object without checks
@@ -262,7 +263,7 @@ new_sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
 
   x <- list(
     pulses = pulses, velocity = velocity, flags = empty_flags(),
-    weather = weather, series = series, tree = tree_defaults,
+    weather = weather, series = series, tree = tree_defaults, checks = NULL,
     zero_flow = NULL, calibration = NULL, flux = NULL, config = config,
     history = history, capabilities = capabilities,
     integrity = list(vh_raw_signature = NULL)

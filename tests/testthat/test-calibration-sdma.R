@@ -40,10 +40,12 @@ test_that("the outer breakpoint and calibration reproduce legacy", {
 })
 
 test_that("a manual threshold reproduces the legacy inner calibration", {
-  # Legacy calibrated inner at the OUTER breakpoint; reproduce with a manual value.
+  # Legacy calibrated inner at the OUTER breakpoint; reproduce with a manual
+  # value. The inner sensor is in heartwood, so the flow check is turned off.
   bp <- legacy_breakpoint()
   x <- calibrate_methods(golden_wounded(), secondary = "MHR",
-                         threshold = c(outer_MHR = bp, inner_MHR = bp))
+                         threshold = c(outer_MHR = bp, inner_MHR = bp),
+                         check_flow = FALSE)
   fits <- x$calibration$fits
   inner <- fits[fits$sensor_position == "inner", ]
   legacy <- golden_stage("calibration_inner")

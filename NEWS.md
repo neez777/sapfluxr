@@ -87,6 +87,17 @@ for scripts written against it. The table at the end of this entry maps every
   velocity before wound correction, and read by `apply_sdma()`.
 * `calc_velocity(k = )` recalculates imported velocities from their ratios with
   a new thermal diffusivity, and keeps the imported values.
+* `check_sensor_position()` compares each sensor's depth from the cambium
+  with the sapwood depth, and with whether its trace shows a daily cycle of
+  meaningful size. A sensor placed in heartwood that shows clear daily flow,
+  or one placed in sapwood that shows none, means the sapwood depth, the bark
+  thickness at the probe or the probe spacer may be wrong, or the sensor has
+  failed. `flag_quality()` runs the check, warns on a mismatch and keeps the
+  table in `x$checks$sensor_position` (`check_position = FALSE` turns it off).
+  Thresholds are in the `sensor_check` settings.
+* `pipeline_status()` lists the processing steps, whether each has been
+  applied and, if it can't run yet, why. The Shiny app uses it to mark
+  finished pages and explain unavailable ones.
 
 ## Results that differ from the previous release
 
@@ -101,6 +112,13 @@ for scripts written against it. The table at the end of this entry maps every
   extreme limit are flagged `WARNING` (`extreme_velocity`), as calculated
   ones were. `flag_quality()` then raises any that are also above the
   illogical limit to `ERROR`.
+* **Calibrating a sensor with no flow.** `calibrate_methods()` no longer
+  calibrates a sensor whose HRM trace shows no daily cycle while another
+  sensor's does, such as an inner sensor in heartwood: 0.9.3 fitted it
+  anyway. That sensor's secondary method is
+  left uncalibrated, with the reason in `x$calibration$fits$reason`, and
+  `apply_sdma()` keeps HRM for it. `check_flow = FALSE` restores the old
+  behaviour.
 * **Time.** Every timestamp is held in local standard time for the site
   (`site_standard_tz()`, no daylight saving). Readers label the logger's
   clock with `tz`, and `apply_clock_offset()` sets the offset once.
