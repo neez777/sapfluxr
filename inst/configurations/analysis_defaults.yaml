@@ -63,6 +63,8 @@ zero_flow:
   min_segment_days: 7           # least spacing between selected zero-flow dates
   changepoint_penalty: MBIC     # PELT penalty for approach = "changepoint"
   cut_stem_settle_hours: 2      # hours after cutting excluded as transient
+  rate_smooth_minutes: 60       # moving average before hourly rates of change
+  rate_swing_days: 7            # days in the rolling median daily swing (rate_rel)
   criteria:                     # per source; suffix _max / _min gives direction
     velocity:
       mean_max: 2.0             # cm/hr
@@ -75,7 +77,7 @@ zero_flow:
     wind:
       mean_max: 1.0             # m/s
     dendro:
-      slope_rel_max: 0.05       # |slope| per hour / median daily amplitude
+      rate_rel_max: 0.05        # fastest hourly change / rolling daily swing (provisional)
 
 # Method calibration (calibrate_methods)
 calibration:

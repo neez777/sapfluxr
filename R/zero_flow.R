@@ -40,17 +40,29 @@ zero_flow_sources <- function() {
 #' for the segment model.
 #'
 #' **Criteria** are given per source, named by a statistic and a direction:
-#' `mean_max`, `sd_max`, `max_max`, `slope_max`, `slope_rel_max`,
-#' `range_max`, or the same with `_min`. `max` is the highest reading in the
-#' window (`max_max = 0.05` means every reading is at or below 0.05). `slope`
-#' is the rate of change over the window (units per hour) and `slope_rel`
-#' divides it by the median daily range, so it does not depend on units. A
-#' threshold written as `"p90"` means the 90th percentile of the whole
-#' record. Defaults come from `zero_flow.criteria`.
+#' `mean_max`, `sd_max`, `max_max`, `rate_max`, `rate_rel_max`,
+#' `slope_max`, `slope_rel_max`, `range_max`, or the same with `_min`.
+#' `max` is the highest reading in the window (`max_max = 0.05` means every
+#' reading is at or below 0.05). A threshold written as `"p90"` means the
+#' 90th percentile of the whole record. Defaults come from
+#' `zero_flow.criteria`.
+#'
+#' **Rates of change.** `rate` is the fastest hourly change in the window:
+#' the series is smoothed with a centred moving average
+#' (`zero_flow.rate_smooth_minutes`, 60 by default) and the change over each
+#' hour is taken (units per hour, ignoring direction). `rate_rel` divides it
+#' by the typical daily swing around that night: the median daily range of
+#' the `zero_flow.rate_swing_days` days centred on it (7 by default). It has
+#' no units, so it reads the same for a point dendrometer on the radius and
+#' a band on the circumference, and it follows the seasons. `slope` is the
+#' older, straight-line rate over the whole window, and `slope_rel` divides
+#' it by the whole record's median daily range.
 #'
 #' Low VPD alone does not guarantee zero flow, because the stem can keep
-#' refilling overnight (Wang et al. 2026); the `"dendro"` source tests that
-#' the stem has stopped swelling.
+#' refilling overnight (Wang et al. 2026). The default `"dendro"` test
+#' (`rate_rel_max = 0.05`) asks that the stem changed by no more than 5% of
+#' its typical daily swing in any hour of the window: it has stopped
+#' swelling. The 5% is provisional until checked against field records.
 #'
 #' @param x A `sapflow` object with velocities.
 #' @param approach One of `"stable"`, `"changepoint"`, `"manual"` or
@@ -233,7 +245,7 @@ predawn_rows <- function(data, window, mode, x) {
                                       lon = site$longitude, keep = "dawn", tz = tz)$dawn
     out <- filter_predawn(data, window = window, mode = "dynamic",
                           dawn_times = dawn, tz = tz)
-    return(out[c("datetime", "value", "date")])
+    return(out[intersect(c(names(data), "date"), names(out))])
   }
   hours <- resolve_predawn_hours(window, mode = "static")
   hour <- as.integer(format(data$datetime, "%H", tz = tz))
@@ -242,20 +254,84 @@ predawn_rows <- function(data, window, mode, x) {
   out
 }
 
+#' Hourly rate of change of a series, absolute and relative to its swing
+#'
+#' The series is smoothed with a centred moving average of
+#' `smooth_minutes`, and the rate at each reading is the change in the
+#' smoothed value over the hour before it (units per hour; its size). The
+#' relative rate divides that by the typical daily swing around the
+#' reading's day: the median of the daily ranges (maximum minus minimum,
+#' site calendar days) of the `swing_days` days centred on it. Dividing by
+#' the swing removes the sensor's units and scale (a point dendrometer on
+#' the radius reads half the change of a band on the circumference), and
+#' the rolling median follows the seasons.
+#'
+#' @param data Tibble with `datetime` and `value`.
+#' @param tz Site time zone (for calendar days).
+#' @param smooth_minutes Width of the moving average, minutes.
+#' @param swing_days Days in the rolling median of the daily swing.
+#' @return `data` with `rate` and `rate_rel` columns; `NA` where there are
+#'   no readings within half the smoothing width of either end of the hour.
+#' @keywords internal
+#' @noRd
+add_hourly_rates <- function(data, tz, smooth_minutes, swing_days) {
+  data$rate <- NA_real_
+  data$rate_rel <- NA_real_
+  ok <- is.finite(data$value) & !is.na(data$datetime)
+  if (sum(ok) < 2) return(data)
+  t_all <- as.numeric(data$datetime)
+  ord <- order(t_all[ok])
+  t_ok <- t_all[ok][ord]
+  v_ok <- data$value[ok][ord]
+  sums <- c(0, cumsum(v_ok))
+  half <- smooth_minutes * 60 / 2
+  smoothed_at <- function(t) {
+    lo <- findInterval(t - half, t_ok, left.open = TRUE)
+    hi <- findInterval(t + half, t_ok)
+    n <- hi - lo
+    out <- (sums[hi + 1] - sums[lo + 1]) / n
+    out[n == 0] <- NA_real_
+    out
+  }
+  data$rate <- abs(smoothed_at(t_all) - smoothed_at(t_all - 3600))
+
+  day <- as.Date(data$datetime, tz = tz)
+  ranges <- vapply(split(data$value, day), function(v) {
+    v <- v[is.finite(v)]
+    if (length(v) >= 2) max(v) - min(v) else NA_real_
+  }, numeric(1))
+  days <- as.Date(names(ranges))
+  reach <- floor(swing_days / 2)
+  swing <- vapply(seq_along(days), function(i) {
+    near <- abs(as.numeric(days - days[i])) <= reach
+    stats::median(ranges[near], na.rm = TRUE)
+  }, numeric(1))
+  swing[!is.finite(swing) | swing <= 0] <- NA_real_
+  data$rate_rel <- data$rate / swing[match(day, days)]
+  data
+}
+
 #' Per-day statistics of a series over the predawn window
 #'
-#' @param data Predawn rows with `datetime`, `value` and `date`.
+#' @param data Predawn rows with `datetime`, `value` and `date`, and
+#'   optionally `rate` and `rate_rel` from `add_hourly_rates()`.
 #' @param amplitude Median daily range of the whole series (for `slope_rel`).
 #' @return Tibble with `date`, `n_points`, `mean`, `sd`, `min`, `max`,
-#'   `range`, `slope` (per hour) and `slope_rel`.
+#'   `range`, `slope` (per hour), `slope_rel`, and `rate` and `rate_rel`
+#'   (the fastest hourly change in the window).
 #' @keywords internal
 #' @noRd
 daily_window_stats <- function(data, amplitude) {
   if (nrow(data) == 0) {
     return(tibble::tibble(date = as.Date(character()), n_points = integer(),
                           mean = numeric(), sd = numeric(), min = numeric(),
-                          max = numeric(), range = numeric(), slope = numeric(),
+                          max = numeric(), slope = numeric(), rate = numeric(),
+                          rate_rel = numeric(), range = numeric(),
                           slope_rel = numeric()))
+  }
+  fastest <- function(r) {
+    r <- r[is.finite(r)]
+    if (length(r)) max(r) else NA_real_
   }
   by_day <- split(data, data$date)
   stats <- lapply(by_day, function(d) {
@@ -270,7 +346,9 @@ daily_window_stats <- function(data, amplitude) {
       sd = if (length(v) >= 2) stats::sd(v) else NA_real_,
       min = if (length(v)) min(v) else NA_real_,
       max = if (length(v)) max(v) else NA_real_,
-      slope = slope)
+      slope = slope,
+      rate = fastest(d[["rate"]]),
+      rate_rel = fastest(d[["rate_rel"]]))
   })
   out <- tibble::as_tibble(as.data.frame(do.call(rbind, stats)))
   out <- tibble::tibble(date = as.Date(names(by_day)), out)
@@ -334,11 +412,13 @@ source_data <- function(x, source, reference, series) {
 passes_criteria <- function(stats, criteria, values) {
   pass <- rep(TRUE, nrow(stats))
   for (name in names(criteria)) {
-    parts <- regmatches(name, regexec("^(mean|sd|max|min|slope_rel|slope|range)_(max|min)$",
-                                      name))[[1]]
+    parts <- regmatches(name, regexec(
+      "^(mean|sd|max|min|slope_rel|slope|rate_rel|rate|range)_(max|min)$", name
+    ))[[1]]
     if (length(parts) == 0) {
       stop("Unknown criterion '", name, "'. Use a statistic (mean, sd, max, min, ",
-           "slope, slope_rel, range) followed by _max or _min.", call. = FALSE)
+           "slope, slope_rel, rate, rate_rel, range) followed by _max or _min.",
+           call. = FALSE)
     }
     statistic <- parts[2]
     threshold <- criteria[[name]]
@@ -374,8 +454,11 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
   defaults <- config_value(x, "zero_flow.criteria")
   criteria <- utils::modifyList(defaults[sources], criteria %||% list())
 
+  smooth_minutes <- config_value(x, "zero_flow.rate_smooth_minutes")
+  swing_days <- config_value(x, "zero_flow.rate_swing_days")
   per_source <- lapply(c(stats::setNames(nm = sources)), function(source) {
     data <- source_data(x, source, reference, series %||% list())
+    data <- add_hourly_rates(data, x$tree$site$tz, smooth_minutes, swing_days)
     days <- split(data$value, as.Date(data$datetime, tz = x$tree$site$tz))
     amplitude <- stats::median(vapply(days, function(v) {
       v <- v[!is.na(v)]

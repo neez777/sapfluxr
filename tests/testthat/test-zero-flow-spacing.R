@@ -119,8 +119,8 @@ test_that("multi-stable can use soil, wind and dendrometer sources", {
   hour <- as.integer(format(times, "%H", tz = "UTC"))
   weather <- data.frame(datetime = times, air_temp_c = 15, relative_humidity = 90,
                         wind_speed_m_s = ifelse(wet_day, 0.2, 3))
-  dendro_value <- 100 + ifelse(hour < 6, 0, sin(hour / 24 * 2 * pi) * 5) +
-    ifelse(wet_day, 0, (hour < 6) * hour * 2)
+  dendro_value <- 100 + ifelse(hour < 7, 0, sin(hour / 24 * 2 * pi) * 5) +
+    ifelse(wet_day, 0, (hour < 7) * hour * 2)
   series <- rbind(
     data.frame(datetime = times, series = "probe_1", variable = "soil_moisture",
                value = ifelse(wet_day, 0.35, 0.15), unit = "m3/m3"),
@@ -180,6 +180,76 @@ test_that("the default VPD test is low and steady, and criteria combine", {
   three <- c(calm, as.Date("2024-10-04"))
   expect_identical(nights(criteria = list(vpd = list(sd_max = NULL))), three)
   expect_identical(nights(criteria = list(vpd = c(mean_max = 0.3))), three)
+})
+
+test_that("hourly rates of change are smoothed, scale-free and seasonal", {
+  times <- as.POSIXct("2024-10-01", tz = "UTC") + seq(0, 14 * 86400 - 600, by = 600)
+  hour <- as.numeric(format(times, "%H", tz = "UTC")) +
+    as.numeric(format(times, "%M", tz = "UTC")) / 60
+  day <- as.Date(times, tz = "UTC")
+  # A daily swing (amplitude 10 in week one, 40 in week two) on a large
+  # offset, plus a steady rise of 6 units per hour.
+  amplitude <- ifelse(day < as.Date("2024-10-08"), 10, 40)
+  base <- 5000 + amplitude * sin(hour / 24 * 2 * pi)
+  rates <- function(value) {
+    sapfluxr:::add_hourly_rates(data.frame(datetime = times, value = value), "UTC",
+                                smooth_minutes = 60, swing_days = 7)
+  }
+
+  ramp <- rates(6 * as.numeric(times - times[1], units = "hours"))
+  expect_equal(stats::median(ramp$rate, na.rm = TRUE), 6, tolerance = 1e-8)
+  expect_true(is.na(ramp$rate[1]))
+
+  # A point dendrometer reads half the change of a band, on another offset:
+  # the relative rate is the same.
+  band <- rates(base)
+  point <- rates(base / 2 + 1234)
+  expect_equal(point$rate_rel, band$rate_rel, tolerance = 1e-10)
+  expect_equal(point$rate, band$rate / 2, tolerance = 1e-10)
+
+  # The swing follows the season: the same shape of change is the same
+  # share of the swing in a small-swing week and a large-swing week.
+  at <- function(d) which(times == as.POSIXct(paste(d, "03:00"), tz = "UTC"))
+  expect_equal(band$rate[at("2024-10-11")] / band$rate[at("2024-10-04")], 4, tolerance = 1e-6)
+  expect_equal(band$rate_rel[at("2024-10-11")], band$rate_rel[at("2024-10-04")],
+               tolerance = 1e-6)
+})
+
+test_that("the dendrometer test uses the fastest hour, not a straight line", {
+  vh <- synthetic_vh(days = 6, offset = -0.2)
+  times <- as.POSIXct("2024-10-01", tz = "UTC") + seq(0, 6 * 86400 - 600, by = 600)
+  hour <- as.numeric(format(times, "%H", tz = "UTC")) +
+    as.numeric(format(times, "%M", tz = "UTC")) / 60
+  day <- as.Date(times, tz = "UTC")
+  # A daily swing of 25 units with a flat overnight plateau (about 00:40 to
+  # 07:20). On 2024-10-03 the stem is still swelling fast (4 units an hour)
+  # until 03:00 and flat after; on the other nights it is flat all window.
+  value <- 100 + pmin(10, 15 * cos((hour - 4) / 24 * 2 * pi))
+  late <- day == as.Date("2024-10-03")
+  value[late] <- value[late] + ifelse(hour[late] < 3, -4 * (3 - hour[late]), 0)
+  series <- data.frame(datetime = times, series = "d1", variable = "dendrometer",
+                       value = value, unit = "um")
+  x <- sapflow(velocity = vh, series = series, probe = "symmetrical",
+               site = list(tz = "UTC"))
+  expect_identical(config_value(x, "zero_flow.criteria")$dendro, list(rate_rel_max = 0.05))
+
+  run <- find_zero_flow(x, sources = "dendro", min_segment_days = 1)$zero_flow$runs[[1]]
+  d <- run$daily
+  late_row <- d$date == as.Date("2024-10-03")
+  expect_gt(d$dendro_rate_rel[late_row], 0.05)
+  expect_true(d$dendro_pass[d$date == as.Date("2024-10-04")])
+  expect_false(d$dendro_pass[late_row])
+  # The straight line through the window averages the early swelling away.
+  expect_lt(abs(d$dendro_slope_rel[late_row]), d$dendro_rate_rel[late_row])
+
+  # A dawn-based window keeps the rates.
+  y <- sapflow(velocity = vh, series = series, probe = "symmetrical",
+               site = list(tz = "UTC", latitude = -32, longitude = 116))
+  rows <- sapfluxr:::predawn_rows(
+    sapfluxr:::add_hourly_rates(data.frame(datetime = times, value = value), "UTC", 60, 7),
+    c(4, 1), "dynamic", y
+  )
+  expect_true(all(c("rate", "rate_rel", "date") %in% names(rows)))
 })
 
 test_that("large offsets are flagged as beyond correction", {
