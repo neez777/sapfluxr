@@ -43,6 +43,17 @@ test_that("plot_data() returns the tidy data behind each plot", {
   expect_identical(levels(corr$stage),
                    c("Raw", "Spacing corrected", "Wound corrected", "sDMA"))
 
+  # Gap filling stores only what it filled; its stage is the whole series.
+  vh <- data.frame(datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:19 * 1800,
+                   pulse_id = 1:20, method = "HRM", sensor_position = "outer",
+                   vh_raw_cm_hr = c(rep(2, 10), 40, rep(2, 9)))
+  g <- fill_gaps(flag_quality(sapflow(velocity = vh, site = list(tz = "UTC"))))
+  expect_equal(sum(!is.na(velocity(g)$vh_filled_cm_hr)), 1)
+  corr <- plot_data(g, "corrections")
+  expect_identical(levels(corr$stage), c("Raw", "Gap-filled"))
+  expect_equal(corr$value[corr$stage == "Gap-filled"], rep(2, 20))
+  expect_equal(corr$value[corr$stage == "Raw"], vh$vh_raw_cm_hr)
+
   cal <- plot_data(x, "calibration")
   expect_setequal(unique(cal$method), "MHR")
   expect_false(is.null(attr(cal, "fits")))

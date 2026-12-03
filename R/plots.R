@@ -484,10 +484,15 @@ corrections_plot_data <- function(x, method = "HRM", sensors = NULL) {
 
   n <- nrow(sub)
   labels <- unname(chain[cols])
-  vals <- unlist(
-    lapply(cols, function(nm) as.numeric(sub[[nm]])),
-    use.names = FALSE
-  )
+  values <- lapply(stats::setNames(cols, cols), function(nm) as.numeric(sub[[nm]]))
+  # fill_gaps() stores only the values it filled; the series after that step
+  # is the raw series with those gaps filled.
+  if ("vh_filled_cm_hr" %in% cols && "vh_raw_cm_hr" %in% names(sub)) {
+    filled <- values[["vh_filled_cm_hr"]]
+    raw <- as.numeric(sub$vh_raw_cm_hr)
+    values[["vh_filled_cm_hr"]] <- ifelse(is.na(filled), raw, filled)
+  }
+  vals <- unlist(values, use.names = FALSE)
 
   tibble::tibble(
     datetime = rep(sub$datetime, times = length(cols)),
