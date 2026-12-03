@@ -40,7 +40,8 @@ replacing the defaults for the sources given.}
 
 \item{predawn_window}{Hours judged each night: in \code{"static"} mode
 \code{c(start, end)} clock hours (end excluded; may wrap midnight), in
-\code{"dynamic"} mode hours before and after dawn. Default from
+\code{"dynamic"} mode \code{c(start, end)} hours before dawn, for example
+\code{c(4, 1)} from 4 h to 1 h before dawn. Default from
 \code{predawn.window}.}
 
 \item{predawn_mode}{\code{"static"} or \code{"dynamic"}. Default from \code{predawn.mode}.}

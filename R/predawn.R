@@ -14,12 +14,13 @@
 #'   \itemize{
 #'     \item \strong{static}: \code{c(start_hour, end_hour)}  - inclusive start,
 #'       exclusive end. E.g., \code{c(2, 6)} yields hours 2, 3, 4, 5.
-#'       Wraps midnight if \code{start >= end}: \code{c(22, 4)} yields
+#'       Wraps midnight if \code{start > end}: \code{c(22, 4)} yields
 #'       22, 23, 0, 1, 2, 3.
-#'     \item \strong{dynamic}: \code{c(hours_before_dawn, hours_after_dawn)}  -
-#'       both values specify how many hours \emph{before} astronomical dawn to
-#'       include. E.g., \code{c(4, 1)} with \code{dawn_hour = 6.5} yields
-#'       hours 2, 3, 4, 5.
+#'     \item \strong{dynamic}: \code{c(start, end)}, both in hours
+#'       \emph{before} dawn: the window runs from \code{start} hours before
+#'       dawn to \code{end} hours before it, by whole clock hours, end
+#'       excluded. E.g., \code{c(4, 1)} with \code{dawn_hour = 6.5} yields
+#'       hours 2, 3, 4.
 #'   }
 #' @param mode Character, one of \code{"static"} (default) or \code{"dynamic"}.
 #' @param dawn_hour Numeric. Decimal hour of astronomical dawn (0-24). Required
@@ -50,6 +51,11 @@ resolve_predawn_hours <- function(window,
 
   start <- as.integer(start)
   end   <- as.integer(end)
+  if (start == end) {
+    # Equal ends would otherwise wrap round to the whole day.
+    stop("The predawn window is empty: its start and end fall in the same ",
+         "clock hour. Widen it to at least an hour.", call. = FALSE)
+  }
 
   if (start < end) {
     seq(start, end - 1L)
@@ -74,7 +80,7 @@ resolve_predawn_hours <- function(window,
 #'   When supplied, both \code{data$datetime} and \code{dawn_times} are
 #'   converted to this timezone before hour extraction so that the predawn
 #'   window is always evaluated in local time. If \code{NULL} (default),
-#'   datetimes are used as-is — caller is responsible for ensuring both sides
+#'   datetimes are used as-is; the caller is responsible for ensuring both sides
 #'   of the comparison are already in the same timezone.
 #'
 #' @return A subset of \code{data} restricted to predawn rows.

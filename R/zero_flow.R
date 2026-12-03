@@ -59,7 +59,8 @@ zero_flow_sources <- function() {
 #'   `list(dendro = "e2")`.
 #' @param predawn_window Hours judged each night: in `"static"` mode
 #'   `c(start, end)` clock hours (end excluded; may wrap midnight), in
-#'   `"dynamic"` mode hours before and after dawn. Default from
+#'   `"dynamic"` mode `c(start, end)` hours before dawn, for example
+#'   `c(4, 1)` from 4 h to 1 h before dawn. Default from
 #'   `predawn.window`.
 #' @param predawn_mode `"static"` or `"dynamic"`. Default from `predawn.mode`.
 #' @param min_n_points Fewest readings in the window for a day to be judged.

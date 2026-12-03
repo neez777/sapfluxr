@@ -173,3 +173,12 @@ test_that("stable detection works with a dawn-relative predawn window", {
   expect_s3_class(x$zero_flow$anchors, "tbl_df")
   expect_match(paste(write_script(x), collapse = "\n"), "predawn_mode = \"dynamic\"")
 })
+
+test_that("predawn windows run before dawn and are never empty", {
+  # Both numbers count hours before dawn; the end hour is left out.
+  expect_identical(resolve_predawn_hours(c(4, 1), "dynamic", dawn_hour = 6.5), 2:4)
+  expect_identical(resolve_predawn_hours(c(22, 4), "static"), c(22:23, 0:3))
+  # Equal ends used to wrap round to the whole day.
+  expect_error(resolve_predawn_hours(c(2, 2), "static"), "empty")
+  expect_error(resolve_predawn_hours(c(1, 1), "dynamic", dawn_hour = 6.5), "empty")
+})
