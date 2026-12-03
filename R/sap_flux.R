@@ -41,11 +41,19 @@
 #' density and moisture content.
 #'
 #' @references
-#' Barrett D.J. et al. (1995) *Tree Physiology* 15, 91-98.
+#' Barrett D.J., Hatton T.J., Ash J.E. & Ball M.C. (1995) Evaluation of the heat
+#'   pulse velocity technique for measurement of sap flow in rainforest and
+#'   eucalypt forest species of south-eastern Australia. *Plant, Cell &
+#'   Environment* 18, 463-469. \doi{10.1111/j.1365-3040.1995.tb00381.x}
 #'
-#' Becker P. & Edwards W.R.N. (1999) *Tree Physiology* 19, 767-768.
+#' Becker P. & Edwards W.R.N. (1999) Corrected heat capacity of wood for sap
+#'   flow calculations. *Tree Physiology* 19, 767-768.
+#'   \doi{10.1093/treephys/19.11.767}
 #'
-#' Burgess S.S.O. et al. (2001) *Tree Physiology* 21, 589-598.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
 #'
 #' @seealso [integrate_flux()]
 #'
@@ -200,9 +208,14 @@ calc_flux_density <- function(x,
 #' `sapwood_thickness`).
 #'
 #' @references
-#' Hatton T.J. et al. (1990) *Tree Physiology* 6, 201-209.
+#' Hatton T.J., Catchpole E.A. & Vertessy R.A. (1990) Integration of sapflow
+#'   velocity to estimate plant water use. *Tree Physiology* 6, 201-209.
+#'   \doi{10.1093/treephys/6.2.201}
 #'
-#' Pausch R.C. et al. (2000) *Tree Physiology* 20, 217-227.
+#' Pausch R.C., Grote E.E. & Dawson T.E. (2000) Estimating water use by sugar
+#'   maple trees: considerations when using heat-pulse methods in trees with
+#'   deep functional sapwood. *Tree Physiology* 20, 217-227.
+#'   \doi{10.1093/treephys/20.4.217}
 #'
 #' @seealso [calc_flux_density()], [aggregate_flux()]
 #'

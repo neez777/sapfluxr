@@ -23,10 +23,23 @@
 #' method within a handover window just below a threshold velocity. By default,
 #' that threshold is estimated separately for each sensor and method as the
 #' breakpoint of a segmented regression of HRM on the secondary method, where
-#' HRM begins to saturate. The fitted equation is then applied to every
-#' observation of that secondary method and sensor, storing the result in
-#' `vh_cal_cm_hr`, which becomes the current velocity (`vh_cm_hr`) for those
-#' rows. HRM rows are left unchanged.
+#' HRM begins to saturate (Muggeo 2003). The fitted equation is then applied
+#' to every observation of that secondary method and sensor, storing the
+#' result in `vh_cal_cm_hr`, which becomes the current velocity (`vh_cm_hr`)
+#' for those rows. HRM rows are left unchanged.
+#'
+#' This formalises a spreadsheet method developed by T.M. Bleby
+#' (unpublished), in which HRM and MHR velocities were sorted and HRM was
+#' aligned to MHR below the point where the two diverge. Here that point is
+#' found objectively as the regression breakpoint. Forster (2019) also used
+#' breakpoint analysis to locate where HRM saturates.
+#'
+#' Ma et al. (2023) found a discontinuity at the point where a dual method
+#' switches from HRM to the secondary method, which they attributed to the
+#' methods' different sensitivity to probe spacing, probe geometry and wound
+#' correction, and left for further research. Calibrating the secondary method
+#' onto the corrected HRM scale before [apply_sdma()] switches between them is
+#' intended to reduce that step.
 #'
 #' This step requires at least two methods in `x$velocity`. Datasets containing
 #' only HRM (whether calculated or imported) do not need cross-method
@@ -95,6 +108,19 @@
 #' position. In a standard workflow, spacing and wound corrections should be
 #' applied beforehand so that secondary methods are calibrated onto the
 #' corrected HRM scale.
+#'
+#' @references
+#' Forster M.A. (2019) The dual method approach (DMA) resolves measurement range
+#'   limitations of heat pulse velocity sap flow sensors. *Forests* 10, 46.
+#'   \doi{10.3390/f10010046}
+#'
+#' Ma Y., Ren R., Fu H., Si B., Kinar N.J., Liu G. & Steppe K. (2023)
+#'   Comparing dual heat pulse methods with Peclet's number as universal switch
+#'   to measure sap flow across a wide range. *Tree Physiology* 43, 1691-1703.
+#'   \doi{10.1093/treephys/tpad071}
+#'
+#' Muggeo V.M.R. (2003) Estimating regression models with unknown break-points.
+#'   *Statistics in Medicine* 22, 3055-3071. \doi{10.1002/sim.1545}
 #'
 #' @seealso [correct_wound()], [check_sensor_position()]
 #'

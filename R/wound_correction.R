@@ -15,7 +15,7 @@
 #' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 #' converted to cm/s) is calculated here from the reference-method velocity
 #' immediately before wound correction and stored in `peclet` on every row of
-#' the velocity table for downstream use by `apply_sdma()`.
+#' the velocity table for downstream use by `apply_sdma()` (Forster 2020).
 #'
 #' Only rows belonging to the reference method (typically `"HRM"`) are
 #' corrected for wounding; other methods are aligned to the reference method
@@ -43,10 +43,18 @@
 #' `wound_diameter` or wound settings supplied via `wood` in [sapflow()].
 #'
 #' @references
-#' Burgess S.S.O. et al. (2001) *Tree Physiology* 21, 589-598.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
 #'
-#' Swanson R.H. & Whitfield D.W.A. (1981) *Journal of Experimental Botany* 32,
-#' 221-239.
+#' Forster M.A. (2020) The importance of conduction versus convection in heat
+#'   pulse sap flow methods. *Tree Physiology* 40, 683-694.
+#'   \doi{10.1093/treephys/tpaa009}
+#'
+#' Swanson R.H. & Whitfield D.W.A. (1981) A numerical analysis of heat pulse
+#'   velocity theory and practice. *Journal of Experimental Botany* 32, 221-239.
+#'   \doi{10.1093/jxb/32.1.221}
 #'
 #' @seealso [correct_spacing()]
 #'

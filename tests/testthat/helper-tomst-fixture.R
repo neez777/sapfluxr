@@ -5,9 +5,22 @@
 # in the unused temperature slots, and a local "date" column in which midnight
 # values lose their time of day (a write.csv quirk).
 
+# Daily stem cycle, in units of the half-range: largest at about 08:00 local
+# time, shrinking quickly to its smallest at about 17:00 as the tree loses water
+# by day, then refilling slowly overnight. This is the shape seen in field
+# eucalypt dendrometer records, whose daily range was about 15 to 50 raw units.
+dendro_daily_shape <- function(hour_local, max_hour = 8, min_hour = 17) {
+  shrink <- min_hour - max_hour
+  since_max <- (hour_local - max_hour) %% 24
+  ifelse(since_max < shrink,
+         cos(pi * since_max / shrink),
+         -cos(pi * (since_max - shrink) / (24 - shrink)))
+}
+
 make_tomst_combined <- function(path = tempfile(fileext = ".csv"), days = 4,
                                 series = c("t1", "t2"),
-                                start = "2024-07-11 07:30:00", value_base = 1000) {
+                                start = "2024-07-11 07:30:00", value_base = 1000,
+                                amplitude = 20) {
   utc <- seq(as.POSIXct(start, tz = "UTC"), by = "15 min", length.out = days * 96)
   hour_local <- as.numeric(format(utc + 8 * 3600, "%H")) +
     as.numeric(format(utc + 8 * 3600, "%M")) / 60
@@ -21,7 +34,7 @@ make_tomst_combined <- function(path = tempfile(fileext = ".csv"), days = 4,
       V2 = format(utc, "%Y.%m.%d %H:%M"), V3 = 4L,
       V4 = round(20 + 6 * cos(2 * pi * (hour_local - 14) / 24), 4),
       V5 = -200L, V6 = -200L,
-      V7 = round(value_base * i - 40 * cos(2 * pi * (hour_local - 3) / 24) +
+      V7 = round(value_base * i + amplitude * dendro_daily_shape(hour_local) +
                    seq_along(utc) * 0.05),
       V8 = 206L, V9 = 0L, V10 = NA, date = local_txt
     )

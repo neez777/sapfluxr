@@ -30,8 +30,13 @@ NULL
 #' Coefficients apply correction: Vc = B \* Vh (linear) or Vc = b\*Vh + c\*Vh^2 + d\*Vh^3 (polynomial)
 #'
 #' @references
-#' Burgess, S.S.O., Adams, M.A., Turner, N.C., et al. (2001). Tree Physiology 21: 589-598.
-#' ICT International (2020). SFM1 Sap Flow Meter User Manual Version 5.2, Appendix 23.1.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
+#'
+#' ICT International (2020) *SFM1 Sap Flow Meter User Manual*, version 5.2,
+#'   appendix 23.1.
 #'
 #' @keywords internal
 #' @noRd

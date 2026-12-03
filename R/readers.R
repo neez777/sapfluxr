@@ -412,7 +412,9 @@ read_weather <- function(
 #'   timestamps.
 #' @return A long `tibble` with columns `datetime`, `series`, `variable`,
 #'   `value`, and `unit`, ordered by `series` then `datetime`, with attributes
-#'   `"column_mapping"` (when mapped via preset/`col_map`) and `"sapfluxr_call"`.
+#'   `"column_mapping"` (when mapped via preset/`col_map`), `"default_clock"`
+#'   (`"UTC"` for TOMST files, whose loggers record UTC, otherwise `"local"`)
+#'   and `"sapfluxr_call"`.
 #' @export
 #' @examples
 #' f <- tempfile(fileext = ".csv")
@@ -555,6 +557,8 @@ read_series <- function(
   if (!is.null(cm_used)) {
     attr(out, "column_mapping") <- cm_used
   }
+  attr(out, "default_clock") <-
+    if (use_tomst || identical(preset, "tomst_dendro_long")) "UTC" else "local"
   attr(out, "sapfluxr_call") <- reader_call(
     "read_series",
     list(
@@ -584,7 +588,8 @@ read_series <- function(
 #'
 #' Input files must contain raw temperatures, never temperature ratios.
 #'
-#' @param file Path to the heat pulse temperature file.
+#' @param file Path to the heat pulse temperature file. It may be compressed
+#'   (gzip, bzip2 or xz, for example `.txt.gz`).
 #' @param format File format for ICT International files, or `"auto"` (default)
 #'   for automatic detection. Ignored when `col_map` is provided.
 #' @param col_map Optional named character vector mapping `datetime`, `do`,

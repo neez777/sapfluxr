@@ -22,7 +22,7 @@ library(sapfluxr)
 example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 tz <- site_standard_tz("Australia/Perth")
 
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz) |>
   trim_to_days(from = "2024-11-02", to = "2024-11-06", tz = tz)
 

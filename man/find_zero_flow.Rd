@@ -121,9 +121,18 @@ x <- find_zero_flow(x, approach = "stable", sources = "velocity",
 x$zero_flow$anchors
 }
 \references{
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Hogg E.H. & Hurdle P.A. (1997) Tree Physiology 17, 501-509.
-Zweifel R. et al. (2016) New Phytologist 211, 839-849.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+& Bleby T.M. (2001) An improved heat pulse method to measure low and
+reverse rates of sap flow in woody plants. \emph{Tree Physiology} 21, 589-598.
+\doi{10.1093/treephys/21.9.589}
+
+Hogg E.H. & Hurdle P.A. (1997) Sap flow in trembling aspen: implications for
+stomatal responses to vapor pressure deficit. \emph{Tree Physiology} 17,
+501-509. \doi{10.1093/treephys/17.8-9.501}
+
+Zweifel R., Haeni M., Buchmann N. & Eugster W. (2016) Are trees able to grow
+in periods of stem shrinkage? \emph{New Phytologist} 211, 839-849.
+\doi{10.1111/nph.13995}
 }
 \seealso{
 \code{\link[=correct_spacing]{correct_spacing()}}

@@ -98,8 +98,40 @@ test_that("imported velocities are recalculated from their ratio with a new k", 
 
   expect_error(calc_velocity(x), "Give `k`")
 
+  # Without `k`, the wood properties give it (the measured value here).
+  ex <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  xw <- sapflow(velocity = vh, probe = "symmetrical", wood = ex)
+  k_wood <- xw$tree$wood$derived_properties$thermal_diffusivity_actual_cm2_s
+  expect_true(is.numeric(k_wood))
+  expect_equal(calc_velocity(xw)$velocity$vh_raw_cm_hr,
+               calc_velocity(xw, k = k_wood)$velocity$vh_raw_cm_hr)
+
   # Undoing restores the imported values.
   y <- sapfluxr:::invalidate_from(y, "calc_velocity")
   expect_equal(y$velocity$vh_raw_cm_hr, x$velocity$vh_raw_cm_hr)
   sapfluxr:::validate_sapflow(y)
+})
+
+test_that("calc_velocity() reports its progress through progressr", {
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", wood = "eucalyptus",
+               site = list(tz = "UTC"))
+  updates <- list()
+  # progressr is off by default outside interactive sessions.
+  withr::with_options(list(progressr.enable = TRUE), withCallingHandlers(
+    calc_velocity(x, methods = "HRM"),
+    progression = function(p) updates[[length(updates) + 1L]] <<- p
+  ))
+  types <- vapply(updates, function(p) p$type, "")
+  steps <- updates[[1]]$steps
+  expect_identical(steps, 2L * length(unique(example_heat_pulse$measurements$pulse_id)))
+  amounts <- vapply(updates[types == "update"], function(p) as.numeric(p$amount), 1)
+  expect_equal(sum(amounts), steps)
+  # Throttled: fewer updates than pulses (about 100 per pass).
+  expect_lt(length(amounts), steps / 2)
+  messages <- vapply(updates, function(p) paste(p$message, collapse = ""), "")
+  expect_true(any(grepl("velocities", messages)))
+  # The progressor stays open until the calculation ends (it shuts down
+  # with the function that created it).
+  expect_gt(min(which(types == "shutdown")), max(which(types == "update")))
+
 })

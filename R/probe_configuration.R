@@ -344,23 +344,21 @@ ProbeConfiguration <- R6::R6Class(
 #' The function automatically converts distances from mm to cm for calculations.
 #'
 #' @examples
-#' \dontrun{
-#' # Load default symmetric configuration
-#' config <- load_probe_config()
+#' # The default: symmetrical needles 0.5 cm from the heater
+#' probe <- load_probe_config()
+#' probe$heat_pulse_duration
 #'
-#' # Load asymmetric configuration
-#' config <- load_probe_config("asymmetrical")
+#' # Another bundled preset, by name
+#' implexx <- load_probe_config("implexx_ix_sf30")
 #'
-#' # Load with parameter overrides
-#' config <- load_probe_config("symmetrical",
+#' # A preset with a setting changed
+#' probe <- load_probe_config("symmetrical",
 #'                            custom_params = list(heat_pulse_duration = 3))
 #'
-#' # Load custom YAML file
-#' config <- load_probe_config("path/to/my_probe.yaml")
-#'
-#' # Use in calculations
-#' results <- calc_heat_pulse_velocity(sap_data, probe_config = config)
-#' }
+#' # Your own YAML file, here one of the bundled presets
+#' path <- system.file("configurations", "probe_asymmetrical.yaml",
+#'                     package = "sapfluxr")
+#' probe <- load_probe_config(path)
 #'
 #' @seealso [list_presets()], [sapflow()]
 #'

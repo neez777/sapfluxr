@@ -30,7 +30,7 @@ NULL
 #' @param fit_type Type of fit: "linear", "quadratic", or "auto" (default: "auto").
 #'   "auto" tries both and selects based on R^2 improvement.
 #' @param min_points Minimum number of points required for valid calibration (default: 50).
-#' @param verbose Logical indicating whether to print progress (default: TRUE).
+#' @param verbose Logical indicating whether to print progress (default: FALSE).
 #' @param manual_threshold Numeric value to manually specify threshold (cm/hr).
 #'   If provided, skips automatic optimization and uses this threshold directly.
 #'   Useful when you want to use a specific threshold based on domain knowledge
@@ -108,7 +108,7 @@ find_optimal_calibration_threshold <- function(vh_corrected,
                                                 threshold_step = 0.5,
                                                 fit_type = "auto",
                                                 min_points = 50,
-                                                verbose = TRUE,
+                                                verbose = FALSE,
                                                 manual_threshold = NULL,
                                                 velocity_col = "Vh_cm_hr") {
 
@@ -454,7 +454,7 @@ find_optimal_calibration_threshold <- function(vh_corrected,
 #'   smooth handover.
 #' @param fit_type Type of fit: "linear", "quadratic", or "auto" (default: "auto").
 #' @param min_points Minimum points required for calibration (default: 50).
-#' @param verbose Logical indicating whether to print summary (default: TRUE).
+#' @param verbose Logical indicating whether to print summary (default: FALSE).
 #'
 #' @return A list (class "method_calibration") with components \code{coefficients}
 #'   (fit coefficients), \code{fit_type} ("linear" or "quadratic"), \code{r_squared}
@@ -532,7 +532,7 @@ calibrate_method_to_primary <- function(vh_corrected,
                                          handover_pct = 1.0,
                                          fit_type = "auto",
                                          min_points = 50,
-                                         verbose = TRUE,
+                                         verbose = FALSE,
                                          velocity_col = "Vh_cm_hr") {
 
   # Input validation
@@ -839,7 +839,7 @@ seed_segmented_breakpoint <- function(vh_corrected,
 #'   threshold sweep over the observed primary-method range (see Details).
 #'   Supply a value to override the automatic seed.
 #' @param min_points Minimum number of points required for valid analysis (default: 50).
-#' @param verbose Logical indicating whether to print progress (default: TRUE).
+#' @param verbose Logical indicating whether to print progress (default: FALSE).
 #' @param ok_only Logical. If TRUE (default), only rows where quality_flag == "OK" are used
 #'   for regression fitting. Set to FALSE to include all non-NA rows.
 #' @param velocity_col Name of velocity column to use (default: "Vh_cm_hr").
@@ -933,11 +933,13 @@ seed_segmented_breakpoint <- function(vh_corrected,
 #' }
 #'
 #' @references
-#' Muggeo, V.M.R. (2003). Estimating regression models with unknown break-points.
-#' Statistics in Medicine, 22(19), 3055-3071.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
 #'
-#' Burgess, S.S.O., et al. (2001). Comparison of sap flow measurement methods.
-#' Tree Physiology, 21(9), 589-598.
+#' Muggeo V.M.R. (2003) Estimating regression models with unknown break-points.
+#'   *Statistics in Medicine* 22, 3055-3071. \doi{10.1002/sim.1545}
 #'
 #' @family method calibration functions
 #' @keywords internal
@@ -948,7 +950,7 @@ compare_methods_segmented <- function(vh_corrected,
                                       sensor_position = "outer",
                                       initial_breakpoint = NULL,
                                       min_points = 50,
-                                      verbose = TRUE,
+                                      verbose = FALSE,
                                       ok_only = TRUE,
                                       velocity_col = "Vh_cm_hr") {
 

@@ -18,10 +18,14 @@ are noisy or blind near zero. With two methods from the same pulses, sapfluxr
 can use each where it is reliable:
 
 1. `calibrate_methods()` scales the secondary method onto HRM, using the
-   range where both work;
+   range where both work, below the breakpoint where HRM saturates. This
+   formalises T.M. Bleby's spreadsheet method (unpublished), which aligned
+   HRM to MHR below the point where the two diverge. It is intended to
+   reduce the discontinuity at the switching point that Ma et al. (2023)
+   found and left for further research;
 2. `apply_sdma()` switches, pulse by pulse, from HRM to the calibrated
    secondary method once the Peclet number shows that heat moves mainly with
-   the sap (Forster 2020).
+   the sap (Forster 2020; Ma et al. 2023).
 
 These steps need at least two methods. Data with HRM alone skip them.
 
@@ -29,7 +33,7 @@ These steps need at least two methods. Data with HRM alone skip them.
 library(sapfluxr)
 example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 tz <- site_standard_tz("Australia/Perth")
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
@@ -89,6 +93,10 @@ HRM rows, and becomes `vh_cm_hr`.
 
 ## References
 
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Forster M.A. (2019) Forests 10, 46.
-Forster M.A. (2020) Tree Physiology 40, 1183-1199.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H. & Bleby T.M. (2001) An improved heat pulse method to measure low and reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598. <https://doi.org/10.1093/treephys/21.9.589>
+
+Forster M.A. (2019) The dual method approach (DMA) resolves measurement range limitations of heat pulse velocity sap flow sensors. *Forests* 10, 46. <https://doi.org/10.3390/f10010046>
+
+Forster M.A. (2020) The importance of conduction versus convection in heat pulse sap flow methods. *Tree Physiology* 40, 683-694. <https://doi.org/10.1093/treephys/tpaa009>
+
+Ma Y., Ren R., Fu H., Si B., Kinar N.J., Liu G. & Steppe K. (2023) Comparing dual heat pulse methods with Peclet's number as universal switch to measure sap flow across a wide range. *Tree Physiology* 43, 1691-1703. <https://doi.org/10.1093/treephys/tpad071>

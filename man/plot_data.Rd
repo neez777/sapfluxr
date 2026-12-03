@@ -33,9 +33,21 @@ Depends on \code{what}:
 \itemize{
 \item \code{"velocity"}: a tibble with columns \code{datetime}, \code{pulse_id}, \code{method},
 \code{sensor_position}, \code{value} (cm/hr), and \code{quality_flag}.
-\item \code{"pulse"}: a tibble with columns \code{time_s} (seconds since heat pulse),
-\code{needle}, \code{sensor_position}, \code{direction}, and \code{rise_c} (degrees C),
-carrying the selected pulse identifier in attribute \code{"pulse_id"}.
+\item \code{"pulse"}: a tibble with columns \code{time_s} (seconds since the heat
+pulse; 0 is the last sample before it), \code{needle}, \code{sensor_position},
+\code{direction}, and \code{rise_c} (degrees C above the pre-pulse baseline the
+analysis used). Attributes: \code{"pulse_id"}, \code{"datetime"} (time of the
+pulse), \code{"baseline_method"}, \code{"windows"} (a tibble of
+\code{sensor_position}, \code{window}, \code{start_s} and \code{end_s} for the pre-pulse
+baseline and the HRM window) and \code{"markers"} (a tibble of
+\code{sensor_position}, \code{direction}, \code{time_s}, \code{rise_c}, \code{methods},
+\code{smoothing} and \code{label}, one row per sensor and direction, for the
+peak rise MHR and Tmax use: both take the downstream peak, and MHR
+also the upstream peak; \code{methods} names the methods that use it).
+With Savitzky-Golay smoothing, the peaks of the smoothed trace that
+the \verb{_SG} methods use are added with \code{smoothing = "sg"}, their times
+found between samples. Windows and markers come from
+\code{\link[=calc_velocity]{calc_velocity()}}, so they are empty before it has run.
 \item \code{"zero_flow"}: a list with \code{series} (tibble of \code{datetime} and \code{value}
 in cm/hr), \code{anchors} (tibble of zero-flow anchors), and \code{breaks} (\code{Date}
 vector of segment boundaries).

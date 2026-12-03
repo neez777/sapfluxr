@@ -165,9 +165,9 @@ calculate_daily_minima <- function(vh_data,
 #' }
 #'
 #' @references
-#' Killick, R., Fearnhead, P., & Eckley, I. A. (2012). Optimal detection of
+#' Killick R., Fearnhead P. & Eckley I.A. (2012) Optimal detection of
 #'   changepoints with a linear computational cost. *Journal of the American
-#'   Statistical Association*, 107(500), 1590-1598.
+#'   Statistical Association* 107, 1590-1598. \doi{10.1080/01621459.2012.737745}
 #'
 #' @family changepoint detection functions
 #' @keywords internal

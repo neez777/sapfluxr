@@ -22,7 +22,10 @@ For example: list(thermal_diffusivity = 0.003, moisture_content = 35)}
 For example: list(dbh = 45.2, sapwood_thickness = 3.2)}
 }
 \value{
-WoodProperties R6 object
+WoodProperties R6 object. When the wood measurements allow it (core
+weights and volume, or dry and fresh densities), \code{derived_properties} holds
+the moisture content, densities, measured thermal diffusivity and the Y and
+Z factors.
 }
 \description{
 Loads wood properties from a YAML configuration file and returns a
@@ -30,21 +33,18 @@ WoodProperties object. Can load built-in configurations by name or
 custom YAML files by path.
 }
 \examples{
-\dontrun{
-# Load default generic softwood properties
+# The default generic softwood
 wood <- load_wood_properties()
 
-# Load eucalyptus properties
-wood <- load_wood_properties("eucalyptus")
-
-# Load with overrides
+# A bundled preset with a constant and a tree measurement changed
 wood <- load_wood_properties("eucalyptus",
-                             overrides = list(thermal_diffusivity = 0.0015),
-                             tree_overrides = list(dbh = 45.2))
+  overrides = list(thermal_diffusivity_default_cm2_s = 0.0015),
+  tree_overrides = list(dbh = 45.2))
+wood$tree_measurements$dbh
 
-# Load custom YAML file
-wood <- load_wood_properties("path/to/my_tree.yaml")
-}
+# Your own YAML file, here the bundled example tree
+path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+wood <- load_wood_properties(path)
 
 }
 \concept{wood property functions}

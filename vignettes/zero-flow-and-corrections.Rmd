@@ -22,7 +22,7 @@ keeps every intermediate result.
 library(sapfluxr)
 example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 tz <- site_standard_tz("Australia/Perth")
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
@@ -104,7 +104,9 @@ zero, and applies it to the whole record. Two choices:
   anchor to the next, for probes that slowly drift.
 * `math`: `"burgess"` (default) uses the Burgess et al. (2001) look-up of
   probe offsets; `"linear"` uses a simple offset; `"tmax_geometry"` places
-  the needles from zero-flow peak times (Forster 2020).
+  the needles in situ from zero-flow peak times (Ren et al. 2017;
+  Kluitenberg & Ham 2004) and recalculates HRM for the true distances
+  (Burgess et al. 2001).
 
 ```{r spacing}
 x <- correct_spacing(x)
@@ -148,5 +150,8 @@ warning, rather than left out of date.
 
 ## References
 
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Forster M.A. (2020) Tree Physiology 40, 1183-1199.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H. & Bleby T.M. (2001) An improved heat pulse method to measure low and reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598. <https://doi.org/10.1093/treephys/21.9.589>
+
+Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow with the heat pulse method. *Agricultural and Forest Meteorology* 126, 169-173. <https://doi.org/10.1016/j.agrformet.2004.05.008>
+
+Ren R., Liu G., Wen M., Horton R., Li B. & Si B. (2017) The effects of probe misalignment on sap flux density measurements and in situ probe spacing correction methods. *Agricultural and Forest Meteorology* 232, 176-185. <https://doi.org/10.1016/j.agrformet.2016.08.009>

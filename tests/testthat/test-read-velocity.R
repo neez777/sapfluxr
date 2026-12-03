@@ -1,6 +1,6 @@
 # read_velocity(): velocities calculated by a logger.
 #
-# Fixtures: sfm1_device.csv (perturbed SFM1 export, data-raw/import_fixtures.R)
+# Fixtures: sfm1_device.csv (synthetic SFM1 export, data-raw/synthetic_examples.R)
 # and edaphic_synthetic.dat with its truth table (fully synthetic Implexx TOA5
 # with known velocities, data-raw/synthetic_toa5.R).
 

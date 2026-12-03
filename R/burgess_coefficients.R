@@ -60,10 +60,10 @@ NULL
 #' }
 #'
 #' @references
-#' Burgess, S.S.O., Adams, M.A., Turner, N.C., Beverly, C.R., Ong, C.K.,
-#'   Khan, A.A.H., & Bleby, T.M. (2001). An improved heat pulse method to
-#'   measure low and reverse rates of sap flow in woody plants.
-#'   *Tree Physiology*, 21(9), 589-598.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
 #'
 #' @family spacing correction functions
 #' @keywords internal

@@ -24,26 +24,31 @@ pulse and measurement counts, and package version.}
 }
 }
 \source{
-A 10-day slice of unpublished thesis field data (G. Joyce),
-\emph{Eucalyptus marginata}, Perth, Western Australia. Raw temperatures only;
-no derived ratios.
+Synthetic, built by \code{data-raw/synthetic_examples.R} in the package
+sources. Raw temperatures only; no derived ratios.
 }
 \usage{
 example_heat_pulse
 }
 \description{
-A parsed heat pulse dataset covering a 10-day window (2024-11-01 to
-2024-11-10, UTC) from a single ICT SFM1 sap flow sensor deployed on a
+A synthetic heat pulse dataset covering a 10-day window (2024-11-01 to
+2024-11-10) laid out like a single ICT SFM1 sap flow sensor on a
 \emph{Eucalyptus marginata} (jarrah) tree near Perth, Western Australia. It is the
 object returned by \code{\link[=read_heat_pulse]{read_heat_pulse()}} applied to the bundled raw file
-\code{Sample_HeatPulse_Data.txt} (see \link{sapfluxr_example_files}), and is intended
+\code{Sample_HeatPulse_Data.txt.gz} (see \link{sapfluxr_example_files}), and is intended
 for examples, vignettes, and testing the downstream pipeline (heat pulse
 velocity, corrections, sDMA, flux density, aggregation).
 }
 \details{
-Pulses are recorded every 30 minutes. The window contains one gap in the
-pulse sequence, which the importer flags and back-fills with a placeholder
-row, so the dataset also demonstrates gap detection.
+Pulses are recorded every 30 minutes. The temperature traces were generated
+from the heat conduction and convection equation for a finite heat pulse
+(Marshall 1958) with a known heat velocity for every pulse, small needle
+misalignments, a drifting stem temperature and thermistor noise. The outer
+sensor follows a daily cycle driven by the example weather, with two calm,
+humid nights of zero flow; the inner sensor sits in heartwood. The window
+contains one gap in the pulse sequence, which the importer flags and
+back-fills with a placeholder row, so the dataset also demonstrates gap
+detection.
 }
 \examples{
 data(example_heat_pulse)

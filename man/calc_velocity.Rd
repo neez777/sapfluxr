@@ -35,10 +35,12 @@ at the logger's sampling interval. Default from \code{smoothing.sg_window_s}.}
 \code{smoothing.sg_order}.}
 
 \item{k}{Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
-wood properties (the measured value when available).}
+wood properties (the measured value when available). Imported velocities
+need \code{k} or the wood properties.}
 
 \item{probe_spacing}{Distance between heater and temperature needles, cm.
-Default from the probe configuration.}
+Default from the probe configuration; for imported velocities, the
+spacing the logger used.}
 
 \item{fill_missing}{Add rows for pulses missing from the record.}
 }
@@ -56,8 +58,8 @@ Methods:
 \itemize{
 \item \code{"HRM"}, heat ratio method (Burgess et al. 2001): accurate at low,
 zero and reverse flow.
-\item \code{"MHR"}, maximum heat ratio (Lopez et al. 2021): ratio of the peak
-temperature rises.
+\item \code{"MHR"}, maximum heat ratio (Lopez-Bernal et al. 2010): ratio of the
+peak temperature rises.
 \item \code{"Tmax_Coh"}, time to maximum temperature (Cohen et al. 1981), for
 faster flow.
 \item \code{"Tmax_Klu"}, Tmax with the finite pulse duration (Kluitenberg & Ham
@@ -90,6 +92,10 @@ For velocities imported from a logger, \code{calc_velocity()} instead
 recalculates HRM and MHR from the stored temperature ratio, for example
 with a measured thermal diffusivity \code{k}. The imported values are kept so
 undoing this step restores them.
+
+Calculating from raw traces reports its progress through the progressr
+package. Nothing is shown unless you ask for it, for example by wrapping
+the call in \code{progressr::with_progress()}.
 }
 \section{Prerequisites}{
  raw temperature traces, or imported velocities with
@@ -108,12 +114,30 @@ x <- calc_velocity(x, k = 0.0027)
 velocity(x)$vh_cm_hr
 }
 \references{
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
-Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
-126, 169-173.
-Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
-Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+& Bleby T.M. (2001) An improved heat pulse method to measure low and
+reverse rates of sap flow in woody plants. \emph{Tree Physiology} 21, 589-598.
+\doi{10.1093/treephys/21.9.589}
+
+Cohen Y., Fuchs M. & Green G.C. (1981) Improvement of the heat pulse method
+for determining sap flow in trees. \emph{Plant, Cell & Environment} 4, 391-397.
+\doi{10.1111/j.1365-3040.1981.tb02117.x}
+
+Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow
+with the heat pulse method. \emph{Agricultural and Forest Meteorology} 126,
+169-173. \doi{10.1016/j.agrformet.2004.05.008}
+
+Lopez-Bernal A., Alcantara E., Testi L. & Villalobos F.J. (2010) Spatial sap
+flow and xylem anatomical characteristics in olive trees under different
+irrigation regimes. \emph{Tree Physiology} 30, 1536-1544.
+\doi{10.1093/treephys/tpq095}
+
+Marshall D.C. (1958) Measurement of sap flow in conifers by heat transport.
+\emph{Plant Physiology} 33, 385-396. \doi{10.1104/pp.33.6.385}
+
+Savitzky A. & Golay M.J.E. (1964) Smoothing and differentiation of data by
+simplified least squares procedures. \emph{Analytical Chemistry} 36, 1627-1639.
+\doi{10.1021/ac60214a047}
 }
 \seealso{
 \code{\link[=sapflow]{sapflow()}}, \code{\link[=flag_quality]{flag_quality()}}

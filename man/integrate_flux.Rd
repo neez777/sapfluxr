@@ -77,9 +77,14 @@ flux(x, "tree")
 
 }
 \references{
-Hatton T.J. et al. (1990) \emph{Tree Physiology} 6, 201-209.
+Hatton T.J., Catchpole E.A. & Vertessy R.A. (1990) Integration of sapflow
+velocity to estimate plant water use. \emph{Tree Physiology} 6, 201-209.
+\doi{10.1093/treephys/6.2.201}
 
-Pausch R.C. et al. (2000) \emph{Tree Physiology} 20, 217-227.
+Pausch R.C., Grote E.E. & Dawson T.E. (2000) Estimating water use by sugar
+maple trees: considerations when using heat-pulse methods in trees with
+deep functional sapwood. \emph{Tree Physiology} 20, 217-227.
+\doi{10.1093/treephys/20.4.217}
 }
 \seealso{
 \code{\link[=calc_flux_density]{calc_flux_density()}}, \code{\link[=aggregate_flux]{aggregate_flux()}}

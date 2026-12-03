@@ -13,7 +13,8 @@ read_heat_pulse(
 )
 }
 \arguments{
-\item{file}{Path to the heat pulse temperature file.}
+\item{file}{Path to the heat pulse temperature file. It may be compressed
+(gzip, bzip2 or xz, for example \code{.txt.gz}).}
 
 \item{format}{File format for ICT International files, or \code{"auto"} (default)
 for automatic detection. Ignored when \code{col_map} is provided.}

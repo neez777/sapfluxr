@@ -1,0 +1,21 @@
+year <- meta$`Date/Publication`
+year <- if (length(year)) substr(year, 1, 4) else format(Sys.Date(), "%Y")
+
+authors <- eval(parse(text = meta$`Authors@R`))
+is_author <- vapply(unclass(authors), function(p) "aut" %in% p$role, logical(1))
+authors <- authors[is_author]
+
+bibentry(
+  bibtype = "Manual",
+  title = paste0("{sapfluxr}: ", meta$Title),
+  author = authors,
+  year = year,
+  note = paste("R package version", meta$Version),
+  url = "https://github.com/neez777/sapfluxr",
+  header = paste(
+    "To cite sapfluxr in publications, please cite the package.",
+    "Please also cite the papers describing the methods you use:",
+    "they are listed in the References section of each function's help",
+    "page and in the package DESCRIPTION."
+  )
+)

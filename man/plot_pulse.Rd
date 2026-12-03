@@ -16,10 +16,14 @@ plot_pulse(x, pulse_id = NULL)
 A ggplot object.
 }
 \description{
-Displays the post-pulse temperature rise (degrees C) for downstream and
-upstream thermistors at the outer and inner radial positions, marking the
-heat-pulse onset at 0 s and shading the Heat Ratio Method (HRM) averaging
-window.
+Displays the temperature rise (degrees C) above the pre-pulse baseline for
+the downstream and upstream thermistors at the outer and inner radial
+positions. The heat pulse is marked at 0 s and the pre-pulse baseline
+period is shaded. After \code{\link[=calc_velocity]{calc_velocity()}} the Heat Ratio Method (HRM)
+averaging window is shaded too, and the peak rise on each thermistor is
+marked: the downstream peak, used by MHR and Tmax, and the upstream peak,
+used by MHR. With Savitzky-Golay smoothing, the peaks of the smoothed
+trace used by the \verb{_SG} methods are marked with open circles.
 }
 \examples{
 # A synthetic 150 s trace: 30 s before the pulse, then the temperature rise.

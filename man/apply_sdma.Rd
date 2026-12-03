@@ -26,13 +26,18 @@ populated if missing, \code{vh_cm_hr} refreshed, and sDMA summary counts stored 
 }
 \description{
 Combines Heat Ratio Method (HRM) velocities with a calibrated secondary method
-using the selectable dual method approach (sDMA; Forster 2019, 2020). HRM is
+using the selectable dual method approach (sDMA; Forster 2019, 2020; Ma et
+al. 2023). HRM is
 retained where heat transport is dominated by conduction (Peclet number below
 \code{threshold}, 1 by default) and the calibrated secondary method (such as MHR or
 Tmax) is used at or above \code{threshold}, where HRM saturates at high sap flow.
 }
 \details{
-The Peclet number, \verb{Pe = Vh x / k}, is taken from the \code{peclet} column written
+The Peclet number, \verb{Pe = Vh x / k}, is the ratio of heat carried by the sap
+to heat conducted through the wood (Wang et al. 2002; Forster 2020); at
+\code{Pe = 1} the two are equal. Forster (2020) proposed 1 as the switching
+threshold, and Ma et al. (2023) confirmed it as the switching point for
+three dual-method combinations, including HRM with Tmax. The Peclet number is taken from the \code{peclet} column written
 by \code{\link[=correct_wound]{correct_wound()}} using the spacing-corrected HRM velocity before wound
 correction. If \code{peclet} is absent or all \code{NA} on HRM rows, it is computed from
 the current HRM velocity (\code{vh_cm_hr}) and the thermal diffusivity \code{k} and probe
@@ -84,9 +89,22 @@ x <- apply_sdma(x)
 table(velocity(x)$sdma_source)
 }
 \references{
-Forster M.A. (2019) Forests 10, 46.
+Forster M.A. (2019) The dual method approach (DMA) resolves measurement range
+limitations of heat pulse velocity sap flow sensors. \emph{Forests} 10, 46.
+\doi{10.3390/f10010046}
 
-Forster M.A. (2020) Tree Physiology 40, 1183-1199.
+Forster M.A. (2020) The importance of conduction versus convection in heat
+pulse sap flow methods. \emph{Tree Physiology} 40, 683-694.
+\doi{10.1093/treephys/tpaa009}
+
+Ma Y., Ren R., Fu H., Si B., Kinar N.J., Liu G. & Steppe K. (2023)
+Comparing dual heat pulse methods with Peclet's number as universal switch
+to measure sap flow across a wide range. \emph{Tree Physiology} 43, 1691-1703.
+\doi{10.1093/treephys/tpad071}
+
+Wang Q., Ochsner T.E. & Horton R. (2002) Mathematical analysis of heat pulse
+signals for soil water flux determination. \emph{Water Resources Research} 38(6).
+\doi{10.1029/2001WR001089}
 }
 \seealso{
 \code{\link[=calibrate_methods]{calibrate_methods()}}, \code{\link[=correct_wound]{correct_wound()}}

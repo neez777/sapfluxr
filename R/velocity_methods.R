@@ -25,8 +25,8 @@ velocity_methods <- function() {
 #' Methods:
 #' * `"HRM"`, heat ratio method (Burgess et al. 2001): accurate at low,
 #'   zero and reverse flow.
-#' * `"MHR"`, maximum heat ratio (Lopez et al. 2021): ratio of the peak
-#'   temperature rises.
+#' * `"MHR"`, maximum heat ratio (Lopez-Bernal et al. 2010): ratio of the
+#'   peak temperature rises.
 #' * `"Tmax_Coh"`, time to maximum temperature (Cohen et al. 1981), for
 #'   faster flow.
 #' * `"Tmax_Klu"`, Tmax with the finite pulse duration (Kluitenberg & Ham
@@ -60,6 +60,10 @@ velocity_methods <- function() {
 #' with a measured thermal diffusivity `k`. The imported values are kept so
 #' undoing this step restores them.
 #'
+#' Calculating from raw traces reports its progress through the progressr
+#' package. Nothing is shown unless you ask for it, for example by wrapping
+#' the call in `progressr::with_progress()`.
+#'
 #' @param x A `sapflow` object.
 #' @param methods Methods to calculate (see Details).
 #' @param baseline Pre-pulse baseline: `"mean_30s"` (mean of the 30 s before
@@ -72,21 +76,42 @@ velocity_methods <- function() {
 #' @param sg_order Polynomial order of the smoothing. Default from
 #'   `smoothing.sg_order`.
 #' @param k Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
-#'   wood properties (the measured value when available).
+#'   wood properties (the measured value when available). Imported velocities
+#'   need `k` or the wood properties.
 #' @param probe_spacing Distance between heater and temperature needles, cm.
-#'   Default from the probe configuration.
+#'   Default from the probe configuration; for imported velocities, the
+#'   spacing the logger used.
 #' @param fill_missing Add rows for pulses missing from the record.
 #'
 #' @return `x` with its velocity table created (or recalculated).
 #' @section Prerequisites: raw temperature traces, or imported velocities with
 #'   a temperature ratio.
 #' @references
-#' Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-#' Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
-#' Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
-#' 126, 169-173.
-#' Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
-#' Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
+#'
+#' Cohen Y., Fuchs M. & Green G.C. (1981) Improvement of the heat pulse method
+#'   for determining sap flow in trees. *Plant, Cell & Environment* 4, 391-397.
+#'   \doi{10.1111/j.1365-3040.1981.tb02117.x}
+#'
+#' Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow
+#'   with the heat pulse method. *Agricultural and Forest Meteorology* 126,
+#'   169-173. \doi{10.1016/j.agrformet.2004.05.008}
+#'
+#' Lopez-Bernal A., Alcantara E., Testi L. & Villalobos F.J. (2010) Spatial sap
+#'   flow and xylem anatomical characteristics in olive trees under different
+#'   irrigation regimes. *Tree Physiology* 30, 1536-1544.
+#'   \doi{10.1093/treephys/tpq095}
+#'
+#' Marshall D.C. (1958) Measurement of sap flow in conifers by heat transport.
+#'   *Plant Physiology* 33, 385-396. \doi{10.1104/pp.33.6.385}
+#'
+#' Savitzky A. & Golay M.J.E. (1964) Smoothing and differentiation of data by
+#'   simplified least squares procedures. *Analytical Chemistry* 36, 1627-1639.
+#'   \doi{10.1021/ac60214a047}
+#'
 #' @seealso [sapflow()], [flag_quality()]
 #' @export
 #'
@@ -202,8 +227,14 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
   by_pulse <- split(measurements, measurements$pulse_id)
   pulse_ids <- as.integer(names(by_pulse))
 
+  # Progress through progressr: silent unless the caller turns it on, for
+  # example with progressr::with_progress() (the app shows it as a bar).
+  n_pulses <- length(by_pulse)
+  tick <- pulse_ticker(n_pulses)
+
   failed <- integer()
   rows <- lapply(seq_along(by_pulse), function(i) {
+    tick(i, "Calculating velocities")
     tryCatch(
       calc_vh_single_pulse(by_pulse[[i]], pulse_ids[i], params, methods,
                            baseline_method = baseline),
@@ -237,6 +268,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
     paste0(intersect(methods, c("MHR", "Tmax_Coh", "Tmax_Klu")), "_SG")
   ok <- !pulse_ids %in% failed
   extras <- dplyr::bind_rows(lapply(which(ok), function(i) {
+    tick(n_pulses + i, "Finding times to peak")
     tryCatch(pulse_extras(by_pulse[[i]], pulse_ids[i], params, baseline,
                           methods_sg, sg),
              error = function(e) NULL)
@@ -268,6 +300,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
       ))
     }
   }
+  tick(2L * n_pulses, "Finding times to peak")
   methods <- c(methods, methods_sg)
 
   failed_start <- vapply(by_pulse[as.character(failed)],
@@ -481,9 +514,9 @@ recalc_velocity_from_ratio <- function(x, k, probe_spacing) {
     stop("The imported velocities have no temperature ratio to recalculate from.",
          call. = FALSE)
   }
-  if (is.null(k)) {
-    stop("Give `k` (cm^2/s): recalculating imported velocities needs the new ",
-         "thermal diffusivity.", call. = FALSE)
+  if (is.null(k) && is.null(x$tree$wood)) {
+    stop("Give `k` (cm^2/s) or supply `wood` to sapflow(): recalculating ",
+         "imported velocities needs the new thermal diffusivity.", call. = FALSE)
   }
   if (is.null(probe_spacing)) {
     probe_spacing <- x$tree$device$probe_spacing %||%
@@ -509,4 +542,32 @@ recalc_velocity_from_ratio <- function(x, k, probe_spacing) {
   x$velocity <- refresh_vh_current(v)
   x$tree$velocity_parameters <- vp
   set_vh_raw_signature(x)
+}
+
+#' Progress reporter for the pulse loops
+#'
+#' Reports through progressr in about 100 steps per loop, so long records
+#' do not pay for an update on every pulse. The two loops over `n` pulses
+#' (velocities, then times to peak) count as `2 * n` steps.
+#'
+#' @param n Number of pulses.
+#' @return A function `tick(done, message)`: `done` is the number of steps
+#'   finished so far (out of `2 * n`).
+#' @keywords internal
+#' @noRd
+pulse_ticker <- function(n) {
+  total <- max(1L, 2L * as.integer(n))
+  # Bound to the caller's frame: a progressor shuts down when the function
+  # it belongs to returns, which here must be calc_velocity(), not this one.
+  report <- progressr::progressor(steps = total, envir = parent.frame())
+  every <- max(1L, as.integer(n) %/% 100L)
+  reported <- 0L
+  function(done, message) {
+    done <- min(as.integer(done), total)
+    if (done - reported >= every || done == total) {
+      if (done > reported) report(amount = done - reported, message = message)
+      reported <<- done
+    }
+    invisible(NULL)
+  }
 }

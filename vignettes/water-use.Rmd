@@ -27,7 +27,7 @@ into the tree's water use:
 library(sapfluxr)
 example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 tz <- site_standard_tz("Australia/Perth")
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
@@ -87,5 +87,6 @@ plot_flux(x, "hourly")
 
 ## References
 
-Becker P. & Edwards W.R.N. (1999) Tree Physiology 19, 445-452.
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
+Becker P. & Edwards W.R.N. (1999) Corrected heat capacity of wood for sap flow calculations. *Tree Physiology* 19, 767-768. <https://doi.org/10.1093/treephys/19.11.767>
+
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H. & Bleby T.M. (2001) An improved heat pulse method to measure low and reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598. <https://doi.org/10.1093/treephys/21.9.589>

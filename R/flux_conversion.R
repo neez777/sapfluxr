@@ -24,11 +24,14 @@
 #'   as \code{temperature}.
 #'
 #' @references
-#' Becker, P. & Edwards, W.R.N. (1999). Corrected heat capacity of wood for sap
-#'   flow calculations. Tree Physiology 19: 767-768.
-#' Edwards, W.R.N. & Warwick, N.W.M. (1984). Transpiration from a kiwifruit vine
-#'   as estimated by the heat pulse technique. New Zealand Journal of
-#'   Agricultural Research 27: 537-543.
+#' Becker P. & Edwards W.R.N. (1999) Corrected heat capacity of wood for sap
+#'   flow calculations. *Tree Physiology* 19, 767-768.
+#'   \doi{10.1093/treephys/19.11.767}
+#'
+#' Edwards W.R.N. & Warwick N.W.M. (1984) Transpiration from a kiwifruit vine as
+#'   estimated by the heat pulse technique and the Penman-Monteith equation.
+#'   *New Zealand Journal of Agricultural Research* 27, 537-543.
+#'   \doi{10.1080/00288233.1984.10418016}
 #'
 #' @examples
 #' calc_becker_edwards_k(20)          # ~0.4404

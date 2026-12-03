@@ -74,61 +74,20 @@ issued that correction is being extrapolated
 }
 
 \examples{
-\dontrun{
-# Example 1: Correct clock drift in heat_pulse_data object
-heat_pulse_data <- read_heat_pulse_data("data.txt")
-
-# When device was retrieved, it showed 2025-01-16 08:05:00
-# but actual time was 2025-01-16 08:00:00 (5 min drift)
-observed_device <- as.POSIXct("2025-01-16 08:05:00", tz = "UTC")
-observed_actual <- as.POSIXct("2025-01-16 08:00:00", tz = "UTC")
-
-corrected_data <- fix_clock_drift(
-  data = heat_pulse_data,
-  observed_device_time = observed_device,
-  observed_actual_time = observed_actual
+# A logger read every 30 min for a day. When it was collected its clock
+# showed 08:05, but the true time was 08:00: it had gained 5 minutes.
+logged <- data.frame(
+  datetime = seq(as.POSIXct("2025-01-15 08:00", tz = "UTC"),
+                 by = "30 min", length.out = 49),
+  air_temp_c = 20 + 5 * sin(seq(0, 2 * pi, length.out = 49))
 )
+fixed <- fix_clock_drift(logged,
+  observed_device_time = as.POSIXct("2025-01-16 08:05", tz = "UTC"),
+  observed_actual_time = as.POSIXct("2025-01-16 08:00", tz = "UTC"))
 
-# Now you can use corrected data with calc_heat_pulse_velocity()
-results <- calc_heat_pulse_velocity(corrected_data)
-
-# Example 2: Correct clock drift in a data frame
-# Device clock was 5 minutes fast by the end of a 24-hour period
-start_time <- as.POSIXct("2025-01-15 08:00:00", tz = "UTC")
-device_times <- seq(start_time, by = "30 min", length.out = 48)
-
-# Add simulated drift (5 minutes over 24 hours)
-drift_per_hour <- 5 / 24  # minutes per hour
-hours_elapsed <- seq(0, 23.5, by = 0.5)
-drift_minutes <- hours_elapsed * drift_per_hour
-device_times_with_drift <- device_times + drift_minutes * 60  # Convert to seconds
-
-example_data <- data.frame(
-  datetime = device_times_with_drift,
-  temperature = rnorm(48, mean = 25, sd = 2)
-)
-
-# At 24 hours, we connected the device and observed:
-# Device showed: 2025-01-16 08:05:00
-# Actual time was: 2025-01-16 08:00:00
-observed_device <- as.POSIXct("2025-01-16 08:05:00", tz = "UTC")
-observed_actual <- as.POSIXct("2025-01-16 08:00:00", tz = "UTC")
-
-# Apply correction
-corrected_data <- fix_clock_drift(
-  data = example_data,
-  device_time_col = "datetime",
-  observed_device_time = observed_device,
-  observed_actual_time = observed_actual
-)
-
-# Check correction
-head(corrected_data)
-attributes(corrected_data$datetime)
-
-# Original device times are preserved
-head(corrected_data$device_datetime)
-}
+# The drift is spread linearly over the record; the logged times are kept
+# in device_datetime.
+tail(fixed, 3)
 
 }
 \concept{data preprocessing functions}

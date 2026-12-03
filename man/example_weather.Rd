@@ -14,15 +14,15 @@ A tibble of 1,440 rows and 4 columns:
 }
 }
 \source{
-A 10-day slice of weather observations accompanying the thesis field
-data (G. Joyce), Perth, Western Australia.
+Synthetic: invented spring weather for Perth, Western Australia,
+built by \code{data-raw/synthetic_examples.R} in the package sources.
 }
 \usage{
 example_weather
 }
 \description{
-Ten days of weather-station observations (2024-11-01 to 2024-11-10, local
-time) recorded near the \link{example_heat_pulse} sap flow sensor, at 10-minute
+Ten days of synthetic weather-station records (2024-11-01 to 2024-11-10,
+local time) for the \link{example_heat_pulse} sap flow sensor, at 10-minute
 intervals. It is the object returned by \code{\link[=read_weather]{read_weather()}} applied to the
 bundled raw file \code{Sample_Meteorological_Data.txt} (see
 \link{sapfluxr_example_files}), and pairs with \link{example_heat_pulse} for

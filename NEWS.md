@@ -1,4 +1,4 @@
-# sapfluxr (development version)
+# sapfluxr 1.0.0
 
 This release rebuilds sapfluxr around a single analysis object, and it is not
 backwards compatible. The maths is carried over: every pipeline stage was

@@ -1,9 +1,9 @@
 # Readers: read_weather(), read_series(), read_heat_pulse().
 #
-# Fixtures in fixtures/import/ are built by data-raw/import_fixtures.R:
-# perturbed slices of Grant's weather, dendrometer and SFM1 files, and an
-# unmodified eight-pulse slice of the 7 mm grapevine Sap Flow Tool export.
-# The Edaphic TOA5 layout is tested on synthetic text only.
+# Fixtures in fixtures/import/ are synthetic, built by
+# data-raw/synthetic_examples.R (weather, dendrometer, SFM1 and the 7 mm vine
+# Sap Flow Tool layout) and data-raw/synthetic_toa5.R (Edaphic TOA5). They copy
+# the real export layouts; no values come from field measurements.
 
 import_fixture <- function(name) test_path("fixtures", "import", name)
 
@@ -111,6 +111,7 @@ test_that("read_series reads a combined TOMST dendrometer export", {
   expect_false(anyNA(d$value))
   steps <- tapply(as.numeric(d$datetime), d$series, function(t) unique(diff(t)))
   expect_true(all(unlist(steps) == 900))
+  expect_identical(attr(d, "default_clock"), "UTC")
 
   one <- read_series(import_fixture("dendro_tomst_long.csv"), series = "tree_b")
   expect_equal(unique(one$series), "tree_b")
@@ -137,6 +138,7 @@ test_that("read_series maps a generic long file with col_map", {
   writeLines(c("stamp,reading", "02/08/2026 00:00,512.4"), g)
   expect_error(read_series(g, col_map = c(datetime = "stamp")),
                "required column\\(s\\): value")
+  expect_identical(attr(d, "default_clock"), "local")
 })
 
 test_that("read_series reads the soil columns of an Edaphic TOA5 file", {
@@ -265,11 +267,26 @@ test_that("a pulse missing from a raw record gets a placeholder", {
 })
 
 test_that("the ICT JSON reader marks missing pulses as it reads", {
-  hp <- read_heat_pulse(system.file("extdata", "Sample_HeatPulse_Data.txt",
+  hp <- read_heat_pulse(system.file("extdata", "Sample_HeatPulse_Data.txt.gz",
                                     package = "sapfluxr"))
   expect_equal(hp$metadata$n_missing_pulses, 1)
   d <- hp$diagnostics
   expect_equal(sum(d$is_missing_pulse %in% TRUE), 1)
   expect_equal(d$pulse_id, seq_len(nrow(d)))
   expect_true(all(hp$measurements$pulse_id %in% d$pulse_id[!d$is_missing_pulse]))
+})
+
+test_that("compressed heat pulse files read the same as plain ones", {
+  gz <- system.file("extdata", "Sample_HeatPulse_Data.txt.gz", package = "sapfluxr")
+  plain <- withr::local_tempfile(fileext = ".txt")
+  con <- gzfile(gz, "rb")
+  writeBin(readBin(con, "raw", n = 5e7), plain)
+  close(con)
+
+  from_gz <- read_heat_pulse(gz)
+  from_plain <- read_heat_pulse(plain)
+  expect_identical(from_gz$measurements, from_plain$measurements)
+  expect_identical(from_gz$diagnostics, from_plain$diagnostics)
+  expect_identical(from_gz$metadata$file_name, "Sample_HeatPulse_Data.txt.gz")
+  expect_identical(decompressed_copy(plain), plain)
 })

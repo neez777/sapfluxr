@@ -29,8 +29,15 @@
 #' the density ratio: mc = (rho_fw/rho_dw) - 1.
 #'
 #' @references
-#' Burgess, S.S.O., Adams, M.A., Turner, N.C., et al. (2001). Tree Physiology 21: 589-598.
-#' Barrett, D.J., et al. (1995). Plant Cell Environ 18: 463-469.
+#' Barrett D.J., Hatton T.J., Ash J.E. & Ball M.C. (1995) Evaluation of the heat
+#'   pulse velocity technique for measurement of sap flow in rainforest and
+#'   eucalypt forest species of south-eastern Australia. *Plant, Cell &
+#'   Environment* 18, 463-469. \doi{10.1111/j.1365-3040.1995.tb00381.x}
+#'
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
 #'
 #' @family wood property functions
 #' @keywords internal
@@ -180,62 +187,6 @@ calculate_wood_properties <- function(wood_properties) {
   # -------------------------------------------------------------------------
 
   wood_properties$derived_properties <- deriv
-
-  # -------------------------------------------------------------------------
-  # Print summary
-  # -------------------------------------------------------------------------
-
-  cat("\n")
-  cat(strrep("=", 70), "\n")
-  cat("WOOD PROPERTIES CALCULATED\n")
-  cat(strrep("=", 70), "\n\n")
-
-  if (method1_complete) {
-    cat("Input Method: Weight and Volume Measurements\n")
-    cat("  Fresh weight:", meas$fresh_weight_g, "g\n")
-    cat("  Dry weight:", meas$dry_weight_g, "g\n")
-    cat("  Fresh volume:", meas$fresh_volume_cm3, "cm^3\n")
-  } else {
-    cat("Input Method: Direct Density\n")
-    cat("  Dry density:", meas$density_dry_kg_m3, "kg/m^3\n")
-  }
-  cat("\n")
-
-  cat(strrep("-", 70), "\n")
-  cat("CALCULATED PROPERTIES\n")
-  cat(strrep("-", 70), "\n")
-
-  if (!is.na(deriv$mc_kg_kg)) {
-    cat(sprintf("  Moisture content: %.4f kg/kg (%.1f%%)\n",
-                deriv$mc_kg_kg, deriv$mc_kg_kg * 100))
-  }
-  cat(sprintf("  Dry wood density: %.1f kg/m^3\n", deriv$rho_dw_kg_m3))
-  if (!is.na(deriv$rho_fw_kg_m3)) {
-    cat(sprintf("  Fresh wood density: %.1f kg/m^3\n", deriv$rho_fw_kg_m3))
-  }
-  cat(sprintf("  Basic density: %.1f kg/m^3\n", deriv$basic_density_kg_m3))
-  cat(sprintf("  Specific gravity: %.4f\n", deriv$specific_gravity))
-  cat("\n")
-
-  if (!is.na(deriv$thermal_diffusivity_actual_cm2_s)) {
-    cat(sprintf("  Actual thermal diffusivity: %.6f cm^2/s\n",
-                deriv$thermal_diffusivity_actual_cm2_s))
-    cat(sprintf("  Default thermal diffusivity: %.6f cm^2/s\n",
-                const$thermal_diffusivity_default_cm2_s))
-    cat(sprintf("  Correction factor (Y): %.4f\n",
-                deriv$thermal_diffusivity_correction_factor))
-    cat("\n")
-  }
-
-  if (!is.na(deriv$sap_flux_conversion_factor)) {
-    cat(sprintf("  Sap flux conversion factor (Z): %.4f\n",
-                deriv$sap_flux_conversion_factor))
-    cat("    - Use this to convert Vh to Jv: Jv = Z * Vh\n")
-    cat("\n")
-  }
-
-  cat(strrep("=", 70), "\n")
-  cat("\n")
 
   return(wood_properties)
 }

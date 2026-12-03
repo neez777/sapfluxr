@@ -53,10 +53,12 @@ Maths (how the offset becomes a correction):
 solution of Burgess et al. (2001); offsets beyond +/-5 cm hr^-1^ fall
 back to a plain subtraction.
 \item \code{"linear"}: Vc = Vh - offset.
-\item \code{"tmax_geometry"} (Forster 2020): the actual distances of the downstream
-and upstream needles, xd and xu, are found from their times to peak at
-zero flow (Kluitenberg & Ham 2004), and HRM is recalculated with the
-spatially explicit form, Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
+\item \code{"tmax_geometry"}: the actual distances of the downstream and upstream
+needles, xd and xu, are found in situ from their times to peak at zero
+flow (Ren et al. 2017), using the finite-pulse Tmax solution of
+Kluitenberg & Ham (2004). HRM is then recalculated for those distances
+with the misaligned-probe solution of Burgess et al. (2001),
+Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
 This needs raw temperature traces (for the upstream time to peak) and a
 thermal diffusivity measured independently: k and the distances cannot
 both be found from the same peaks. \code{model} is ignored; one pair of
@@ -85,10 +87,19 @@ x <- correct_spacing(x, model = "gradient", math = "linear")
 range(velocity(x)$zero_offset_cm_hr)
 }
 \references{
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Forster M.A. (2020) Tree Physiology 40, 1183-1199.
-Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
-126, 169-173.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+& Bleby T.M. (2001) An improved heat pulse method to measure low and
+reverse rates of sap flow in woody plants. \emph{Tree Physiology} 21, 589-598.
+\doi{10.1093/treephys/21.9.589}
+
+Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow
+with the heat pulse method. \emph{Agricultural and Forest Meteorology} 126,
+169-173. \doi{10.1016/j.agrformet.2004.05.008}
+
+Ren R., Liu G., Wen M., Horton R., Li B. & Si B. (2017) The effects of probe
+misalignment on sap flux density measurements and in situ probe spacing
+correction methods. \emph{Agricultural and Forest Meteorology} 232, 176-185.
+\doi{10.1016/j.agrformet.2016.08.009}
 }
 \seealso{
 \code{\link[=find_zero_flow]{find_zero_flow()}}, \code{\link[=correct_wound]{correct_wound()}}

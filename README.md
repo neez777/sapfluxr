@@ -151,5 +151,6 @@ This project is licensed under the GPL-3 License.
 
 ---
 
-**Authors**: Grant Joyce, Gavan McGrath, Tim Bleby
+**Authors**: Grant Joyce, Tim Bleby
+**Contributors**: Gavan McGrath (original R implementation of the heat pulse velocity calculations)
 **Maintainer**: Grant Joyce, <neez1977@gmail.com>

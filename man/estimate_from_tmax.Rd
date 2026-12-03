@@ -71,8 +71,9 @@ zero-flow peak time gives the other (Kluitenberg and Ham, 2004).
 \details{
 Use \code{solve_for = "k"} to check the assumed thermal diffusivity given the
 needle spacing, or \code{solve_for = "spacing"} to check where the needles
-actually sit given thermal diffusivity \code{k}. Systematic differences between
-the downstream and upstream needles point to misaligned needles.
+actually sit given thermal diffusivity \code{k} (the in situ spacing check of
+Ren et al. 2017). Systematic differences between the downstream and
+upstream needles point to misaligned needles.
 
 This function is a diagnostic only: it does not modify \code{x}, and it is not
 recorded in the processing history.
@@ -111,9 +112,14 @@ plot(est)
 
 }
 \references{
-Kluitenberg, G. J., & Ham, J. M. (2004). Improved theory for calculating
-sap flow with the heat pulse method. \emph{Agricultural and Forest Meteorology},
-126, 169-173.
+Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow
+with the heat pulse method. \emph{Agricultural and Forest Meteorology} 126,
+169-173. \doi{10.1016/j.agrformet.2004.05.008}
+
+Ren R., Liu G., Wen M., Horton R., Li B. & Si B. (2017) The effects of probe
+misalignment on sap flux density measurements and in situ probe spacing
+correction methods. \emph{Agricultural and Forest Meteorology} 232, 176-185.
+\doi{10.1016/j.agrformet.2016.08.009}
 }
 \seealso{
 \code{\link[=find_zero_flow]{find_zero_flow()}}, \code{\link[=calc_velocity]{calc_velocity()}}, \code{\link[=correct_spacing]{correct_spacing()}}

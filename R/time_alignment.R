@@ -262,11 +262,15 @@ shift_posix_columns <- function(df, utc_offset, tz) {
 #'   is below 0.5, the margin below 0.05, or the spread above 1.5 h).
 #'
 #' @examples
-#' \dontrun{
-#' est <- estimate_clock_offset(weather$datetime, weather$air_temp_c,
-#'                              latitude = -31.95, longitude = 115.85,
-#'                              signal = "air_temperature")
-#' est$utc_offset
+#' # The example weather station logged Perth time (UTC+8). Read it as logged
+#' # and let the daily temperature cycle suggest the offset.
+#' if (requireNamespace("suncalc", quietly = TRUE)) {
+#'   weather <- read_weather(system.file("extdata",
+#'     "Sample_Meteorological_Data.txt", package = "sapfluxr"))
+#'   est <- estimate_clock_offset(weather$datetime, weather$air_temp_c,
+#'                                latitude = -31.95, longitude = 115.85,
+#'                                signal = "air_temperature")
+#'   est$utc_offset
 #' }
 #'
 #' @seealso [apply_clock_offset()]

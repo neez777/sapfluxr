@@ -565,8 +565,9 @@ validate_weather_data <- function(data) {
 #' between 0-60degC. For sub-zero temperatures, consider adjusting parameters.
 #'
 #' @references
-#' Alduchov, O. A., & Eskridge, R. E. (1996). Improved Magnus form approximation
-#' of saturation vapor pressure. Journal of Applied Meteorology, 35(4), 601-609.
+#' Alduchov O.A. & Eskridge R.E. (1996) Improved Magnus form approximation of
+#'   saturation vapor pressure. *Journal of Applied Meteorology* 35, 601-609.
+#'   \doi{10.1175/1520-0450(1996)035<0601:IMFAOS>2.0.CO;2}
 #'
 #' @examples
 #' \dontrun{

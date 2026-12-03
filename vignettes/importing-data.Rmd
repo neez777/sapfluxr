@@ -34,11 +34,12 @@ list_presets("import")
 ## Raw heat pulse temperatures
 
 ICT International exports (SFM1 JSON and text, Sap Flow Tool CSV) are read as
-they are:
+they are, and so are compressed copies (`.gz`, `.bz2` or `.xz`), such as the
+gzipped example file:
 
 ```{r heat-pulse}
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt"))
-pulses$measurements
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz"))
+head(pulses$measurements)
 ```
 
 Any other file of temperatures can be read by naming its columns. sapfluxr

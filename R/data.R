@@ -1,22 +1,28 @@
 # Documentation for bundled example data.
 #
-# The objects below are built by data-raw/example_data.R from a 10-day slice of
-# a thesis deployment on Eucalyptus marginata (jarrah) near Perth, Western
-# Australia. See that script to regenerate the slice from a fresh export.
+# Every example below is synthetic: data-raw/synthetic_examples.R builds the
+# files and objects from a heat transport model and invented weather, so no
+# field measurements ship with the package.
 
 #' Example heat pulse data
 #'
-#' A parsed heat pulse dataset covering a 10-day window (2024-11-01 to
-#' 2024-11-10, UTC) from a single ICT SFM1 sap flow sensor deployed on a
+#' A synthetic heat pulse dataset covering a 10-day window (2024-11-01 to
+#' 2024-11-10) laid out like a single ICT SFM1 sap flow sensor on a
 #' *Eucalyptus marginata* (jarrah) tree near Perth, Western Australia. It is the
 #' object returned by [read_heat_pulse()] applied to the bundled raw file
-#' `Sample_HeatPulse_Data.txt` (see [sapfluxr_example_files]), and is intended
+#' `Sample_HeatPulse_Data.txt.gz` (see [sapfluxr_example_files]), and is intended
 #' for examples, vignettes, and testing the downstream pipeline (heat pulse
 #' velocity, corrections, sDMA, flux density, aggregation).
 #'
-#' Pulses are recorded every 30 minutes. The window contains one gap in the
-#' pulse sequence, which the importer flags and back-fills with a placeholder
-#' row, so the dataset also demonstrates gap detection.
+#' Pulses are recorded every 30 minutes. The temperature traces were generated
+#' from the heat conduction and convection equation for a finite heat pulse
+#' (Marshall 1958) with a known heat velocity for every pulse, small needle
+#' misalignments, a drifting stem temperature and thermistor noise. The outer
+#' sensor follows a daily cycle driven by the example weather, with two calm,
+#' humid nights of zero flow; the inner sensor sits in heartwood. The window
+#' contains one gap in the pulse sequence, which the importer flags and
+#' back-fills with a placeholder row, so the dataset also demonstrates gap
+#' detection.
 #'
 #' @format A list of class `heat_pulse_data` with the elements:
 #' \describe{
@@ -36,9 +42,8 @@
 #'     (logical) and any issues or warnings.}
 #' }
 #'
-#' @source A 10-day slice of unpublished thesis field data (G. Joyce),
-#'   *Eucalyptus marginata*, Perth, Western Australia. Raw temperatures only;
-#'   no derived ratios.
+#' @source Synthetic, built by `data-raw/synthetic_examples.R` in the package
+#'   sources. Raw temperatures only; no derived ratios.
 #'
 #' @seealso [example_weather], [sapfluxr_example_files], [read_heat_pulse()]
 #'
@@ -50,8 +55,8 @@
 
 #' Example meteorological data
 #'
-#' Ten days of weather-station observations (2024-11-01 to 2024-11-10, local
-#' time) recorded near the [example_heat_pulse] sap flow sensor, at 10-minute
+#' Ten days of synthetic weather-station records (2024-11-01 to 2024-11-10,
+#' local time) for the [example_heat_pulse] sap flow sensor, at 10-minute
 #' intervals. It is the object returned by [read_weather()] applied to the
 #' bundled raw file `Sample_Meteorological_Data.txt` (see
 #' [sapfluxr_example_files]), and pairs with [example_heat_pulse] for
@@ -69,8 +74,8 @@
 #'   \item{pressure_kpa}{Atmospheric pressure (kPa).}
 #' }
 #'
-#' @source A 10-day slice of weather observations accompanying the thesis field
-#'   data (G. Joyce), Perth, Western Australia.
+#' @source Synthetic: invented spring weather for Perth, Western Australia,
+#'   built by `data-raw/synthetic_examples.R` in the package sources.
 #'
 #' @seealso [example_heat_pulse], [sapfluxr_example_files], [read_weather()]
 #'
@@ -83,19 +88,20 @@
 #' Bundled raw example files
 #'
 #' In addition to the loaded objects [example_heat_pulse] and [example_weather],
-#' the package ships the original raw files they are built from in its
+#' the package ships the raw files they are read from in its
 #' `extdata` directory, so the full import workflow can be demonstrated from
-#' scratch. Reach them with [system.file()]:
+#' scratch. Every file is synthetic: no values come from field measurements.
+#' Reach them with [system.file()]:
 #'
 #' \describe{
-#'   \item{`Sample_HeatPulse_Data.txt`}{Raw ICT "current" format heat pulse
-#'     export (single-line JSON of raw probe temperatures). Read with
+#'   \item{`Sample_HeatPulse_Data.txt.gz`}{Raw ICT "current" format heat pulse
+#'     export (single-line JSON of raw probe temperatures), gzipped. Read with
 #'     [read_heat_pulse()].}
 #'   \item{`Sample_Meteorological_Data.txt`}{Raw weather-station CSV (air
 #'     temperature, relative humidity, atmospheric pressure). Read with
 #'     [read_weather()] (`tz = "Australia/Perth"`).}
-#'   \item{`Sample_Wood_Config.yml`}{An example wood/tree/site configuration for
-#'     *Eucalyptus marginata*, including wood properties, sapwood and tree
+#'   \item{`Sample_Wood_Config.yml`}{An invented wood/tree/site configuration
+#'     for *Eucalyptus marginata*, including wood properties, sapwood and tree
 #'     measurements, wound-correction parameters, and site location.}
 #'   \item{`Sample_SFM1_Summary.csv`}{A synthetic ICT SFM1 logger-summary export
 #'     (processed pulses with no raw traces), built to reproduce the structure and
@@ -110,11 +116,11 @@
 #'     [read_series()].}
 #'   \item{`Sample_SoilMoisture_Data.csv`}{The same layout for one soil moisture
 #'     series. Read with [read_series()] (`variable = "soil_moisture"`).}
-#'   \item{`Sample_Vine_7mm.csv`}{Eight night-time heat pulses from a grapevine,
-#'     recorded at about 3 Hz by an ICT logger with needles 7 mm from the heater,
-#'     exported by the ICT Sap Flow Tool (July 2013).
-#'     Used to estimate thermal diffusivity from zero-flow peak times. Read with
-#'     [read_heat_pulse()].}
+#'   \item{`Sample_Vine_7mm.csv`}{Eight synthetic night-time heat pulses laid
+#'     out like an ICT Sap Flow Tool export from a grapevine, sampled at 3 Hz
+#'     with needles 7 mm from the heater (thermal diffusivity 0.0045 cm^2^
+#'     s^-1^, slight reverse flow). Used to estimate thermal diffusivity from
+#'     zero-flow peak times. Read with [read_heat_pulse()].}
 #'   \item{`Sample_Implexx_TOA5.dat`}{A synthetic Campbell Scientific TOA5 file
 #'     laid out like an Edaphic export of two Implexx IX-SF30 probes, with
 #'     weather and soil columns. Velocities follow a known diurnal pattern; no
@@ -125,7 +131,7 @@
 #'
 #' @examples
 #' hp_file <- system.file(
-#'   "extdata", "Sample_HeatPulse_Data.txt",
+#'   "extdata", "Sample_HeatPulse_Data.txt.gz",
 #'   package = "sapfluxr"
 #' )
 #' hp <- read_heat_pulse(hp_file)

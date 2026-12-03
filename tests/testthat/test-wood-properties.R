@@ -76,11 +76,38 @@ test_that("load_wood_properties() respects tree_overrides", {
 test_that("load_wood_properties() handles both overrides and tree_overrides", {
   wood <- load_wood_properties("pine",
                                overrides = list(thermal_diffusivity_default_cm2_s = 0.003),
-                               tree_overrides = list(dbh = 50, sapwood_area = 200))
+                               tree_overrides = list(dbh = 50, bark_thickness_dbh = 1,
+                                                     sapwood_thickness = 3))
 
   expect_equal(wood$wood_constants$thermal_diffusivity_default_cm2_s, 0.003)
   expect_equal(wood$tree_measurements$dbh, 50)
-  expect_equal(wood$tree_measurements$sapwood_area, 200)
+  expect_equal(wood$derived_properties$sapwood_area_cm2, pi * (24^2 - 21^2))
+})
+
+test_that("the sapwood area is calculated from the tree measurements", {
+  path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  wood <- load_wood_properties(path)
+  # DBH 47.3 cm, bark 1.1 cm, sapwood 2 cm: pi * (22.55^2 - 20.55^2)
+  expect_equal(wood$derived_properties$sapwood_area_cm2, 270.8, tolerance = 1e-4)
+
+  probe <- load_probe_config("symmetrical")
+  areas <- calc_sapwood_areas(dbh = 47.3, bark_thickness_dbh = 1.1,
+                              bark_thickness_probe = 0.5, sapwood_thickness = 2,
+                              probe_config = probe)
+  expect_equal(wood$derived_properties$sapwood_area_cm2, areas$total_sapwood_area_cm2)
+
+  # A sapwood area typed into an older YAML file is ignored.
+  wood2 <- load_wood_properties("eucalyptus",
+                                tree_overrides = list(dbh = 50, bark_thickness_dbh = 1,
+                                                      sapwood_thickness = 3,
+                                                      sapwood_area = 999))
+  expect_null(wood2$tree_measurements$sapwood_area)
+  expect_equal(wood2$derived_properties$sapwood_area_cm2, pi * (24^2 - 21^2))
+
+  # Sapwood reaching the pith: the whole stem inside the bark.
+  expect_equal(tree_sapwood_area(list(dbh = 10, bark_thickness_dbh = 1,
+                                      sapwood_thickness = 6)), pi * 16)
+  expect_null(tree_sapwood_area(list(dbh = 50, sapwood_thickness = 3)))
 })
 
 test_that("WoodProperties object has new structure with required sections", {
@@ -196,7 +223,7 @@ test_that("Tree measurements can be NULL (optional)", {
   expect_type(wood$tree_measurements, "list")
   expect_null(wood$tree_measurements$dbh)
   expect_null(wood$tree_measurements$sapwood_depth)
-  expect_null(wood$tree_measurements$sapwood_area)
+  expect_null(wood$derived_properties$sapwood_area_cm2)
 })
 
 test_that("Quality thresholds have sensible defaults", {

@@ -15,7 +15,10 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height
 sapfluxr takes heat pulse sap flow data from the logger file to tree water use.
 This vignette runs the whole analysis on ten days of data from one jarrah
 (*Eucalyptus marginata*) tree near Perth, Western Australia. The data ship
-with the package. Each step is covered in more detail in its own vignette.
+with the package. They are synthetic: the temperature traces were generated
+from the heat transport equations, with invented weather, so they behave like
+a real record without coming from one. Each step is covered in more detail in
+its own vignette.
 
 ```{r setup}
 library(sapfluxr)
@@ -36,7 +39,7 @@ site's local *standard* time, which for Perth is UTC+8 all year.
 tz <- site_standard_tz("Australia/Perth")
 tz
 
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)

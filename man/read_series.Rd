@@ -35,7 +35,9 @@ timestamps.}
 \value{
 A long \code{tibble} with columns \code{datetime}, \code{series}, \code{variable},
 \code{value}, and \code{unit}, ordered by \code{series} then \code{datetime}, with attributes
-\code{"column_mapping"} (when mapped via preset/\code{col_map}) and \code{"sapfluxr_call"}.
+\code{"column_mapping"} (when mapped via preset/\code{col_map}), \code{"default_clock"}
+(\code{"UTC"} for TOMST files, whose loggers record UTC, otherwise \code{"local"})
+and \code{"sapfluxr_call"}.
 }
 \description{
 Reads auxiliary time series such as dendrometer or soil moisture records into

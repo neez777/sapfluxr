@@ -39,7 +39,7 @@ compare_methods_enhanced <- function(vh_corrected,
                                      sensor_position = "outer",
                                      try_quadratic = TRUE,
                                      velocity_col = "Vh_cm_hr",
-                                     verbose = TRUE,
+                                     verbose = FALSE,
                                      ...) {
   say <- function(...) if (verbose) cat(...)
 

@@ -20,12 +20,13 @@ golden_stage <- function(name) {
 
 # The wood and probe objects the fixtures were recorded with.
 golden_wood <- function() {
-  path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-  wood <- NULL
-  utils::capture.output(suppressMessages(
-    wood <- calculate_wood_properties(load_wood_properties(path))
+  # The real tree the fixtures were recorded with; the shipped example tree is
+  # invented, so this copy stays with the (build-ignored) golden fixtures.
+  path <- testthat::test_path("fixtures", "golden", "legacy_wood_config.yml")
+  testthat::skip_if_not(file.exists(path), "golden wood configuration not available")
+  suppressMessages(suppressWarnings(
+    calculate_wood_properties(load_wood_properties(path))
   ))
-  wood
 }
 
 golden_sapflow <- function(weather = FALSE) {

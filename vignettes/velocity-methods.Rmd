@@ -22,7 +22,7 @@ method suits a different range of flows.
 library(sapfluxr)
 example_file <- function(name) system.file("extdata", name, package = "sapfluxr")
 tz <- site_standard_tz("Australia/Perth")
-pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt")) |>
+pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz) |>
   trim_to_days(from = "2024-11-02", to = "2024-11-04", tz = tz)
 x <- sapflow(pulses = pulses, probe = "symmetrical",
@@ -34,7 +34,7 @@ x <- sapflow(pulses = pulses, probe = "symmetrical",
 | Method | Uses | Best for |
 |---|---|---|
 | `HRM` | ratio of the downstream to upstream rise, 60 to 100 s after the pulse (Burgess et al. 2001) | low and reverse flow, up to about 10 to 15 cm hr^-1^ |
-| `MHR` | ratio of the maximum downstream and upstream rises (Lopez et al. 2021) | moderate to high flow |
+| `MHR` | ratio of the maximum downstream and upstream rises (Lopez-Bernal et al. 2010) | moderate to high flow |
 | `Tmax_Coh` | time to the downstream peak, for an instantaneous pulse (Cohen et al. 1981) | high flow |
 | `Tmax_Klu` | time to the downstream peak, allowing for the pulse length (Kluitenberg & Ham 2004) | high flow |
 
@@ -108,8 +108,9 @@ and the probe, or you can give them to `calc_velocity(k = , probe_spacing = )`.
 At zero flow, heat spreads by conduction alone. The time to the peak rise then
 depends only on k and the needle distance, so knowing one gives the other.
 `estimate_from_tmax()` does this for pulses near zero-flow anchors. These
-traces come from a grapevine whose needles were 7 mm from the heater, logged
-at night, when the vine was not transpiring:
+synthetic traces imitate a grapevine with needles 7 mm from the heater, logged
+at night, when the vine was not transpiring (they were generated with k =
+0.0045 cm^2^ s^-1^, so the estimate should come back close to that):
 
 ```{r tmax-estimate}
 vine <- read_heat_pulse(example_file("Sample_Vine_7mm.csv"))
@@ -136,9 +137,14 @@ measure moderate to high flow. Use HRM for the rest.
 
 ## References
 
-Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-Cohen Y. et al. (1981) Plant, Cell and Environment 4, 391-397.
-Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology 126,
-169-173.
-Lopez J.G. et al. (2021) Plant and Soil 469, 503-523.
-Savitzky A. & Golay M.J.E. (1964) Analytical Chemistry 36, 1627-1639.
+Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H. & Bleby T.M. (2001) An improved heat pulse method to measure low and reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598. <https://doi.org/10.1093/treephys/21.9.589>
+
+Cohen Y., Fuchs M. & Green G.C. (1981) Improvement of the heat pulse method for determining sap flow in trees. *Plant, Cell & Environment* 4, 391-397. <https://doi.org/10.1111/j.1365-3040.1981.tb02117.x>
+
+Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow with the heat pulse method. *Agricultural and Forest Meteorology* 126, 169-173. <https://doi.org/10.1016/j.agrformet.2004.05.008>
+
+Lopez-Bernal A., Alcantara E., Testi L. & Villalobos F.J. (2010) Spatial sap flow and xylem anatomical characteristics in olive trees under different irrigation regimes. *Tree Physiology* 30, 1536-1544. <https://doi.org/10.1093/treephys/tpq095>
+
+Marshall D.C. (1958) Measurement of sap flow in conifers by heat transport. *Plant Physiology* 33, 385-396. <https://doi.org/10.1104/pp.33.6.385>
+
+Savitzky A. & Golay M.J.E. (1964) Smoothing and differentiation of data by simplified least squares procedures. *Analytical Chemistry* 36, 1627-1639. <https://doi.org/10.1021/ac60214a047>

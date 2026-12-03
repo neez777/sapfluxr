@@ -662,19 +662,23 @@ as_wood <- function(wood) {
 #'
 #' Calculates dry density, moisture content, the sap flux conversion factor
 #' and the measured thermal diffusivity from the wood measurements, if that
-#' has not been done. Wood without the measurements is returned unchanged.
+#' has not been done, and the sapwood area from the DBH, the bark thickness at
+#' DBH and the sapwood thickness (`derived_properties$sapwood_area_cm2`, `NULL`
+#' when they are missing). Wood without the measurements keeps the rest unset.
 #'
 #' @param wood A `WoodProperties` object.
 #' @return The `WoodProperties` object.
 #' @keywords internal
 #' @noRd
 derive_wood <- function(wood) {
-  if (!is.null(wood$derived_properties$sap_flux_conversion_factor)) return(wood)
-  derived <- NULL
-  utils::capture.output(suppressMessages(suppressWarnings(
-    derived <- tryCatch(calculate_wood_properties(wood), error = function(e) NULL)
-  )))
-  derived %||% wood
+  if (is.null(wood$derived_properties$sap_flux_conversion_factor)) {
+    derived <- suppressMessages(suppressWarnings(
+      tryCatch(calculate_wood_properties(wood), error = function(e) NULL)
+    ))
+    wood <- derived %||% wood
+  }
+  wood$derived_properties$sapwood_area_cm2 <- tree_sapwood_area(wood$tree_measurements)
+  wood
 }
 
 #' Work out the site location and time zone

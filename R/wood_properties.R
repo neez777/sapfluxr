@@ -40,7 +40,6 @@ get_hardcoded_wood_defaults <- function(config_name = "generic_sw") {
         bark_thickness_dbh = NULL,
         bark_thickness_probe = NULL,
         sapwood_thickness = NULL,
-        sapwood_area = NULL,
         heartwood_radius = NULL
       ),
       quality_thresholds = list(
@@ -75,7 +74,6 @@ get_hardcoded_wood_defaults <- function(config_name = "generic_sw") {
         bark_thickness_dbh = NULL,
         bark_thickness_probe = NULL,
         sapwood_thickness = NULL,
-        sapwood_area = NULL,
         heartwood_radius = NULL
       ),
       quality_thresholds = list(
@@ -110,7 +108,6 @@ get_hardcoded_wood_defaults <- function(config_name = "generic_sw") {
         bark_thickness_dbh = NULL,
         bark_thickness_probe = NULL,
         sapwood_thickness = NULL,
-        sapwood_area = NULL,
         heartwood_radius = NULL
       ),
       quality_thresholds = list(
@@ -239,7 +236,6 @@ WoodProperties <- R6::R6Class(
           bark_thickness_dbh = NULL,
           bark_thickness_probe = NULL,
           sapwood_thickness = NULL,
-          sapwood_area = NULL,
           heartwood_radius = NULL
         )
       } else {
@@ -294,7 +290,8 @@ WoodProperties <- R6::R6Class(
           cfw_J_kg_K = NULL,
           thermal_diffusivity_actual_cm2_s = NULL,
           thermal_diffusivity_correction_factor = NULL,
-          sap_flux_conversion_factor = NULL
+          sap_flux_conversion_factor = NULL,
+          sapwood_area_cm2 = NULL
         )
       } else {
         self$derived_properties <- derived_properties
@@ -452,7 +449,7 @@ WoodProperties <- R6::R6Class(
           cat("  Sap flux conversion factor (Z):", sprintf("%.4f", deriv$sap_flux_conversion_factor), "\n")
         }
       } else {
-        cat("  (Not yet calculated - run calculate_wood_properties())\n")
+        cat("  (None: the wood measurements are needed to calculate them)\n")
       }
       cat("\n")
 
@@ -470,9 +467,8 @@ WoodProperties <- R6::R6Class(
         cat("  Sapwood depth:", tree$sapwood_thickness, "cm\n")
         has_tree <- TRUE
       }
-      if (!is.null(tree$sapwood_area)) {
-        cat("  Sapwood area:", tree$sapwood_area, "cm^2\n")
-        has_tree <- TRUE
+      if (!is.null(deriv$sapwood_area_cm2)) {
+        cat("  Sapwood area (calculated):", sprintf("%.1f cm^2", deriv$sapwood_area_cm2), "\n")
       }
       if (!has_tree) {
         cat("  (None specified)\n")
@@ -575,24 +571,24 @@ WoodProperties <- R6::R6Class(
 #' @param tree_overrides Named list of tree measurement parameters to override.
 #'   For example: list(dbh = 45.2, sapwood_thickness = 3.2)
 #'
-#' @return WoodProperties R6 object
+#' @return WoodProperties R6 object. When the wood measurements allow it (core
+#'   weights and volume, or dry and fresh densities), `derived_properties` holds
+#'   the moisture content, densities, measured thermal diffusivity and the Y and
+#'   Z factors.
 #'
 #' @examples
-#' \dontrun{
-#' # Load default generic softwood properties
+#' # The default generic softwood
 #' wood <- load_wood_properties()
 #'
-#' # Load eucalyptus properties
-#' wood <- load_wood_properties("eucalyptus")
-#'
-#' # Load with overrides
+#' # A bundled preset with a constant and a tree measurement changed
 #' wood <- load_wood_properties("eucalyptus",
-#'                              overrides = list(thermal_diffusivity = 0.0015),
-#'                              tree_overrides = list(dbh = 45.2))
+#'   overrides = list(thermal_diffusivity_default_cm2_s = 0.0015),
+#'   tree_overrides = list(dbh = 45.2))
+#' wood$tree_measurements$dbh
 #'
-#' # Load custom YAML file
-#' wood <- load_wood_properties("path/to/my_tree.yaml")
-#' }
+#' # Your own YAML file, here the bundled example tree
+#' path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+#' wood <- load_wood_properties(path)
 #'
 #' @family wood property functions
 #' @export
@@ -704,7 +700,6 @@ load_wood_properties <- function(config_name = NULL,
       bark_thickness_dbh = NULL,
       bark_thickness_probe = NULL,
       sapwood_thickness = NULL,
-      sapwood_area = NULL,
       heartwood_radius = NULL
     )
   }
@@ -731,6 +726,9 @@ load_wood_properties <- function(config_name = NULL,
   if (!is.null(tree_overrides)) {
     tree_meas <- utils::modifyList(tree_meas, tree_overrides)
   }
+  # The sapwood area is calculated from the other measurements (derive_wood()),
+  # so a value in an older YAML file is ignored.
+  tree_meas$sapwood_area <- NULL
 
   # Extract wound correction
   wound_corr <- config_data$wound_correction
@@ -770,7 +768,8 @@ load_wood_properties <- function(config_name = NULL,
       cfw_J_kg_K = NULL,
       thermal_diffusivity_actual_cm2_s = NULL,
       thermal_diffusivity_correction_factor = NULL,
-      sap_flux_conversion_factor = NULL
+      sap_flux_conversion_factor = NULL,
+      sapwood_area_cm2 = NULL
     )
   }
 
@@ -789,6 +788,8 @@ load_wood_properties <- function(config_name = NULL,
     yaml_data = config_data
   )
 
-  return(wood_config)
+  # Calculate moisture content, densities, the measured thermal diffusivity and
+  # the Y and Z factors when the wood measurements allow it.
+  derive_wood(wood_config)
 }
 

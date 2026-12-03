@@ -155,8 +155,9 @@
 #' }
 #'
 #' @references
-#' Hatton, T.J., Catchpole, E.A., & Vertessy, R.A. (1990). Integration of
-#' sapflow velocity to estimate plant water use. Tree Physiology, 6, 201-209.
+#' Hatton T.J., Catchpole E.A. & Vertessy R.A. (1990) Integration of sapflow
+#'   velocity to estimate plant water use. *Tree Physiology* 6, 201-209.
+#'   \doi{10.1093/treephys/6.2.201}
 #'
 #' @seealso \code{\link{calc_sap_flux}}
 #'
@@ -209,7 +210,7 @@ calc_sapwood_areas <- function(dbh,
     warning("Tree has no heartwood (sapwood extends to pith)")
   }
 
-  total_sapwood_area_cm2 <- pi * (cambium_radius_cm^2 - heartwood_radius_cm^2)
+  total_sapwood_area_cm2 <- sapwood_annulus_area(cambium_radius_cm, actual_sapwood_cm)
 
   # ── Probe landmark depths from cambium (cm) ──────────────────────────────────
   landmarks         <- probe_sensor_depths(probe_config, bark_thickness_probe)
@@ -457,12 +458,14 @@ calc_sapwood_areas <- function(dbh,
 #' }
 #'
 #' @references
-#' Hatton, T.J., Catchpole, E.A., & Vertessy, R.A. (1990). Integration of
-#' sapflow velocity to estimate plant water use. Tree Physiology, 6, 201-209.
+#' Hatton T.J., Catchpole E.A. & Vertessy R.A. (1990) Integration of sapflow
+#'   velocity to estimate plant water use. *Tree Physiology* 6, 201-209.
+#'   \doi{10.1093/treephys/6.2.201}
 #'
-#' Pausch, R.C., Grote, E.E., & Dawson, T.E. (2000). Estimating water use by
-#' sugar maple trees: considerations when using heat-pulse methods in trees
-#' with deep functional sapwood. Tree Physiology, 20, 217-227.
+#' Pausch R.C., Grote E.E. & Dawson T.E. (2000) Estimating water use by sugar
+#'   maple trees: considerations when using heat-pulse methods in trees with
+#'   deep functional sapwood. *Tree Physiology* 20, 217-227.
+#'   \doi{10.1093/treephys/20.4.217}
 #'
 #' @seealso \code{\link{calc_sapwood_areas}}
 #'
@@ -616,4 +619,43 @@ probe_sensor_depths <- function(probe_config, bark_thickness_probe) {
   )
   attr(depths, "spacer_cm") <- spacer_mm / 10
   depths
+}
+
+#' Area of the conducting sapwood annulus
+#'
+#' @param cambium_radius_cm Stem radius inside the bark (cm).
+#' @param sapwood_thickness Radial sapwood thickness (cm). Sapwood thicker
+#'   than the cambium radius reaches the pith.
+#' @return Sapwood area (cm^2).
+#' @keywords internal
+#' @noRd
+sapwood_annulus_area <- function(cambium_radius_cm, sapwood_thickness) {
+  heartwood_radius_cm <- max(0, cambium_radius_cm - sapwood_thickness)
+  pi * (cambium_radius_cm^2 - heartwood_radius_cm^2)
+}
+
+#' Sapwood area from the tree measurements
+#'
+#' The conducting sapwood is the annulus between the cambium (DBH / 2 minus
+#' the bark thickness at DBH) and the heartwood boundary (the cambium radius
+#' minus the sapwood thickness), as in `calc_sapwood_areas()`.
+#'
+#' @param tree The `tree_measurements` list of a wood configuration.
+#' @return Sapwood area (cm^2), or `NULL` when the DBH, the bark thickness at
+#'   DBH or the sapwood thickness is missing or not usable.
+#' @keywords internal
+#' @noRd
+tree_sapwood_area <- function(tree) {
+  value <- function(v) {
+    if (is.numeric(v) && length(v) == 1 && is.finite(v)) as.numeric(v) else NA_real_
+  }
+  dbh <- value(tree$dbh)
+  bark <- value(tree$bark_thickness_dbh)
+  sapwood <- value(tree$sapwood_thickness)
+  if (anyNA(c(dbh, bark, sapwood)) || dbh <= 0 || bark < 0 || sapwood <= 0) {
+    return(NULL)
+  }
+  cambium_radius_cm <- dbh / 2 - bark
+  if (cambium_radius_cm <= 0) return(NULL)
+  sapwood_annulus_area(cambium_radius_cm, sapwood)
 }

@@ -18,6 +18,10 @@ utils::globalVariables(c(
   "rise_c",
   "secondary",
   "sensor_position",
+  "start_s",
+  "end_s",
+  "window",
+  "label",
   "stage",
   "time_s",
   "timestamp",
@@ -49,9 +53,21 @@ utils::globalVariables(c(
 #' @return Depends on `what`:
 #'   - `"velocity"`: a tibble with columns `datetime`, `pulse_id`, `method`,
 #'     `sensor_position`, `value` (cm/hr), and `quality_flag`.
-#'   - `"pulse"`: a tibble with columns `time_s` (seconds since heat pulse),
-#'     `needle`, `sensor_position`, `direction`, and `rise_c` (degrees C),
-#'     carrying the selected pulse identifier in attribute `"pulse_id"`.
+#'   - `"pulse"`: a tibble with columns `time_s` (seconds since the heat
+#'     pulse; 0 is the last sample before it), `needle`, `sensor_position`,
+#'     `direction`, and `rise_c` (degrees C above the pre-pulse baseline the
+#'     analysis used). Attributes: `"pulse_id"`, `"datetime"` (time of the
+#'     pulse), `"baseline_method"`, `"windows"` (a tibble of
+#'     `sensor_position`, `window`, `start_s` and `end_s` for the pre-pulse
+#'     baseline and the HRM window) and `"markers"` (a tibble of
+#'     `sensor_position`, `direction`, `time_s`, `rise_c`, `methods`,
+#'     `smoothing` and `label`, one row per sensor and direction, for the
+#'     peak rise MHR and Tmax use: both take the downstream peak, and MHR
+#'     also the upstream peak; `methods` names the methods that use it).
+#'     With Savitzky-Golay smoothing, the peaks of the smoothed trace that
+#'     the `_SG` methods use are added with `smoothing = "sg"`, their times
+#'     found between samples. Windows and markers come from
+#'     [calc_velocity()], so they are empty before it has run.
 #'   - `"zero_flow"`: a list with `series` (tibble of `datetime` and `value`
 #'     in cm/hr), `anchors` (tibble of zero-flow anchors), and `breaks` (`Date`
 #'     vector of segment boundaries).
@@ -162,6 +178,11 @@ velocity_plot_data <- function(
 
 #' Prepare single heat-pulse trace plot data
 #'
+#' Times and the pre-pulse baseline follow the velocity calculation exactly:
+#' t = 0 is the last pre-pulse sample, and each needle's rise is measured from
+#' the baseline method the analysis used. The calculation windows and peak
+#' times recorded by `calc_velocity()` are attached as attributes.
+#'
 #' @keywords internal
 #' @noRd
 pulse_plot_data <- function(x, pulse_id = NULL) {
@@ -196,14 +217,22 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
 
   sub <- meas[meas$pulse_id == pulse_id, , drop = FALSE]
   sub <- sub[order(sub$datetime), , drop = FALSE]
+  n <- nrow(sub)
 
-  pre_pulse <- config_value(x, "pulse.pre_pulse_seconds")
-  if (is.null(pre_pulse) || is.na(pre_pulse)) {
-    pre_pulse <- 30
+  # As in the velocity kernel: sampling interval from the time steps, the
+  # pre-pulse period as a row count, and t = 0 at the last pre-pulse row.
+  steps <- diff(as.numeric(sub$datetime))
+  interval <- if (length(steps) > 0L && any(steps > 0, na.rm = TRUE)) {
+    stats::median(steps[steps > 0], na.rm = TRUE)
+  } else {
+    1
   }
-  time_s <- as.numeric(
-    difftime(sub$datetime, sub$datetime[1L], units = "secs")
-  ) - pre_pulse
+  pre_pulse <- config_value(x, "pulse.pre_pulse_seconds", default = 30)
+  pre_pulse_rows <- max(1L, round(pre_pulse / interval))
+  time_s <- (seq_len(n) - pre_pulse_rows) * interval
+
+  baseline_method <- x$tree$velocity_parameters$baseline %||%
+    config_value(x, "baseline.method", default = "mean_30s")
 
   needles <- c("do", "uo", "di", "ui")
   sensor_map <- c(do = "outer", uo = "outer", di = "inner", ui = "inner")
@@ -218,17 +247,15 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
     stop("No thermistor columns (do, uo, di, ui) found.", call. = FALSE)
   }
 
-  pre_idx <- !is.na(time_s) & time_s < 0
-  n <- nrow(sub)
-  rise_list <- lapply(present, function(nd) {
-    vals <- sub[[nd]]
-    baseline <- if (any(pre_idx & !is.na(vals))) {
-      mean(vals[pre_idx], na.rm = TRUE)
-    } else {
-      NA_real_
-    }
-    vals - baseline
-  })
+  baselines <- if (all(needles %in% names(sub))) {
+    calculate_baseline(sub, pre_pulse_rows, method = baseline_method,
+                       sampling_interval = interval)
+  } else {
+    pre_idx <- seq_len(min(pre_pulse_rows, n))
+    stats::setNames(lapply(present, function(nd) mean(sub[[nd]][pre_idx], na.rm = TRUE)),
+                    present)
+  }
+  rise_list <- lapply(present, function(nd) sub[[nd]] - baselines[[nd]])
 
   out <- tibble::tibble(
     time_s = rep(time_s, times = length(present)),
@@ -237,8 +264,138 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
     direction = rep(unname(dir_map[present]), each = n),
     rise_c = unlist(rise_list, use.names = FALSE)
   )
+
+  sensors <- unique(out$sensor_position)
+  baseline_s <- if (identical(baseline_method, "mean_3s")) {
+    config_value(x, "baseline.short_window_seconds", default = 3)
+  } else {
+    pre_pulse
+  }
+  windows <- tibble::tibble(
+    sensor_position = sensors,
+    window = "Pre-pulse baseline",
+    start_s = -baseline_s,
+    end_s = 0
+  )
+  markers <- tibble::tibble(
+    sensor_position = character(), direction = character(),
+    time_s = numeric(), rise_c = numeric(), methods = character(),
+    smoothing = character(), label = character()
+  )
+
+  vel <- x$velocity
+  if (is.data.frame(vel) && nrow(vel) > 0L) {
+    v <- vel[vel$pulse_id == pulse_id & vel$sensor_position %in% sensors, ,
+             drop = FALSE]
+    col <- function(name) if (name %in% names(v)) v[[name]] else rep(NA_real_, nrow(v))
+    hrm <- v$method == "HRM" & !is.na(col("hrm_window_start_sec"))
+    if (any(hrm)) {
+      windows <- rbind(windows, tibble::tibble(
+        sensor_position = v$sensor_position[hrm],
+        window = "HRM",
+        start_s = col("hrm_window_start_sec")[hrm],
+        end_s = col("hrm_window_end_sec")[hrm]
+      ))
+    }
+    # MHR and Tmax take the downstream peak from the same sample of the raw
+    # trace, and MHR also takes the upstream peak, so each sensor has one
+    # peak per direction. The smoothed (_SG) variants have their own peaks,
+    # added below.
+    # The C++ kernels count peak times from a zero-based row index, so the
+    # first sample after the pulse is 0 s there but `interval` s on this axis
+    # (and in the HRM window). Shift the peaks onto this axis so each marker
+    # sits on the sample the kernel picked.
+    is_sg <- grepl("_SG$", v$method)
+    raw <- !is_sg
+    peak_times <- list(
+      downstream = ifelse(grepl("^MHR", v$method), col("mhr_downstream_peak_sec"),
+                          ifelse(grepl("^Tmax", v$method),
+                                 col("tmax_peak_time_sec"), NA_real_)),
+      upstream = ifelse(grepl("^MHR", v$method), col("mhr_upstream_peak_sec"),
+                        NA_real_)
+    )
+    for (s in sensors) {
+      for (d in names(peak_times)) {
+        rows <- raw & v$sensor_position == s & !is.na(peak_times[[d]])
+        if (!any(rows)) next
+        t_peak <- peak_times[[d]][rows][[1L]] + interval
+        on_trace <- out$sensor_position == s & out$direction == d
+        at <- which(on_trace & abs(out$time_s - t_peak) < interval / 2)
+        markers <- rbind(markers, tibble::tibble(
+          sensor_position = s,
+          direction = d,
+          time_s = t_peak,
+          rise_c = if (length(at) > 0L) out$rise_c[at[[1L]]] else NA_real_,
+          methods = paste(sort(unique(v$method[rows])), collapse = ", "),
+          smoothing = "none",
+          label = if (d == "downstream") "Downstream peak" else "Upstream peak"
+        ))
+      }
+    }
+
+    # The smoothed methods find each peak on the Savitzky-Golay smoothed
+    # trace, between samples. All of them use the downstream peak; only
+    # MHR_SG uses the upstream one. The rise at the peak is read from the
+    # smoothed trace, using the same parabola through the three samples
+    # around the peak that located it.
+    sg <- x$tree$velocity_parameters$sg
+    if (any(is_sg) && is.list(sg) && !is.null(sg$window_s) && !is.null(sg$order)) {
+      coefs <- sg_coefficients(sg_window_points(sg$window_s, interval, sg$order),
+                               sg$order)
+      smoothed <- lapply(rise_list, smooth_after_pulse,
+                         pre_pulse_rows = pre_pulse_rows, coefs = coefs)
+      names(smoothed) <- present
+      sg_times <- list(downstream = col("tm_down_sec"),
+                       upstream = ifelse(grepl("^MHR", v$method), col("tm_up_sec"),
+                                         NA_real_))
+      for (s in sensors) {
+        for (d in names(sg_times)) {
+          rows <- is_sg & v$sensor_position == s & !is.na(sg_times[[d]])
+          if (!any(rows)) next
+          t_peak <- sg_times[[d]][rows][[1L]] + interval
+          nd <- names(sensor_map)[sensor_map == s & dir_map == d]
+          y <- if (nd %in% present) smoothed[[nd]] else NULL
+          markers <- rbind(markers, tibble::tibble(
+            sensor_position = s,
+            direction = d,
+            time_s = t_peak,
+            rise_c = if (is.null(y)) NA_real_ else
+              value_between_samples(y, t_peak / interval + pre_pulse_rows),
+            methods = paste(sort(unique(v$method[rows])), collapse = ", "),
+            smoothing = "sg",
+            label = if (d == "downstream") "Downstream peak (SG)" else
+              "Upstream peak (SG)"
+          ))
+        }
+      }
+    }
+  }
+
   attr(out, "pulse_id") <- pulse_id
+  attr(out, "datetime") <- sub$datetime[min(pre_pulse_rows, n)]
+  attr(out, "baseline_method") <- baseline_method
+  attr(out, "windows") <- windows
+  attr(out, "markers") <- markers
   out
+}
+
+#' Value of a sampled curve between samples
+#'
+#' Evaluates the parabola through the three samples nearest `pos`, the same
+#' parabola `refine_peak_time()` fits to locate a peak between samples.
+#'
+#' @param y Numeric vector of samples.
+#' @param pos Position as a fractional 1-based index into `y`.
+#' @return Numeric scalar, or `NA` when `pos` is outside `y`.
+#' @keywords internal
+#' @noRd
+value_between_samples <- function(y, pos) {
+  i <- round(pos)
+  if (!is.finite(pos) || i < 1L || i > length(y)) return(NA_real_)
+  if (i < 2L || i >= length(y) || !all(is.finite(y[i + -1:1]))) return(y[[i]])
+  delta <- pos - i
+  y[[i]] + delta * (y[[i + 1L]] - y[[i - 1L]]) / 2 +
+    delta^2 * (y[[i + 1L]] - 2 * y[[i]] + y[[i - 1L]]) / 2
 }
 
 #' Prepare zero-flow diagnostic plot data
@@ -512,10 +669,14 @@ plot.sapflow <- function(x, ...) {
 
 #' Plot a single heat-pulse temperature trace
 #'
-#' Displays the post-pulse temperature rise (degrees C) for downstream and
-#' upstream thermistors at the outer and inner radial positions, marking the
-#' heat-pulse onset at 0 s and shading the Heat Ratio Method (HRM) averaging
-#' window.
+#' Displays the temperature rise (degrees C) above the pre-pulse baseline for
+#' the downstream and upstream thermistors at the outer and inner radial
+#' positions. The heat pulse is marked at 0 s and the pre-pulse baseline
+#' period is shaded. After [calc_velocity()] the Heat Ratio Method (HRM)
+#' averaging window is shaded too, and the peak rise on each thermistor is
+#' marked: the downstream peak, used by MHR and Tmax, and the upstream peak,
+#' used by MHR. With Savitzky-Golay smoothing, the peaks of the smoothed
+#' trace used by the `_SG` methods are marked with open circles.
 #'
 #' @param x A `sapflow` object containing raw temperature traces in `x$pulses`.
 #' @param pulse_id Optional scalar identifier of the pulse to plot. When `NULL`
@@ -543,27 +704,19 @@ plot.sapflow <- function(x, ...) {
 plot_pulse <- function(x, pulse_id = NULL) {
   df <- pulse_plot_data(x, pulse_id = pulse_id)
   pid <- attr(df, "pulse_id")
+  windows <- attr(df, "windows")
+  markers <- attr(df, "markers")
 
-  hrm_start <- config_value(x, "hrm.start_seconds")
-  hrm_end <- config_value(x, "hrm.end_seconds")
-  if (is.null(hrm_start) || is.na(hrm_start)) {
-    hrm_start <- 60
-  }
-  if (is.null(hrm_end) || is.na(hrm_end)) {
-    hrm_end <- 100
-  }
-
-  ggplot2::ggplot(
+  p <- ggplot2::ggplot(
     df,
     ggplot2::aes(x = time_s, y = rise_c, colour = direction)
   ) +
-    ggplot2::annotate(
-      "rect",
-      xmin = hrm_start,
-      xmax = hrm_end,
-      ymin = -Inf,
-      ymax = Inf,
-      alpha = 0.1
+    ggplot2::geom_rect(
+      data = windows,
+      ggplot2::aes(xmin = start_s, xmax = end_s, ymin = -Inf, ymax = Inf,
+                   fill = window),
+      inherit.aes = FALSE,
+      alpha = 0.15
     ) +
     ggplot2::geom_vline(
       xintercept = 0,
@@ -571,15 +724,44 @@ plot_pulse <- function(x, pulse_id = NULL) {
       colour = "grey40",
       na.rm = TRUE
     ) +
-    ggplot2::geom_line(na.rm = TRUE) +
+    ggplot2::geom_line(na.rm = TRUE)
+
+  if (nrow(markers) > 0L) {
+    markers$peak <- ifelse(markers$smoothing == "sg", "Smoothed (SG)", "Raw trace")
+    p <- p +
+      ggplot2::geom_segment(
+        data = markers,
+        ggplot2::aes(x = time_s, xend = time_s, y = 0, yend = rise_c,
+                     colour = direction),
+        linetype = "dotted",
+        na.rm = TRUE
+      ) +
+      ggplot2::geom_point(
+        data = markers,
+        ggplot2::aes(x = time_s, y = rise_c, colour = direction, shape = peak),
+        size = 2,
+        na.rm = TRUE
+      ) +
+      ggplot2::scale_shape_manual(
+        values = c("Raw trace" = 16, "Smoothed (SG)" = 1),
+        guide = if (any(markers$smoothing == "sg")) "legend" else "none"
+      )
+  }
+
+  p +
     ggplot2::facet_grid(sensor_position ~ .) +
     ggplot2::scale_colour_brewer(palette = "Dark2") +
+    ggplot2::scale_fill_manual(
+      values = c("Pre-pulse baseline" = "grey50", "HRM" = "#1F78B4")
+    ) +
     ggplot2::labs(
       title = sprintf("Heat pulse %s", as.character(pid)),
-      subtitle = "Temperature rise after the pulse; shaded: HRM window",
+      subtitle = "Temperature rise above the pre-pulse baseline",
       x = "Time since heat pulse (s)",
       y = "Temperature rise (\u00b0C)",
-      colour = "Direction"
+      colour = "Direction",
+      fill = "Window",
+      shape = "Peak"
     ) +
     ggplot2::theme_classic()
 }

@@ -5,20 +5,21 @@
 \title{Bundled raw example files}
 \description{
 In addition to the loaded objects \link{example_heat_pulse} and \link{example_weather},
-the package ships the original raw files they are built from in its
+the package ships the raw files they are read from in its
 \code{extdata} directory, so the full import workflow can be demonstrated from
-scratch. Reach them with \code{\link[=system.file]{system.file()}}:
+scratch. Every file is synthetic: no values come from field measurements.
+Reach them with \code{\link[=system.file]{system.file()}}:
 }
 \details{
 \describe{
-\item{\code{Sample_HeatPulse_Data.txt}}{Raw ICT "current" format heat pulse
-export (single-line JSON of raw probe temperatures). Read with
+\item{\code{Sample_HeatPulse_Data.txt.gz}}{Raw ICT "current" format heat pulse
+export (single-line JSON of raw probe temperatures), gzipped. Read with
 \code{\link[=read_heat_pulse]{read_heat_pulse()}}.}
 \item{\code{Sample_Meteorological_Data.txt}}{Raw weather-station CSV (air
 temperature, relative humidity, atmospheric pressure). Read with
 \code{\link[=read_weather]{read_weather()}} (\code{tz = "Australia/Perth"}).}
-\item{\code{Sample_Wood_Config.yml}}{An example wood/tree/site configuration for
-\emph{Eucalyptus marginata}, including wood properties, sapwood and tree
+\item{\code{Sample_Wood_Config.yml}}{An invented wood/tree/site configuration
+for \emph{Eucalyptus marginata}, including wood properties, sapwood and tree
 measurements, wound-correction parameters, and site location.}
 \item{\code{Sample_SFM1_Summary.csv}}{A synthetic ICT SFM1 logger-summary export
 (processed pulses with no raw traces), built to reproduce the structure and
@@ -33,11 +34,11 @@ examples. Values are invented raw units. Read with
 \code{\link[=read_series]{read_series()}}.}
 \item{\code{Sample_SoilMoisture_Data.csv}}{The same layout for one soil moisture
 series. Read with \code{\link[=read_series]{read_series()}} (\code{variable = "soil_moisture"}).}
-\item{\code{Sample_Vine_7mm.csv}}{Eight night-time heat pulses from a grapevine,
-recorded at about 3 Hz by an ICT logger with needles 7 mm from the heater,
-exported by the ICT Sap Flow Tool (July 2013).
-Used to estimate thermal diffusivity from zero-flow peak times. Read with
-\code{\link[=read_heat_pulse]{read_heat_pulse()}}.}
+\item{\code{Sample_Vine_7mm.csv}}{Eight synthetic night-time heat pulses laid
+out like an ICT Sap Flow Tool export from a grapevine, sampled at 3 Hz
+with needles 7 mm from the heater (thermal diffusivity 0.0045 cm^2^
+s^-1^, slight reverse flow). Used to estimate thermal diffusivity from
+zero-flow peak times. Read with \code{\link[=read_heat_pulse]{read_heat_pulse()}}.}
 \item{\code{Sample_Implexx_TOA5.dat}}{A synthetic Campbell Scientific TOA5 file
 laid out like an Edaphic export of two Implexx IX-SF30 probes, with
 weather and soil columns. Velocities follow a known diurnal pattern; no
@@ -48,7 +49,7 @@ values come from a real deployment. Read with \code{\link[=read_velocity]{read_v
 }
 \examples{
 hp_file <- system.file(
-  "extdata", "Sample_HeatPulse_Data.txt",
+  "extdata", "Sample_HeatPulse_Data.txt.gz",
   package = "sapfluxr"
 )
 hp <- read_heat_pulse(hp_file)

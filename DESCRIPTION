@@ -1,29 +1,41 @@
 Package: sapfluxr
 Title: Comprehensive Sap Flow Analysis from Heat Pulse Velocity Sensors
-Version: 0.9.3.9000
+Version: 1.0.0
 Authors@R: c(
     person("Grant", "Joyce", email = "neez1977@gmail.com",
            role = c("aut", "cre"), comment = "Developer"),
     person("Gavan", "McGrath", role = "ctb",
-           comment = "Authored an independent HPV analysis script that informed aspects of the methodology"),
+           comment = "Original R implementation of the heat pulse velocity calculations (HRM, MHR, Tmax) from which parts of the package code were derived"),
     person("Tim", "Bleby", role = "aut",
-           comment = "Scientific review and Excel workflow design")
+           comment = "Author of the Excel workflow on which the processing pipeline is based")
     )
 Description: Tools for processing and analysing sap flow data from heat pulse
     velocity (HPV) sensors such as the 'ICT International' 'SFM1' and the
     'Implexx' 'IX-SF30'. Raw temperature traces, or velocities already
     calculated by a logger, are taken through a transparent, non-destructive
-    pipeline to tree-level water use: 'HRM', 'MHR' and T-max velocities with
-    a choice of pre-pulse baselines and optional Savitzky-Golay smoothing,
+    pipeline to tree-level water use. Heat velocity is calculated with the
+    heat ratio method (Marshall (1958) <doi:10.1104/pp.33.6.385>; Burgess
+    et al. (2001) <doi:10.1093/treephys/21.9.589>), the maximum heat ratio
+    method (Lopez-Bernal et al. (2010) <doi:10.1093/treephys/tpq095>) and
+    the T-max methods (Cohen et al. (1981)
+    <doi:10.1111/j.1365-3040.1981.tb02117.x>; Kluitenberg and Ham (2004)
+    <doi:10.1016/j.agrformet.2004.05.008>), with a choice of pre-pulse
+    baselines and optional Savitzky-Golay smoothing. Later steps cover
     quality control, zero-flow detection from sap flow, weather, soil
-    moisture and dendrometer records, probe spacing and wound corrections,
-    secondary-method calibration, 'sDMA' (dual-method 'Peclet'-based
-    switching), sapwood-area integration and temporal aggregation. Every
-    step is recorded, so each analysis can be written out as a reproducible
-    R script. A companion 'Shiny' application is available for interactive
-    use.
+    moisture and dendrometer records, probe spacing and wound corrections
+    (Burgess et al. 2001), calibration of secondary methods, selectable
+    dual-method switching on the Peclet number (Forster (2019)
+    <doi:10.3390/f10010046>; Forster (2020) <doi:10.1093/treephys/tpaa009>;
+    Ma et al. (2023) <doi:10.1093/treephys/tpad071>),
+    conversion to sap flux density (Becker and Edwards (1999)
+    <doi:10.1093/treephys/19.11.767>), sapwood-area integration (Hatton et
+    al. (1990) <doi:10.1093/treephys/6.2.201>) and temporal aggregation.
+    Every step is recorded, so each analysis can be written out as a
+    reproducible R script. A companion 'Shiny' application is available for
+    interactive use.
 License: GPL-3
 Encoding: UTF-8
+Language: en-AU
 LazyData: true
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3

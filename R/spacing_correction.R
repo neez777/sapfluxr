@@ -26,10 +26,12 @@
 #'   solution of Burgess et al. (2001); offsets beyond +/-5 cm hr^-1^ fall
 #'   back to a plain subtraction.
 #' * `"linear"`: Vc = Vh - offset.
-#' * `"tmax_geometry"` (Forster 2020): the actual distances of the downstream
-#'   and upstream needles, xd and xu, are found from their times to peak at
-#'   zero flow (Kluitenberg & Ham 2004), and HRM is recalculated with the
-#'   spatially explicit form, Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
+#' * `"tmax_geometry"`: the actual distances of the downstream and upstream
+#'   needles, xd and xu, are found in situ from their times to peak at zero
+#'   flow (Ren et al. 2017), using the finite-pulse Tmax solution of
+#'   Kluitenberg & Ham (2004). HRM is then recalculated for those distances
+#'   with the misaligned-probe solution of Burgess et al. (2001),
+#'   Vc = 2x/(xd + xu) Vh + (xd - xu)/(2(t - t0/2)).
 #'   This needs raw temperature traces (for the upstream time to peak) and a
 #'   thermal diffusivity measured independently: k and the distances cannot
 #'   both be found from the same peaks. `model` is ignored; one pair of
@@ -55,10 +57,20 @@
 #' @section Prerequisites: [find_zero_flow()]; the gradient model needs
 #'   anchors (stable, manual or cut-stem approaches).
 #' @references
-#' Burgess S.S.O. et al. (2001) Tree Physiology 21, 589-598.
-#' Forster M.A. (2020) Tree Physiology 40, 1183-1199.
-#' Kluitenberg G.J. & Ham J.M. (2004) Agricultural and Forest Meteorology
-#' 126, 169-173.
+#' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
+#'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
+#'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
+#'   \doi{10.1093/treephys/21.9.589}
+#'
+#' Kluitenberg G.J. & Ham J.M. (2004) Improved theory for calculating sap flow
+#'   with the heat pulse method. *Agricultural and Forest Meteorology* 126,
+#'   169-173. \doi{10.1016/j.agrformet.2004.05.008}
+#'
+#' Ren R., Liu G., Wen M., Horton R., Li B. & Si B. (2017) The effects of probe
+#'   misalignment on sap flux density measurements and in situ probe spacing
+#'   correction methods. *Agricultural and Forest Meteorology* 232, 176-185.
+#'   \doi{10.1016/j.agrformet.2016.08.009}
+#'
 #' @seealso [find_zero_flow()], [correct_wound()]
 #' @export
 #'
@@ -218,8 +230,8 @@ needle_distances <- function(x, method, vp) {
 #' Tmax-geometry spacing correction for one sensor
 #'
 #' Vc = a Vh + b with a = 2x / (xd + xu) and
-#' b = (xd - xu) / (2 (t - t0 / 2)) * 3600, the spatially explicit HRM of
-#' Forster (2020) written in terms of HRM at the nominal spacing x.
+#' b = (xd - xu) / (2 (t - t0 / 2)) * 3600, the misaligned-probe HRM of
+#' Burgess et al. (2001) written in terms of HRM at the nominal spacing x.
 #'
 #' @param vh Current velocities of one sensor, cm/hr.
 #' @param x_down,x_up Needle distances, cm.
