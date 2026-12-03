@@ -84,11 +84,14 @@ x$zero_flow$anchors
 plot_zero_flow(x)
 ```
 
-Criteria can be changed per source, for example a stricter VPD limit:
+By default a night passes the VPD test when its predawn VPD is low (mean at
+most 0.2 kPa) and steady (standard deviation at most 0.1 kPa). Criteria can be
+changed per source; a list changes the criteria it names and keeps the rest.
+For example, to also require every VPD reading to stay below 0.05 kPa:
 
 ```{r criteria, eval = FALSE}
 find_zero_flow(x, approach = "stable", sources = c("velocity", "vpd"),
-               criteria = list(vpd = list(mean_max = 0.3, sd_max = 0.05)))
+               criteria = list(vpd = list(max_max = 0.05)))
 ```
 
 Approaches can be combined with `add = TRUE`, for example stable nights plus

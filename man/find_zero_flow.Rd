@@ -31,8 +31,11 @@ find_zero_flow(
 \item{sources}{For \code{"stable"}: any of \code{"velocity"}, \code{"vpd"}, \code{"soil"},
 \code{"wind"} and \code{"dendro"}.}
 
-\item{criteria}{For \code{"stable"}: a named list of criteria per source,
-replacing the defaults for the sources given.}
+\item{criteria}{For \code{"stable"}: a named list of criteria per source. A
+list such as \code{list(vpd = list(sd_max = 0.02))} changes or adds those
+criteria and keeps the source's other defaults; set one to \code{NULL} to
+drop it. A named vector such as \code{list(vpd = c(mean_max = 0.1))} replaces
+all of that source's defaults.}
 
 \item{series}{For \code{"stable"}: which series to use for \code{"soil"} and
 \code{"dendro"} when \code{x$series} holds several, for example
@@ -97,13 +100,18 @@ velocity on the reference series and its value (the offset). Selected
 days, manual dates and changepoints also give \strong{breaks} between segments
 for the segment model.
 
-\strong{Criteria} are given per source as a named vector whose names are a
-statistic and a direction: \code{mean_max}, \code{sd_max}, \code{slope_max},
-\code{slope_rel_max}, \code{range_max}, or the same with \verb{_min}. \code{slope} is the
-rate of change over the window (units per hour) and \code{slope_rel} divides
-it by the median daily range, so it does not depend on units. A threshold
-written as \code{"p90"} means the 90th percentile of the whole record. Defaults
-come from \code{zero_flow.criteria}.
+\strong{Criteria} are given per source, named by a statistic and a direction:
+\code{mean_max}, \code{sd_max}, \code{max_max}, \code{slope_max}, \code{slope_rel_max},
+\code{range_max}, or the same with \verb{_min}. \code{max} is the highest reading in the
+window (\code{max_max = 0.05} means every reading is at or below 0.05). \code{slope}
+is the rate of change over the window (units per hour) and \code{slope_rel}
+divides it by the median daily range, so it does not depend on units. A
+threshold written as \code{"p90"} means the 90th percentile of the whole
+record. Defaults come from \code{zero_flow.criteria}.
+
+Low VPD alone does not guarantee zero flow, because the stem can keep
+refilling overnight (Wang et al. 2026); the \code{"dendro"} source tests that
+the stem has stopped swelling.
 }
 \section{Prerequisites}{
  velocities; \code{"vpd"} and \code{"wind"} need weather,
@@ -130,6 +138,11 @@ reverse rates of sap flow in woody plants. \emph{Tree Physiology} 21, 589-598.
 Hogg E.H. & Hurdle P.A. (1997) Sap flow in trembling aspen: implications for
 stomatal responses to vapor pressure deficit. \emph{Tree Physiology} 17,
 501-509. \doi{10.1093/treephys/17.8-9.501}
+
+Wang M., Rasanen M. & Holtta T. (2026) Partitioning nighttime sap flux into
+transpiration and stem refilling: towards improved baselining and sap
+flux interpretation. \emph{Journal of Hydrology} 676, 135675.
+\doi{10.1016/j.jhydrol.2026.135675}
 
 Zweifel R., Haeni M., Buchmann N. & Eugster W. (2016) Are trees able to grow
 in periods of stem shrinkage? \emph{New Phytologist} 211, 839-849.

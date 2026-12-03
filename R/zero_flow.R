@@ -39,21 +39,29 @@ zero_flow_sources <- function() {
 #' days, manual dates and changepoints also give **breaks** between segments
 #' for the segment model.
 #'
-#' **Criteria** are given per source as a named vector whose names are a
-#' statistic and a direction: `mean_max`, `sd_max`, `slope_max`,
-#' `slope_rel_max`, `range_max`, or the same with `_min`. `slope` is the
-#' rate of change over the window (units per hour) and `slope_rel` divides
-#' it by the median daily range, so it does not depend on units. A threshold
-#' written as `"p90"` means the 90th percentile of the whole record. Defaults
-#' come from `zero_flow.criteria`.
+#' **Criteria** are given per source, named by a statistic and a direction:
+#' `mean_max`, `sd_max`, `max_max`, `slope_max`, `slope_rel_max`,
+#' `range_max`, or the same with `_min`. `max` is the highest reading in the
+#' window (`max_max = 0.05` means every reading is at or below 0.05). `slope`
+#' is the rate of change over the window (units per hour) and `slope_rel`
+#' divides it by the median daily range, so it does not depend on units. A
+#' threshold written as `"p90"` means the 90th percentile of the whole
+#' record. Defaults come from `zero_flow.criteria`.
+#'
+#' Low VPD alone does not guarantee zero flow, because the stem can keep
+#' refilling overnight (Wang et al. 2026); the `"dendro"` source tests that
+#' the stem has stopped swelling.
 #'
 #' @param x A `sapflow` object with velocities.
 #' @param approach One of `"stable"`, `"changepoint"`, `"manual"` or
 #'   `"cut_stem"`.
 #' @param sources For `"stable"`: any of `"velocity"`, `"vpd"`, `"soil"`,
 #'   `"wind"` and `"dendro"`.
-#' @param criteria For `"stable"`: a named list of criteria per source,
-#'   replacing the defaults for the sources given.
+#' @param criteria For `"stable"`: a named list of criteria per source. A
+#'   list such as `list(vpd = list(sd_max = 0.02))` changes or adds those
+#'   criteria and keeps the source's other defaults; set one to `NULL` to
+#'   drop it. A named vector such as `list(vpd = c(mean_max = 0.1))` replaces
+#'   all of that source's defaults.
 #' @param series For `"stable"`: which series to use for `"soil"` and
 #'   `"dendro"` when `x$series` holds several, for example
 #'   `list(dendro = "e2")`.
@@ -91,6 +99,11 @@ zero_flow_sources <- function() {
 #' Hogg E.H. & Hurdle P.A. (1997) Sap flow in trembling aspen: implications for
 #'   stomatal responses to vapor pressure deficit. *Tree Physiology* 17,
 #'   501-509. \doi{10.1093/treephys/17.8-9.501}
+#'
+#' Wang M., Rasanen M. & Holtta T. (2026) Partitioning nighttime sap flux into
+#'   transpiration and stem refilling: towards improved baselining and sap
+#'   flux interpretation. *Journal of Hydrology* 676, 135675.
+#'   \doi{10.1016/j.jhydrol.2026.135675}
 #'
 #' Zweifel R., Haeni M., Buchmann N. & Eugster W. (2016) Are trees able to grow
 #'   in periods of stem shrinkage? *New Phytologist* 211, 839-849.
@@ -321,10 +334,11 @@ source_data <- function(x, source, reference, series) {
 passes_criteria <- function(stats, criteria, values) {
   pass <- rep(TRUE, nrow(stats))
   for (name in names(criteria)) {
-    parts <- regmatches(name, regexec("^(mean|sd|slope_rel|slope|range)_(max|min)$", name))[[1]]
+    parts <- regmatches(name, regexec("^(mean|sd|max|min|slope_rel|slope|range)_(max|min)$",
+                                      name))[[1]]
     if (length(parts) == 0) {
-      stop("Unknown criterion '", name, "'. Use a statistic (mean, sd, slope, ",
-           "slope_rel, range) followed by _max or _min.", call. = FALSE)
+      stop("Unknown criterion '", name, "'. Use a statistic (mean, sd, max, min, ",
+           "slope, slope_rel, range) followed by _max or _min.", call. = FALSE)
     }
     statistic <- parts[2]
     threshold <- criteria[[name]]

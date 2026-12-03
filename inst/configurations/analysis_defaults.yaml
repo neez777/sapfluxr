@@ -68,8 +68,8 @@ zero_flow:
       mean_max: 2.0             # cm/hr
       sd_max: 0.5
     vpd:
-      mean_max: 0.5             # kPa
-      sd_max: 0.1
+      mean_max: 0.2             # kPa: low evaporative demand
+      sd_max: 0.1               # kPa: steady
     soil:
       mean_min: p90             # at or above the record's 90th percentile
     wind:

@@ -2,8 +2,10 @@ hrm_rows <- function(v) v[v$method == "HRM" & v$pulse_id > 0, , drop = FALSE]
 
 test_that("multi-stable with velocity and VPD reproduces legacy dual-stable", {
   legacy <- golden_stage("dual_stable")
+  # Legacy VPD test (mean and SD); a vector replaces the Wang et al. default.
   x <- find_zero_flow(golden_flagged(), approach = "stable",
-                      sources = c("velocity", "vpd"), min_segment_days = 3)
+                      sources = c("velocity", "vpd"), min_segment_days = 3,
+                      criteria = list(vpd = c(mean_max = 0.5, sd_max = 0.1)))
   zf <- x$zero_flow
 
   # Same nights, same anchor times and offsets.
@@ -51,7 +53,8 @@ test_that("segment spacing correction reproduces legacy", {
 test_that("gradient spacing correction reproduces legacy (reference offsets on both sensors)", {
   legacy <- golden_stage("spacing_gradient")
   x <- find_zero_flow(golden_flagged(), approach = "stable",
-                      sources = c("velocity", "vpd"), min_segment_days = 3)
+                      sources = c("velocity", "vpd"), min_segment_days = 3,
+                      criteria = list(vpd = c(mean_max = 0.5, sd_max = 0.1)))
   x <- correct_spacing(x, model = "gradient", math = "burgess")
 
   m <- match_legacy_rows(hrm_rows(velocity(x)), hrm_rows(legacy))
@@ -146,6 +149,39 @@ test_that("multi-stable can use soil, wind and dendrometer sources", {
   expect_error(find_zero_flow(no_weather, sources = "vpd"), "weather")
 })
 
+test_that("the default VPD test is low and steady, and criteria combine", {
+  vh <- synthetic_vh(days = 6, offset = -0.2)
+  times <- unique(vh$datetime)
+  day <- as.Date(times, tz = "UTC")
+  hour <- as.integer(format(times, "%H", tz = "UTC"))
+  # 2024-10-02: calm. 2024-10-03: calm but one reading of 0.08 kPa.
+  # 2024-10-04: low mean (0.15 kPa) but unsteady. Other nights: 0.5 kPa.
+  vpd <- ifelse(day %in% as.Date(c("2024-10-02", "2024-10-03")), 0.02, 0.5)
+  vpd[day == as.Date("2024-10-03") & hour == 3][1] <- 0.08
+  gusty <- day == as.Date("2024-10-04")
+  vpd[gusty] <- ifelse(hour[gusty] %% 2 == 0, 0, 0.3)
+  weather <- data.frame(datetime = times, air_temp_c = 15, relative_humidity = 90,
+                        vpd_kpa = vpd)
+  x <- sapflow(velocity = vh, weather = weather, probe = "symmetrical",
+               site = list(tz = "UTC"))
+  expect_identical(config_value(x, "zero_flow.criteria")$vpd,
+                   list(mean_max = 0.2, sd_max = 0.1))
+
+  nights <- function(...) {
+    find_zero_flow(x, sources = "vpd", min_segment_days = 1, ...)$zero_flow$breaks
+  }
+  calm <- as.Date(c("2024-10-02", "2024-10-03"))
+  expect_identical(nights(), calm)
+  daily <- find_zero_flow(x, sources = "vpd", min_segment_days = 1)$zero_flow$runs[[1]]$daily
+  expect_equal(daily$vpd_max[daily$date == as.Date("2024-10-03")], 0.08)
+
+  # A list adds to the defaults; NULL drops one; a vector replaces them all.
+  expect_identical(nights(criteria = list(vpd = list(max_max = 0.05))), calm[1])
+  three <- c(calm, as.Date("2024-10-04"))
+  expect_identical(nights(criteria = list(vpd = list(sd_max = NULL))), three)
+  expect_identical(nights(criteria = list(vpd = c(mean_max = 0.3))), three)
+})
+
 test_that("large offsets are flagged as beyond correction", {
   vh <- synthetic_vh(days = 4, offset = -6)
   x <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
@@ -167,7 +203,8 @@ test_that("correct_spacing() needs zero flow, and the gradient model needs ancho
 
 test_that("stable detection works with a dawn-relative predawn window", {
   x <- find_zero_flow(golden_flagged(), approach = "stable", sources = c("velocity", "vpd"),
-                      predawn_mode = "dynamic", predawn_window = c(3, 0))
+                      predawn_mode = "dynamic", predawn_window = c(3, 0),
+                      criteria = list(vpd = c(mean_max = 0.5, sd_max = 0.1)))
   run <- x$zero_flow$runs[[1]]
   expect_identical(run$parameters$mode, "dynamic")
   expect_s3_class(x$zero_flow$anchors, "tbl_df")
