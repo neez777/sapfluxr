@@ -6,7 +6,7 @@ format:
   datetime:
     columns: [date]
     format: "%Y-%m-%d %H:%M:%S"
-  missing_values: [-200]
+  missing_values: [-200, 0]      # 0: not recording
 columns:
   series: ["^tree$"]
   date: ["^date$"]
@@ -15,4 +15,4 @@ columns:
   value: ["^v7$"]
 variable: dendrometer
 units:
-  value: NA
+  value: um                      # counts converted by read_series() (0.2717 um each)

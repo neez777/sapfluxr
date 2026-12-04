@@ -8,9 +8,10 @@ test_that("multi-stable with velocity and VPD reproduces legacy dual-stable", {
                       criteria = list(vpd = c(mean_max = 0.5, sd_max = 0.1)))
   zf <- x$zero_flow
 
-  # Same nights, same anchor times and offsets.
-  expect_equal(as.numeric(zf$anchors$timestamp), as.numeric(legacy$changepoints$timestamp))
-  expect_equal(zf$anchors$vh_value, legacy$changepoints$vh_value, tolerance = 1e-10)
+  # Same nights as legacy. Legacy took the lowest predawn reading as the
+  # offset; the anchor is now the predawn mean, so it sits at or above it.
+  expect_identical(length(zf$anchors$vh_value), nrow(legacy$changepoints))
+  expect_true(all(zf$anchors$vh_value >= legacy$changepoints$vh_value - 1e-10))
 
   # Legacy labelled each night with its UTC date (as.Date() on a Perth time),
   # one day early for a 02:00-06:00 window; dates are now site standard time.
@@ -21,6 +22,29 @@ test_that("multi-stable with velocity and VPD reproduces legacy dual-stable", {
   daily <- zf$runs[[1]]$daily
   expect_true(all(c("velocity_mean", "vpd_sd", "pass_all", "selected") %in% names(daily)))
   expect_identical(sort(daily$date[daily$selected]), zf$breaks)
+
+  # The offset is the mean over the same predawn window the night was judged on.
+  expect_equal(zf$anchors$vh_value,
+               daily$velocity_mean[match(zf$anchors$date, daily$date)],
+               tolerance = 1e-10)
+})
+
+test_that("anchors are the predawn mean, timed at the middle of the window", {
+  tz <- "Australia/Perth"
+  days <- golden_stage("dual_stable")$dual_stable_dates[1:2] + 1
+  x <- find_zero_flow(golden_flagged(), approach = "manual", dates = days)
+  a <- x$zero_flow$anchors
+  expect_identical(a$date, days)
+  ref <- x$velocity
+  ref <- ref[ref$method == "HRM" & ref$sensor_position == "outer" &
+               !is.na(ref$vh_cm_hr), ]
+  hour <- as.integer(format(ref$datetime, "%H", tz = tz))
+  for (k in seq_len(nrow(a))) {
+    w <- ref[as.Date(ref$datetime, tz = tz) == a$date[k] & hour >= 2 & hour < 6, ]
+    expect_equal(a$vh_value[k], mean(w$vh_cm_hr), tolerance = 1e-10)
+    mid <- (min(as.numeric(w$datetime)) + max(as.numeric(w$datetime))) / 2
+    expect_equal(as.numeric(a$timestamp[k]), mid)
+  }
 })
 
 test_that("changepoint detection reproduces legacy PELT dates", {
@@ -55,6 +79,11 @@ test_that("gradient spacing correction reproduces legacy (reference offsets on b
   x <- find_zero_flow(golden_flagged(), approach = "stable",
                       sources = c("velocity", "vpd"), min_segment_days = 3,
                       criteria = list(vpd = c(mean_max = 0.5, sd_max = 0.1)))
+  # Legacy offsets were the lowest predawn reading; anchors are now the
+  # predawn mean. Give the legacy anchors to check the gradient maths.
+  old <- golden_stage("dual_stable")$changepoints
+  x$zero_flow$anchors$timestamp <- old$timestamp
+  x$zero_flow$anchors$vh_value <- old$vh_value
   x <- correct_spacing(x, model = "gradient", math = "burgess")
 
   m <- match_legacy_rows(hrm_rows(velocity(x)), hrm_rows(legacy))

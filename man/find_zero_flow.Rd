@@ -52,7 +52,7 @@ all of that source's defaults.}
 \item{min_n_points}{Fewest readings in the window for a day to be judged.}
 
 \item{min_segment_days}{Least spacing between selected days. Days with the
-lowest predawn velocity are kept first.}
+lowest mean predawn velocity are kept first.}
 
 \item{max_anchors}{Optional largest number of zero-flow days to keep.}
 
@@ -95,10 +95,11 @@ the sensor. The mean velocity from \code{cut_time + settle_hours} to the end
 of the record is the zero-flow offset.
 }
 
-Each zero-flow day gives an \strong{anchor}: the time of the lowest predawn
-velocity on the reference series and its value (the offset). Selected
-days, manual dates and changepoints also give \strong{breaks} between segments
-for the segment model.
+Each zero-flow day gives an \strong{anchor}: the mean reference velocity over
+the predawn window (the offset), timed at the middle of the window's
+readings. A mean is steadier than the lowest single reading, which sits
+below it by the sensor noise. Selected days, manual dates and
+changepoints also give \strong{breaks} between segments for the segment model.
 
 \strong{Criteria} are given per source, named by a statistic and a direction:
 \code{mean_max}, \code{sd_max}, \code{max_max}, \code{rate_max}, \code{rate_rel_max},
@@ -123,7 +124,16 @@ Low VPD alone does not guarantee zero flow, because the stem can keep
 refilling overnight (Wang et al. 2026). The default \code{"dendro"} test
 (\code{rate_rel_max = 0.05}) asks that the stem changed by no more than 5\% of
 its typical daily swing in any hour of the window: it has stopped
-swelling. The 5\% is provisional until checked against field records.
+swelling. A night also passes when its fastest hourly change is within
+\code{zero_flow.dendro_noise_steps} sensor steps (one by default), the
+smallest change the sensor can show. The 5\% is provisional until checked
+against field records.
+
+\strong{Cleaned dendrometer records.} When the series has been through
+\code{\link[=clean_dendro]{clean_dendro()}}, the test uses the jump-corrected \code{value_clean}, and
+nights the cleaning flagged (sensor not responding, settling in) are not
+judged by the dendrometer: they are decided by the other sources, and a
+night needs at least one source that judged it.
 }
 \section{Prerequisites}{
  velocities; \code{"vpd"} and \code{"wind"} need weather,

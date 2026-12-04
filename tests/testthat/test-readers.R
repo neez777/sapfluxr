@@ -106,7 +106,7 @@ test_that("read_series reads a combined TOMST dendrometer export", {
   expect_named(d, c("datetime", "series", "variable", "value", "unit"))
   expect_setequal(unique(d$series), c("tree_a", "tree_b"))
   expect_true(all(d$variable == "dendrometer"))
-  expect_true(all(is.na(d$unit)))
+  expect_true(all(d$unit == "um"))
   expect_type(d$value, "double")
   expect_false(anyNA(d$value))
   steps <- tapply(as.numeric(d$datetime), d$series, function(t) unique(diff(t)))

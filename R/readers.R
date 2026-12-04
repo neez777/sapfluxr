@@ -397,8 +397,12 @@ read_weather <- function(
 #' any other delimited file using `col_map`.
 #'
 #' Files may hold several series (for example one per tree) identified by the
-#' `series` column. Value units are kept as logged (`unit` is `NA` when unknown)
-#' because zero-flow detection uses relative change.
+#' `series` column. Values are kept as logged (`unit` is `NA` when unknown)
+#' unless `scale` converts them. TOMST dendrometers log whole-number counts of
+#' about 0.27 um (an 8 890 um span), so their records are converted to
+#' micrometres (`unit = "um"`) by default, and a count of 0 or -200 (not
+#' recording, no sensor) is read as missing. The conversion leaves out
+#' TOMST's fixed offset: every later step works on changes.
 #'
 #' @param file Path to the series data file.
 #' @param variable Variable type: `"dendrometer"` or `"soil_moisture"`.
@@ -410,6 +414,11 @@ read_weather <- function(
 #' @param tz Time zone of the logger clock (default `"UTC"`).
 #' @param datetime_format Optional `strptime` format string for parsing
 #'   timestamps.
+#' @param scale Optional number to multiply the logged values by, for example
+#'   the micrometres per count of a dendrometer. `NULL` (default) converts
+#'   TOMST dendrometer counts to micrometres (`8890 / 32721` um per count) and
+#'   leaves other files as logged. With a `scale`, a dendrometer's unit is
+#'   recorded as `"um"`.
 #' @return A long `tibble` with columns `datetime`, `series`, `variable`,
 #'   `value`, and `unit`, ordered by `series` then `datetime`, with attributes
 #'   `"column_mapping"` (when mapped via preset/`col_map`), `"default_clock"`
@@ -434,9 +443,14 @@ read_series <- function(
   col_map = NULL,
   series = NULL,
   tz = "UTC",
-  datetime_format = NULL
+  datetime_format = NULL,
+  scale = NULL
 ) {
   variable <- match.arg(variable)
+  if (!is.null(scale) && (!is.numeric(scale) || length(scale) != 1L ||
+                          !is.finite(scale) || scale <= 0)) {
+    stop("`scale` must be a single positive number.", call. = FALSE)
+  }
 
   if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) {
     stop("`file` must be a single non-empty file path.", call. = FALSE)
@@ -554,6 +568,17 @@ read_series <- function(
   out <- out[!is.na(out$datetime), , drop = FALSE]
   out <- out[order(out$series, out$datetime), , drop = FALSE]
 
+  # TOMST dendrometers: counts of 0 (not recording) or -200 (no sensor) are
+  # missing, and counts become micrometres unless another scale is given.
+  tomst_dendro <- identical(variable, "dendrometer") &&
+    (use_tomst || identical(preset, "tomst_dendro_long"))
+  if (tomst_dendro) out$value[out$value %in% c(0, -200)] <- NA_real_
+  used_scale <- scale %||% if (tomst_dendro) tomst_um_per_count() else 1
+  if (used_scale != 1) out$value <- out$value * used_scale
+  if (identical(variable, "dendrometer") && (tomst_dendro || !is.null(scale))) {
+    out$unit <- rep("um", nrow(out))
+  }
+
   if (!is.null(cm_used)) {
     attr(out, "column_mapping") <- cm_used
   }
@@ -568,10 +593,22 @@ read_series <- function(
       col_map = col_map,
       series = series,
       tz = tz,
-      datetime_format = datetime_format
+      datetime_format = datetime_format,
+      scale = scale
     )
   )
   out
+}
+
+#' Micrometres per count of a TOMST dendrometer
+#'
+#' The TOMST DR26 spans 8 890 um over counts 1 279 to 34 000.
+#'
+#' @return Numeric scalar.
+#' @keywords internal
+#' @noRd
+tomst_um_per_count <- function() {
+  8890 / (34000 - 1279)
 }
 
 #' Read raw heat pulse temperature traces

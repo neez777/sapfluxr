@@ -34,10 +34,11 @@ zero_flow_sources <- function() {
 #'   the sensor. The mean velocity from `cut_time + settle_hours` to the end
 #'   of the record is the zero-flow offset.
 #'
-#' Each zero-flow day gives an **anchor**: the time of the lowest predawn
-#' velocity on the reference series and its value (the offset). Selected
-#' days, manual dates and changepoints also give **breaks** between segments
-#' for the segment model.
+#' Each zero-flow day gives an **anchor**: the mean reference velocity over
+#' the predawn window (the offset), timed at the middle of the window's
+#' readings. A mean is steadier than the lowest single reading, which sits
+#' below it by the sensor noise. Selected days, manual dates and
+#' changepoints also give **breaks** between segments for the segment model.
 #'
 #' **Criteria** are given per source, named by a statistic and a direction:
 #' `mean_max`, `sd_max`, `max_max`, `rate_max`, `rate_rel_max`,
@@ -62,7 +63,16 @@ zero_flow_sources <- function() {
 #' refilling overnight (Wang et al. 2026). The default `"dendro"` test
 #' (`rate_rel_max = 0.05`) asks that the stem changed by no more than 5% of
 #' its typical daily swing in any hour of the window: it has stopped
-#' swelling. The 5% is provisional until checked against field records.
+#' swelling. A night also passes when its fastest hourly change is within
+#' `zero_flow.dendro_noise_steps` sensor steps (one by default), the
+#' smallest change the sensor can show. The 5% is provisional until checked
+#' against field records.
+#'
+#' **Cleaned dendrometer records.** When the series has been through
+#' [clean_dendro()], the test uses the jump-corrected `value_clean`, and
+#' nights the cleaning flagged (sensor not responding, settling in) are not
+#' judged by the dendrometer: they are decided by the other sources, and a
+#' night needs at least one source that judged it.
 #'
 #' @param x A `sapflow` object with velocities.
 #' @param approach One of `"stable"`, `"changepoint"`, `"manual"` or
@@ -85,7 +95,7 @@ zero_flow_sources <- function() {
 #' @param predawn_mode `"static"` or `"dynamic"`. Default from `predawn.mode`.
 #' @param min_n_points Fewest readings in the window for a day to be judged.
 #' @param min_segment_days Least spacing between selected days. Days with the
-#'   lowest predawn velocity are kept first.
+#'   lowest mean predawn velocity are kept first.
 #' @param max_anchors Optional largest number of zero-flow days to keep.
 #' @param dates For `"manual"`: dates (`Date`) or times (`POSIXct`).
 #' @param cut_time For `"cut_stem"`: when the stem was cut (`POSIXct`, or
@@ -141,6 +151,10 @@ find_zero_flow <- function(x, approach = c("stable", "changepoint", "manual", "c
                            max_anchors = NULL, dates = NULL, cut_time = NULL,
                            settle_hours = NULL, penalty = NULL, add = FALSE) {
   approach <- match.arg(approach)
+  if (!is.null(series) && (is.null(names(series)) || any(!nzchar(names(series))))) {
+    stop("`series` must be named by source, for example list(dendro = \"b1\").",
+         call. = FALSE)
+  }
   x <- begin_step(x, "find_zero_flow", append = add)
   args <- list(approach = approach, sources = sources, criteria = criteria,
                series = series, predawn_window = predawn_window,
@@ -388,7 +402,18 @@ source_data <- function(x, source, reference, series) {
            paste(unique(s$series), collapse = ", "), ".", call. = FALSE)
     }
     s <- s[s$series == chosen, , drop = FALSE]
-    tibble::tibble(datetime = s$datetime, value = s$value)
+    s <- s[order(s$datetime), , drop = FALSE]
+    # A record cleaned by clean_dendro(): its corrected values, and which
+    # readings it flagged as unusable.
+    cleaned <- all(c("value_clean", "quality_flag") %in% names(s))
+    out <- tibble::tibble(
+      datetime = s$datetime,
+      value = if (cleaned) s$value_clean else s$value,
+      usable = if (cleaned) s$quality_flag %in% "OK" else rep(TRUE, nrow(s))
+    )
+    step <- if ("resolution" %in% names(s)) unique(stats::na.omit(s$resolution)) else numeric()
+    attr(out, "resolution") <- if (length(step)) step[1] else series_resolution(out$value)
+    out
   }
 
   switch(source,
@@ -430,6 +455,11 @@ passes_criteria <- function(stats, criteria, values) {
     value <- stats[[statistic]]
     if (statistic %in% c("slope", "slope_rel")) value <- abs(value)
     ok <- if (parts[3] == "max") value <= threshold else value >= threshold
+    # A rate within the sensor's noise floor is as good as no change.
+    if (statistic %in% c("rate", "rate_rel") && parts[3] == "max" &&
+        "rate_floor" %in% names(stats)) {
+      ok <- ok | (!is.na(stats$rate) & stats$rate <= stats$rate_floor + 1e-12)
+    }
     # A day with too few points for a spread (sd NA) passes the spread test,
     # as in legacy; any other missing statistic fails.
     if (statistic == "sd") ok[is.na(value)] <- TRUE
@@ -456,17 +486,30 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
 
   smooth_minutes <- config_value(x, "zero_flow.rate_smooth_minutes")
   swing_days <- config_value(x, "zero_flow.rate_swing_days")
+  noise_steps <- config_value(x, "zero_flow.dendro_noise_steps")
+  tz <- x$tree$site$tz
   per_source <- lapply(c(stats::setNames(nm = sources)), function(source) {
     data <- source_data(x, source, reference, series %||% list())
-    data <- add_hourly_rates(data, x$tree$site$tz, smooth_minutes, swing_days)
-    days <- split(data$value, as.Date(data$datetime, tz = x$tree$site$tz))
+    resolution <- attr(data, "resolution")
+    # Days with readings flagged by clean_dendro() are not judged by this
+    # source; their readings are left out of every statistic.
+    usable <- if ("usable" %in% names(data)) data$usable else rep(TRUE, nrow(data))
+    unjudged <- unique(as.Date(data$datetime[!usable], tz = tz))
+    data$value[!usable] <- NA_real_
+    data <- add_hourly_rates(data[c("datetime", "value")], tz, smooth_minutes, swing_days)
+    days <- split(data$value, as.Date(data$datetime, tz = tz))
     amplitude <- stats::median(vapply(days, function(v) {
       v <- v[!is.na(v)]
       if (length(v)) max(v) - min(v) else NA_real_
     }, numeric(1)), na.rm = TRUE)
     stats <- daily_window_stats(predawn_rows(data, window, mode, x), amplitude)
-    stats <- stats[stats$n_points >= min_n_points, , drop = FALSE]
+    stats <- stats[stats$n_points >= min_n_points | stats$date %in% unjudged, , drop = FALSE]
+    if (identical(source, "dendro") && length(resolution) == 1L && is.finite(resolution)) {
+      stats$rate_floor <- rep(noise_steps * resolution, nrow(stats))
+    }
+    stats$judged <- !stats$date %in% unjudged
     stats$pass <- passes_criteria(stats, criteria[[source]], data$value)
+    stats$pass[!stats$judged] <- TRUE
     stats
   })
 
@@ -476,7 +519,9 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
   }
 
   candidates <- Reduce(intersect, lapply(per_source, function(s) as.character(s$date[s$pass])))
-  candidates <- as.Date(sort(candidates))
+  # A night needs at least one source that judged it.
+  judged <- Reduce(union, lapply(per_source, function(s) as.character(s$date[s$judged])))
+  candidates <- as.Date(sort(intersect(candidates, judged)))
   rank_value <- ranking$mean[match(candidates, ranking$date)]
 
   if (length(candidates) > 1 && min_segment_days > 0) {
@@ -501,12 +546,14 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
                   }))
   daily <- daily[order(daily$date), , drop = FALSE]
   pass_cols <- paste0(sources, "_pass")
-  daily$pass_all <- Reduce(`&`, lapply(pass_cols, function(col) daily[[col]] %in% TRUE))
+  judged_cols <- paste0(sources, "_judged")
+  daily$pass_all <- Reduce(`&`, lapply(pass_cols, function(col) daily[[col]] %in% TRUE)) &
+    Reduce(`|`, lapply(judged_cols, function(col) daily[[col]] %in% TRUE))
   daily$selected <- daily$date %in% candidates
 
   list(
     breaks = candidates,
-    anchors = predawn_minimum_anchors(reference$data, candidates, window, mode, x, "stable"),
+    anchors = predawn_mean_anchors(reference$data, candidates, window, mode, x, "stable"),
     daily = daily,
     parameters = list(sources = sources, criteria = criteria, window = window,
                       mode = mode, min_n_points = min_n_points,
@@ -514,21 +561,28 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
   )
 }
 
-#' Anchors at the lowest predawn reference velocity on given dates
+#' Anchors at the mean predawn reference velocity on given dates
+#'
+#' The offset is the mean of the reference velocity over the predawn window
+#' and the anchor time is the middle of the readings averaged.
 #'
 #' @return Tibble of anchors.
 #' @keywords internal
 #' @noRd
-predawn_minimum_anchors <- function(data, dates, window, mode, x, approach) {
+predawn_mean_anchors <- function(data, dates, window, mode, x, approach) {
   if (length(dates) == 0) return(empty_anchors())
   predawn <- predawn_rows(data, window, mode, x)
   predawn <- predawn[predawn$date %in% dates & !is.na(predawn$value), , drop = FALSE]
-  rows <- lapply(split(seq_len(nrow(predawn)), predawn$date), function(i) {
-    i[which.min(predawn$value[i])]
-  })
-  pick <- unlist(rows)
-  tibble::tibble(approach = approach, date = predawn$date[pick],
-                 timestamp = predawn$datetime[pick], vh_value = predawn$value[pick])
+  if (nrow(predawn) == 0) return(empty_anchors())
+  groups <- split(seq_len(nrow(predawn)), predawn$date)
+  secs <- as.numeric(predawn$datetime)
+  mid <- vapply(groups, function(i) (min(secs[i]) + max(secs[i])) / 2, numeric(1))
+  tibble::tibble(
+    approach = approach,
+    date = predawn$date[vapply(groups, `[`, integer(1), 1L)],
+    timestamp = as.POSIXct(unname(mid), origin = "1970-01-01", tz = x$tree$site$tz),
+    vh_value = unname(vapply(groups, function(i) mean(predawn$value[i]), numeric(1)))
+  )
 }
 
 #' Zero-flow breaks from changepoints in the daily minimum velocity
@@ -574,7 +628,7 @@ zero_flow_manual <- function(x, reference, dates, window, mode) {
   } else {
     breaks <- as.Date(dates)
     if (anyNA(breaks)) stop("Some `dates` could not be read as dates.", call. = FALSE)
-    anchors <- predawn_minimum_anchors(reference$data, breaks, window, mode, x, "manual")
+    anchors <- predawn_mean_anchors(reference$data, breaks, window, mode, x, "manual")
   }
   list(breaks = sort(unique(breaks)), anchors = anchors,
        parameters = list(dates = dates))

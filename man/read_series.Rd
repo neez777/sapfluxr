@@ -11,7 +11,8 @@ read_series(
   col_map = NULL,
   series = NULL,
   tz = "UTC",
-  datetime_format = NULL
+  datetime_format = NULL,
+  scale = NULL
 )
 }
 \arguments{
@@ -31,6 +32,12 @@ TOMST files and otherwise fall back to \code{"generic_series"}.}
 
 \item{datetime_format}{Optional \code{strptime} format string for parsing
 timestamps.}
+
+\item{scale}{Optional number to multiply the logged values by, for example
+the micrometres per count of a dendrometer. \code{NULL} (default) converts
+TOMST dendrometer counts to micrometres (\code{8890 / 32721} um per count) and
+leaves other files as logged. With a \code{scale}, a dendrometer's unit is
+recorded as \code{"um"}.}
 }
 \value{
 A long \code{tibble} with columns \code{datetime}, \code{series}, \code{variable},
@@ -50,8 +57,12 @@ read the soil columns of an Edaphic Campbell TOA5 file, or map columns from
 any other delimited file using \code{col_map}.
 
 Files may hold several series (for example one per tree) identified by the
-\code{series} column. Value units are kept as logged (\code{unit} is \code{NA} when unknown)
-because zero-flow detection uses relative change.
+\code{series} column. Values are kept as logged (\code{unit} is \code{NA} when unknown)
+unless \code{scale} converts them. TOMST dendrometers log whole-number counts of
+about 0.27 um (an 8 890 um span), so their records are converted to
+micrometres (\code{unit = "um"}) by default, and a count of 0 or -200 (not
+recording, no sensor) is read as missing. The conversion leaves out
+TOMST's fixed offset: every later step works on changes.
 }
 \examples{
 f <- tempfile(fileext = ".csv")

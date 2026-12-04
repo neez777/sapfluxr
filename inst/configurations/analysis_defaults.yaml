@@ -65,6 +65,7 @@ zero_flow:
   cut_stem_settle_hours: 2      # hours after cutting excluded as transient
   rate_smooth_minutes: 60       # moving average before hourly rates of change
   rate_swing_days: 7            # days in the rolling median daily swing (rate_rel)
+  dendro_noise_steps: 1         # dendrometer plateau also passes at or below this many sensor steps per hour
   criteria:                     # per source; suffix _max / _min gives direction
     velocity:
       mean_max: 2.0             # cm/hr
@@ -78,6 +79,20 @@ zero_flow:
       mean_max: 1.0             # m/s
     dendro:
       rate_rel_max: 0.05        # fastest hourly change / rolling daily swing (provisional)
+
+# Dendrometer cleaning (clean_dendro)
+# Design: knowledge_docs/function_reasoning/20261204_dendro_cleaning_reasoning.md
+dendro:
+  resolution: null              # sensor step in the series' units; null = smallest change in the record
+  jump_window_days: 3           # days either side for the local scale of 15-minute changes
+  jump_k: 4                     # a jump exceeds this many times the local 95th percentile change
+  min_jump_steps: 10            # and at least this many sensor steps
+  jump_group_hours: 2           # changes this close together are one event
+  persistence_hours: 24         # the level must stay moved for this long either side
+  flat_steps: 2                 # a day whose swing is at most this many steps is flat
+  flat_days: 7                  # flat days in a row before the sensor is "not responding"
+  settle_days: 3                # days in a row without a sustained trend that end "settling in"
+  settle_gap_days: 2            # a gap this long restarts settling in
 
 # Method calibration (calibrate_methods)
 calibration:
