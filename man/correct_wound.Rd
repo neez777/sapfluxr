@@ -8,7 +8,9 @@ correct_wound(
   x,
   wound_diameter = NULL,
   math = c("linear", "polynomial"),
-  coefficients = NULL
+  coefficients = NULL,
+  reinstall_dates = NULL,
+  reinstall_diameters = NULL
 )
 }
 \arguments{
@@ -26,6 +28,21 @@ When \code{NULL} (the default), wound diameters are obtained from
 \item{coefficients}{Optional character string selecting the Burgess et al.
 (2001) coefficient table: \code{"5mm"} or \code{"6mm"}. When \code{NULL} (the default),
 the table is chosen automatically from the probe needle spacing in \code{x}.}
+
+\item{reinstall_dates}{Optional times the probe was taken out and put in a
+fresh hole (\code{POSIXct}, or text such as \code{"2025-03-14 10:30"} in site
+standard time). The wound goes back to its starting size (drill bit plus
+the wound addition on each side) at each one. Replaces any
+\code{reinstall_dates} in the wood properties (an empty vector removes
+them). Needs the wood properties'
+time-varying wound (\code{drill_bit_diameter_mm}); not used with a fixed
+\code{wound_diameter}.}
+
+\item{reinstall_diameters}{Optional wound diameters (mm) measured when the
+probe was taken out, one per \code{reinstall_dates} (\code{NA} when not measured).
+Each sets how fast the wound grew before that reinstallation, from the
+wood properties' \code{initial_date} (or the first reading when there is
+none); without one the growth rate of the last installation is used.}
 }
 \value{
 The updated \code{sapflow} object \code{x} with \code{vh_wound_cm_hr}, \code{wound_b},

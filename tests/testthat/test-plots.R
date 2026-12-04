@@ -27,8 +27,10 @@ test_that("plot_data() returns the tidy data behind each plot", {
 
   v <- plot_data(x, "velocity", methods = "HRM")
   expect_identical(names(v), c("datetime", "pulse_id", "method", "sensor_position",
-                               "value", "quality_flag"))
+                               "value", "quality_flag", "flag_reason"))
   expect_identical(unique(v$method), "HRM")
+  vel <- x$velocity[x$velocity$method == "HRM", ]
+  expect_identical(v$flag_reason, as.character(vel$flag_reason))
 
   p <- plot_data(x, "pulse", pulse_id = 50L)
   expect_identical(attr(p, "pulse_id"), 50L)

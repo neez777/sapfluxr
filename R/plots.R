@@ -39,8 +39,8 @@ utils::globalVariables(c(
 #'
 #' @param x A `sapflow` object.
 #' @param what Character string naming the plot dataset to extract: one of
-#'   `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"calibration"`,
-#'   or `"flux"`.
+#'   `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"wound"`,
+#'   `"calibration"`, or `"flux"`.
 #' @param ... Additional arguments passed to the underlying helper:
 #'   - `"velocity"`: `column` (character, default `"vh_cm_hr"`), `methods`
 #'     (character vector or `NULL`), `sensors` (character vector or `NULL`).
@@ -48,11 +48,14 @@ utils::globalVariables(c(
 #'     pulse present).
 #'   - `"corrections"`: `method` (character, default `"HRM"`), `sensors`
 #'     (character vector or `NULL`).
+#'   - `"wound"`: `wound_diameter`, `reinstall_dates` and
+#'     `reinstall_diameters`, as in [correct_wound()], to see a choice before
+#'     running it.
 #'   - `"flux"`: `level` (`"daily"`, `"hourly"`, `"tree"`, or `"density"`).
 #'
 #' @return Depends on `what`:
 #'   - `"velocity"`: a tibble with columns `datetime`, `pulse_id`, `method`,
-#'     `sensor_position`, `value` (cm/hr), and `quality_flag`.
+#'     `sensor_position`, `value` (cm/hr), `quality_flag` and `flag_reason`.
 #'   - `"pulse"`: a tibble with columns `time_s` (seconds since the heat
 #'     pulse; 0 is the last sample before it), `needle`, `sensor_position`,
 #'     `direction`, and `rise_c` (degrees C above the pre-pulse baseline the
@@ -74,6 +77,9 @@ utils::globalVariables(c(
 #'   - `"corrections"`: a long tibble with columns `datetime`,
 #'     `sensor_position`, `stage` (ordered factor of correction steps), and
 #'     `value` (cm/hr).
+#'   - `"wound"`: a tibble with columns `datetime` (each reference-method
+#'     reading) and `wound_diameter_cm`, the wound [correct_wound()] uses;
+#'     attribute `"reinstall_dates"` holds any reinstallations.
 #'   - `"calibration"`: a long tibble with columns `sensor_position`, `method`,
 #'     `primary` (HRM heat velocity, cm/hr), and `secondary` (secondary method
 #'     heat velocity, cm/hr), with the calibration fits tibble attached as
@@ -109,6 +115,7 @@ plot_data <- function(
     "pulse",
     "zero_flow",
     "corrections",
+    "wound",
     "calibration",
     "flux"
   ),
@@ -122,6 +129,7 @@ plot_data <- function(
     pulse = pulse_plot_data(x, ...),
     zero_flow = zero_flow_plot_data(x, ...),
     corrections = corrections_plot_data(x, ...),
+    wound = wound_plot_data(x, ...),
     calibration = calibration_plot_data(x, ...),
     flux = flux_plot_data(x, ...)
   )
@@ -165,6 +173,11 @@ velocity_plot_data <- function(
   } else {
     rep("OK", nrow(sub))
   }
+  reason <- if ("flag_reason" %in% names(sub)) {
+    as.character(sub$flag_reason)
+  } else {
+    rep(NA_character_, nrow(sub))
+  }
 
   tibble::tibble(
     datetime = sub$datetime,
@@ -172,7 +185,8 @@ velocity_plot_data <- function(
     method = sub$method,
     sensor_position = sub$sensor_position,
     value = sub[[column]],
-    quality_flag = qflag
+    quality_flag = qflag,
+    flag_reason = reason
   )
 }
 
@@ -500,6 +514,45 @@ corrections_plot_data <- function(x, method = "HRM", sensors = NULL) {
     stage = factor(rep(labels, each = n), levels = labels),
     value = vals
   )
+}
+
+#' Prepare wound diameter plot data
+#'
+#' @keywords internal
+#' @noRd
+wound_plot_data <- function(x, wound_diameter = NULL, reinstall_dates = NULL,
+                            reinstall_diameters = NULL) {
+  check_sapflow(x)
+  vel <- x$velocity
+  if (is.null(vel) || !is.data.frame(vel)) {
+    stop("No velocity table in sapflow object.", call. = FALSE)
+  }
+  method <- x$zero_flow$reference$method %||% config_value(x, "zero_flow.reference_method")
+  times <- sort(unique(vel$datetime[vel$method %in% method & !is.na(vel$datetime)]))
+  out <- tibble::tibble(
+    datetime = times,
+    wound_diameter_cm = wound_diameters(x, times, wound_diameter, reinstall_dates,
+                                        reinstall_diameters)
+  )
+  tz <- x$tree$site$tz %||% attr(times, "tzone") %||% ""
+  # Reinstallations shown: those given, else the wood properties' own (none
+  # with a fixed diameter).
+  dates <- if (!is.null(wound_diameter)) {
+    NULL
+  } else if (!is.null(reinstall_dates)) {
+    reinstall_dates
+  } else {
+    x$tree$wood$wound_correction$reinstall_dates
+  }
+  when <- if (length(dates) == 0L) {
+    times[0]
+  } else if (inherits(dates, "POSIXct")) {
+    dates
+  } else {
+    as.POSIXct(as.character(dates), tz = tz)
+  }
+  attr(out, "reinstall_dates") <- sort(when)
+  out
 }
 
 #' Prepare method-calibration plot data

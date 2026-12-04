@@ -6,7 +6,8 @@
 \usage{
 plot_data(
   x,
-  what = c("velocity", "pulse", "zero_flow", "corrections", "calibration", "flux"),
+  what = c("velocity", "pulse", "zero_flow", "corrections", "wound", "calibration",
+    "flux"),
   ...
 )
 }
@@ -14,8 +15,8 @@ plot_data(
 \item{x}{A \code{sapflow} object.}
 
 \item{what}{Character string naming the plot dataset to extract: one of
-\code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"calibration"},
-or \code{"flux"}.}
+\code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"wound"},
+\code{"calibration"}, or \code{"flux"}.}
 
 \item{...}{Additional arguments passed to the underlying helper:
 \itemize{
@@ -25,6 +26,9 @@ or \code{"flux"}.}
 pulse present).
 \item \code{"corrections"}: \code{method} (character, default \code{"HRM"}), \code{sensors}
 (character vector or \code{NULL}).
+\item \code{"wound"}: \code{wound_diameter}, \code{reinstall_dates} and
+\code{reinstall_diameters}, as in \code{\link[=correct_wound]{correct_wound()}}, to see a choice before
+running it.
 \item \code{"flux"}: \code{level} (\code{"daily"}, \code{"hourly"}, \code{"tree"}, or \code{"density"}).
 }}
 }
@@ -32,7 +36,7 @@ pulse present).
 Depends on \code{what}:
 \itemize{
 \item \code{"velocity"}: a tibble with columns \code{datetime}, \code{pulse_id}, \code{method},
-\code{sensor_position}, \code{value} (cm/hr), and \code{quality_flag}.
+\code{sensor_position}, \code{value} (cm/hr), \code{quality_flag} and \code{flag_reason}.
 \item \code{"pulse"}: a tibble with columns \code{time_s} (seconds since the heat
 pulse; 0 is the last sample before it), \code{needle}, \code{sensor_position},
 \code{direction}, and \code{rise_c} (degrees C above the pre-pulse baseline the
@@ -54,6 +58,9 @@ vector of segment boundaries).
 \item \code{"corrections"}: a long tibble with columns \code{datetime},
 \code{sensor_position}, \code{stage} (ordered factor of correction steps), and
 \code{value} (cm/hr).
+\item \code{"wound"}: a tibble with columns \code{datetime} (each reference-method
+reading) and \code{wound_diameter_cm}, the wound \code{\link[=correct_wound]{correct_wound()}} uses;
+attribute \code{"reinstall_dates"} holds any reinstallations.
 \item \code{"calibration"}: a long tibble with columns \code{sensor_position}, \code{method},
 \code{primary} (HRM heat velocity, cm/hr), and \code{secondary} (secondary method
 heat velocity, cm/hr), with the calibration fits tibble attached as

@@ -32,6 +32,19 @@
 #' @param coefficients Optional character string selecting the Burgess et al.
 #'   (2001) coefficient table: `"5mm"` or `"6mm"`. When `NULL` (the default),
 #'   the table is chosen automatically from the probe needle spacing in `x`.
+#' @param reinstall_dates Optional times the probe was taken out and put in a
+#'   fresh hole (`POSIXct`, or text such as `"2025-03-14 10:30"` in site
+#'   standard time). The wound goes back to its starting size (drill bit plus
+#'   the wound addition on each side) at each one. Replaces any
+#'   `reinstall_dates` in the wood properties (an empty vector removes
+#'   them). Needs the wood properties'
+#'   time-varying wound (`drill_bit_diameter_mm`); not used with a fixed
+#'   `wound_diameter`.
+#' @param reinstall_diameters Optional wound diameters (mm) measured when the
+#'   probe was taken out, one per `reinstall_dates` (`NA` when not measured).
+#'   Each sets how fast the wound grew before that reinstallation, from the
+#'   wood properties' `initial_date` (or the first reading when there is
+#'   none); without one the growth rate of the last installation is used.
 #'
 #' @return The updated `sapflow` object `x` with `vh_wound_cm_hr`, `wound_b`,
 #'   and `wound_diameter_cm` written on the reference-method (HRM) rows (`NA`
@@ -77,13 +90,17 @@
 correct_wound <- function(x,
                           wound_diameter = NULL,
                           math = c("linear", "polynomial"),
-                          coefficients = NULL) {
+                          coefficients = NULL,
+                          reinstall_dates = NULL,
+                          reinstall_diameters = NULL) {
   math <- match.arg(math)
   x <- begin_step(x, "correct_wound")
   args <- list(
     wound_diameter = wound_diameter,
     math = math,
-    coefficients = coefficients
+    coefficients = coefficients,
+    reinstall_dates = reinstall_dates,
+    reinstall_diameters = reinstall_diameters
   )
 
   v <- x$velocity
@@ -102,50 +119,8 @@ correct_wound <- function(x,
   all_key <- paste(v$pulse_id, v$sensor_position, sep = "\r")
   v$peclet <- pe_ref[match(all_key, ref_key)]
 
-  n_ref <- sum(is_ref)
-  if (!is.null(wound_diameter)) {
-    if (!is.numeric(wound_diameter) ||
-        length(wound_diameter) != 1L ||
-        is.na(wound_diameter) ||
-        !is.finite(wound_diameter) ||
-        wound_diameter <= 0) {
-      stop(
-        "`wound_diameter` must be a single positive number (in cm).",
-        call. = FALSE
-      )
-    }
-    diameter <- rep(as.numeric(wound_diameter), n_ref)
-  } else {
-    missing_msg <- paste0(
-      "Give `wound_diameter` (cm) or supply `wood` with wound settings ",
-      "to sapflow()."
-    )
-    wood <- x$tree$wood
-    if (is.null(wood)) {
-      stop(missing_msg, call. = FALSE)
-    }
-    wc <- wood$wound_correction
-    if (!is.null(wc$drill_bit_diameter_mm)) {
-      tz <- x$tree$site$tz %||% attr(v$datetime, "tzone") %||% ""
-      prepared <- wound_config_in_tz(wc, tz)
-      diameter <- calc_wound_diameter(v$datetime[is_ref], prepared)
-    } else if (!is.null(wc$wound_diameter_cm)) {
-      if (!is.numeric(wc$wound_diameter_cm) ||
-          length(wc$wound_diameter_cm) != 1L ||
-          is.na(wc$wound_diameter_cm) ||
-          !is.finite(wc$wound_diameter_cm) ||
-          wc$wound_diameter_cm <= 0) {
-        stop(
-          "`wood$wound_correction$wound_diameter_cm` must be a single ",
-          "positive number (in cm).",
-          call. = FALSE
-        )
-      }
-      diameter <- rep(as.numeric(wc$wound_diameter_cm), n_ref)
-    } else {
-      stop(missing_msg, call. = FALSE)
-    }
-  }
+  diameter <- wound_diameters(x, v$datetime[is_ref], wound_diameter,
+                              reinstall_dates, reinstall_diameters)
 
   if (is.null(coefficients)) {
     mm <- round(vp$probe_spacing * 10, 1)
@@ -210,6 +185,112 @@ correct_wound <- function(x,
 
   x <- record_step(x, "correct_wound", args = args)
   validate_sapflow(x)
+}
+
+#' Wound diameter at given times
+#'
+#' A fixed `wound_diameter`, else the wood properties' wound: a time-varying
+#' diameter from `drill_bit_diameter_mm` (with any reinstallations), or a fixed
+#' `wound_diameter_cm`.
+#'
+#' @param x A `sapflow` object.
+#' @param times `POSIXct` times.
+#' @param wound_diameter,reinstall_dates,reinstall_diameters As in
+#'   [correct_wound()].
+#' @return Numeric wound diameters (cm), one per time.
+#' @keywords internal
+#' @noRd
+wound_diameters <- function(x, times, wound_diameter = NULL, reinstall_dates = NULL,
+                            reinstall_diameters = NULL) {
+  # NULL keeps the wood properties' reinstallations; an empty vector removes them.
+  has_reinstall <- !is.null(reinstall_dates)
+  if (!is.null(wound_diameter)) {
+    if (!is.numeric(wound_diameter) || length(wound_diameter) != 1L ||
+        is.na(wound_diameter) || !is.finite(wound_diameter) || wound_diameter <= 0) {
+      stop("`wound_diameter` must be a single positive number (in cm).", call. = FALSE)
+    }
+    if (length(reinstall_dates) > 0L) {
+      stop("`reinstall_dates` apply to the wood properties' wound, not a fixed ",
+           "`wound_diameter`.", call. = FALSE)
+    }
+    return(rep(as.numeric(wound_diameter), length(times)))
+  }
+  missing_msg <- paste0(
+    "Give `wound_diameter` (cm) or supply `wood` with wound settings ",
+    "to sapflow()."
+  )
+  wood <- x$tree$wood
+  if (is.null(wood)) stop(missing_msg, call. = FALSE)
+  wc <- wood$wound_correction
+  tz <- x$tree$site$tz %||% attr(times, "tzone") %||% ""
+  if (!is.null(wc$drill_bit_diameter_mm)) {
+    if (has_reinstall) {
+      wc <- wound_reinstalls(wc, reinstall_dates, reinstall_diameters, tz)
+    } else if (!is.null(reinstall_diameters)) {
+      stop("Give `reinstall_dates` with `reinstall_diameters`.", call. = FALSE)
+    }
+    # With reinstallations but no installation date, the first probes went in
+    # at the start of the record, so the first period can grow too.
+    if (length(wc$reinstall_dates) > 0L && is.null(wc$initial_date) && length(times) > 0L) {
+      wc$initial_date <- min(times, na.rm = TRUE)
+    }
+    return(calc_wound_diameter(times, wound_config_in_tz(wc, tz)))
+  }
+  if (length(reinstall_dates) > 0L) {
+    stop("`reinstall_dates` need the wood properties' drill bit diameter ",
+         "(wound_correction: drill_bit_diameter_mm).", call. = FALSE)
+  }
+  if (!is.null(wc$wound_diameter_cm)) {
+    if (!is.numeric(wc$wound_diameter_cm) || length(wc$wound_diameter_cm) != 1L ||
+        is.na(wc$wound_diameter_cm) || !is.finite(wc$wound_diameter_cm) ||
+        wc$wound_diameter_cm <= 0) {
+      stop("`wood$wound_correction$wound_diameter_cm` must be a single ",
+           "positive number (in cm).", call. = FALSE)
+    }
+    return(rep(as.numeric(wc$wound_diameter_cm), length(times)))
+  }
+  stop(missing_msg, call. = FALSE)
+}
+
+#' Put reinstallations into a wound configuration
+#'
+#' @param wc The wood properties' `wound_correction` list.
+#' @param dates,diameters As `reinstall_dates` and `reinstall_diameters` in
+#'   [correct_wound()].
+#' @param tz Site time zone.
+#' @return `wc` with `reinstall_dates` and `reinstall_measured_diameters`.
+#' @keywords internal
+#' @noRd
+wound_reinstalls <- function(wc, dates, diameters, tz) {
+  wc$reinstall_measured_diameters <- NULL
+  if (length(dates) == 0L) {
+    wc$reinstall_dates <- NULL
+    return(wc)
+  }
+  when <- if (inherits(dates, "POSIXct")) {
+    dates
+  } else {
+    tryCatch(as.POSIXct(as.character(dates), tz = tz),
+             error = function(e) as.POSIXct(rep(NA_character_, length(dates)), tz = tz))
+  }
+  if (anyNA(when)) {
+    stop("Some `reinstall_dates` could not be read as times (YYYY-MM-DD HH:MM).",
+         call. = FALSE)
+  }
+  ord <- order(when)
+  wc$reinstall_dates <- when[ord]
+  wc$reinstall_measured_diameters <- NULL
+  if (!is.null(diameters)) {
+    if (!is.numeric(diameters) || length(diameters) != length(when)) {
+      stop("`reinstall_diameters` must be numbers (mm), one per reinstall date.",
+           call. = FALSE)
+    }
+    if (any(diameters <= 0, na.rm = TRUE)) {
+      stop("`reinstall_diameters` must be positive (mm).", call. = FALSE)
+    }
+    wc$reinstall_measured_diameters <- as.numeric(diameters)[ord]
+  }
+  wc
 }
 
 #' Convert wound configuration date fields to POSIXct in site time zone
