@@ -46,7 +46,10 @@ for scripts written against it. The table at the end of this entry maps every
 ## New importers
 
 * `read_heat_pulse()` reads raw temperatures from ICT loggers, as before, and
-  any CSV of temperatures once you map its columns with `col_map`.
+  any CSV of temperatures once you map its columns with `col_map`. It also
+  reads the binary `.bin` files that SFM1 loggers store and Sap Flow Tool
+  opens (`format = "sfm_bin"`, found automatically), keeping each pulse's
+  logger serial.
 * `read_velocity()` reads velocities a logger has already calculated:
   * ICT SFM1 exports, read whole with each row's logger serial;
   * Implexx and Edaphic Campbell TOA5 files, with one table per probe. HRM
@@ -82,6 +85,31 @@ for scripts written against it. The table at the end of this entry maps every
   * `approach = "cut_stem"` takes an end-of-deployment zero from cutting the
     stem;
   * approaches can be combined with `add = TRUE`.
+
+  The dendrometer test asks for a steady stem: no more than one sensor step
+  of change in any hour of the predawn window (`rate_steps_max = 1`). An
+  optional `"temperature"` source asks for steady air temperature, so a
+  cooling night that shrinks the stem and sensor frame is not read as flow.
+* `clean_dendro()` checks a dendrometer record before the zero-flow test. It
+  flags days when the sensor was not following the stem (a flat, stuck
+  reading) or was still settling in after installation as `SUSPECT`, removes
+  jumps, and works out tree water deficit (`twd`). The raw readings are kept;
+  `dendro_jumps()` lists the jumps found. The zero-flow test then uses the
+  checked record and leaves flagged nights to the other sources.
+* `calibrate_methods(window = )` sets the calibration window for each method
+  in Peclet numbers. By default MHR is fitted from Pe 0.3 and the Tmax
+  methods from Pe 0.7 to 1, where they respond to flow as HRM does; the
+  windows are in the `calibration.window` settings.
+* `correct_wound()` has wound coefficient tables for 7, 7.5 and 8 mm needle
+  spacing as well as the published 5 and 6 mm tables (Burgess et al. 2001).
+  The new tables come from a numerical model of the heat pulse in wounded
+  sapwood, calibrated to reproduce the published tables, and the table for
+  the probe's spacing is chosen automatically (`coefficients = ` overrides).
+* `plot_figure()` draws figures common in sap flow papers: the mean diel
+  course, a date by time-of-day fingerprint, seasonal sap flow with its
+  drivers, night over day flow, hysteresis against VPD, the HRM window of one
+  pulse, and sap flow with stem radius and tree water deficit. `plot_data()`
+  returns the data behind each.
 * `correct_spacing(math = "tmax_geometry")` estimates needle positions from
   zero-flow peak times and an independent k (Forster 2020).
 * `estimate_from_tmax()` gives thermal diffusivity for a known spacing, or the
@@ -112,6 +140,10 @@ for scripts written against it. The table at the end of this entry maps every
 * **Zero-flow dates.** 0.9.3 labelled predawn windows by their UTC date, so in
   time zones east of UTC each dual-stable night was reported one day early.
   Dates are now local site dates.
+* **Calibration window.** 0.9.3 calibrated every secondary method on all
+  readings from zero flow up to the threshold. MHR is now fitted from Pe 0.3
+  and the Tmax methods from Pe 0.7 to 1, so their calibrated values differ.
+  `window = c(0, "threshold")` restores the old fit.
 * **Extreme velocities from loggers.** Imported velocities beyond the
   extreme limit are flagged `WARNING` (`extreme_velocity`), as calculated
   ones were. `flag_quality()` then raises any that are also above the
