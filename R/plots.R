@@ -42,7 +42,8 @@ utils::globalVariables(c(
 #'   `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"wound"`,
 #'   `"calibration"`, `"flux"`, or one of the journal-style figures of
 #'   [plot_figure()]: `"diel"`, `"fingerprint"`, `"seasonal"`,
-#'   `"night_day"`, `"hysteresis"`, `"pulse_window"` or `"dendro_flux"`.
+#'   `"night_day"`, `"hysteresis"`, `"pulse_window"`, `"dendro_flux"` or
+#'   `"radial_profile"`.
 #' @param ... Additional arguments passed to the underlying helper:
 #'   - `"velocity"`: `column` (character, default `"vh_cm_hr"`), `methods`
 #'     (character vector or `NULL`), `sensors` (character vector or `NULL`).
@@ -112,6 +113,18 @@ utils::globalVariables(c(
 #'     `quality_flag` of `"OK"` or `"WARNING"`.
 #'   - `"dendro_flux"`: `datetime`, `panel`, `series` and `value`: sap flow,
 #'     stem radius change from the first reading, and tree water deficit.
+#'   - `"radial_profile"`: one row per method and sapwood ring: `ring`
+#'     (`"Outer sensor"`, `"Inner sensor"` or `"Unmeasured"`), `ring_name`,
+#'     `measured`, `sensor_source`, `depth_from_mm` and `depth_to_mm` (from
+#'     the cambium), `area_cm2`, `jv_mean` (mean flux density of the sensor
+#'     the ring takes its value from) and `share` (the ring's share of tree
+#'     water use over the days shown). Attributes: `"profile"` (each ring's
+#'     level as integrated: `method`, `depth_from_mm`, `depth_to_mm`,
+#'     `level`; the unmeasured ring is half its sensor's value under linear
+#'     decay), `"simulated"` (a curve that is zero at the cambium and at the
+#'     heartwood, with its mean over each ring fitted to the ring's level:
+#'     `method`, `depth_mm`, `jv`), `"sensors"`, `"integration"`,
+#'     `"sapwood_depth_mm"` and `"dates"`.
 #'
 #' @seealso [plot_velocity()], [plot_pulse()], [plot_zero_flow()],
 #'   [plot_corrections()], [plot_calibration()], [plot_flux()].
@@ -150,7 +163,8 @@ plot_data <- function(
     "night_day",
     "hysteresis",
     "pulse_window",
-    "dendro_flux"
+    "dendro_flux",
+    "radial_profile"
   ),
   ...
 ) {
@@ -171,7 +185,8 @@ plot_data <- function(
     night_day = night_day_figure_data(x, ...),
     hysteresis = hysteresis_figure_data(x, ...),
     pulse_window = pulse_window_figure_data(x, ...),
-    dendro_flux = dendro_flux_figure_data(x, ...)
+    dendro_flux = dendro_flux_figure_data(x, ...),
+    radial_profile = radial_profile_figure_data(x, ...)
   )
 }
 

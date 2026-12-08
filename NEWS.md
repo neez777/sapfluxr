@@ -108,8 +108,12 @@ for scripts written against it. The table at the end of this entry maps every
 * `plot_figure()` draws figures common in sap flow papers: the mean diel
   course, a date by time-of-day fingerprint, seasonal sap flow with its
   drivers, night over day flow, hysteresis against VPD, the HRM window of one
-  pulse, and sap flow with stem radius and tree water deficit. `plot_data()`
-  returns the data behind each.
+  pulse, sap flow with stem radius and tree water deficit, and the radial
+  profile. The radial profile shows each sapwood ring's level as
+  `integrate_flux()` used it, the ring's share of water use, and a simulated
+  profile that rises from zero at the cambium and falls to zero at the
+  heartwood, holding the same area as the ring levels.
+  `plot_data()` returns the data behind each.
 * `correct_spacing(math = "tmax_geometry")` estimates needle positions from
   zero-flow peak times and an independent k (Forster 2020).
 * `estimate_from_tmax()` gives thermal diffusivity for a known spacing, or the

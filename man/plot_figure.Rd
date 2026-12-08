@@ -7,7 +7,7 @@
 plot_figure(
   x,
   figure = c("diel", "fingerprint", "seasonal", "night_day", "hysteresis",
-    "pulse_window", "dendro_flux"),
+    "pulse_window", "dendro_flux", "radial_profile"),
   ...
 )
 }
@@ -31,16 +31,26 @@ one heat pulse, with the HRM window shaded and its steadiness (relative
 standard deviation and slope) checked.
 \item \code{"dendro_flux"}: sap flow above stem radius change and tree water
 deficit, over the time both were recorded.
+\item \code{"radial_profile"}: mean sap flux density by depth from the cambium,
+as \code{\link[=integrate_flux]{integrate_flux()}} used it: each sensor's ring at that sensor's
+value and the unmeasured sapwood falling to zero at the heartwood
+(\code{"linear_decay"}) or held level (\code{"constant_velocity"}). Each ring is
+labelled with its share of tree water use. A simulated profile, zero
+at the cambium and at the heartwood, is fitted so that its mean over
+each ring matches the ring's level: it shows the shape the rings stand
+in for.
 }}
 
 \item{...}{Options for the figure, passed to \code{\link[=plot_data]{plot_data()}}: \code{source}
 (\code{"auto"}, \code{"tree"}, \code{"density"} or \code{"velocity"}), \code{methods} and
-\code{sensors} for all but \code{"pulse_window"}; \code{group} (\code{"month"}, \code{"season"}
+\code{sensors} for the time-series figures; \code{group} (\code{"month"}, \code{"season"}
 or \code{"none"}) and \code{bin_minutes} for \code{"diel"}; \code{bin_minutes} for
 \code{"fingerprint"}; \code{panels} and \code{min_completeness} for \code{"seasonal"};
 \code{min_completeness} for \code{"night_day"}; \code{dates}, \code{driver} (\code{"vpd_kpa"} or
 \code{"air_temp_c"}), \code{n_days} and \code{bin_minutes} for \code{"hysteresis"};
-\code{pulse_id} for \code{"pulse_window"}; \code{dendrometers} for \code{"dendro_flux"}.}
+\code{pulse_id} for \code{"pulse_window"}; \code{dendrometers} for \code{"dendro_flux"};
+\code{methods} and \code{dates} (the first and last day to average) for
+\code{"radial_profile"}.}
 }
 \value{
 A ggplot object.

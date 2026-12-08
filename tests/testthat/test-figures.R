@@ -202,3 +202,62 @@ test_that("figures use whole-tree flow once it is integrated", {
                                                   paste(daily$date, daily$method))])
   expect_error(plot_data(x, "diel", source = "nothing"))
 })
+
+radial_sapflow <- function(days = 3, ...) {
+  x <- figure_sapflow(days = days)
+  wood <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  x <- suppressWarnings(sapflow(velocity = velocity(x)[c("datetime", "pulse_id", "method",
+                                                         "sensor_position", "vh_raw_cm_hr")],
+                                probe = "symmetrical", wood = wood,
+                                site = list(tz = "Australia/Perth")))
+  suppressWarnings(aggregate_flux(integrate_flux(calc_flux_density(x), ...)))
+}
+
+test_that("the radial profile splits water use between the rings as integrated", {
+  expect_error(plot_data(figure_sapflow(days = 2), "radial_profile"), "integrate_flux")
+
+  # 40 mm of sapwood: both sensors in sapwood, unmeasured beyond the inner one.
+  x <- radial_sapflow(geometry = list(sapwood_thickness = 4))
+  d <- plot_data(x, "radial_profile")
+  expect_identical(as.character(d$ring), c("Outer sensor", "Inner sensor", "Unmeasured"))
+  expect_equal(d$depth_from_mm[1], 0)
+  expect_equal(d$depth_to_mm[-3], d$depth_from_mm[-1])
+  expect_equal(d$depth_to_mm[3], attr(d, "sapwood_depth_mm"))
+  expect_equal(sum(d$share), 1)
+  tree <- flux(x, "tree")
+  expect_equal(d$share, c(sum(tree$q_outer_cm3_hr), sum(tree$q_inner_cm3_hr),
+                          sum(tree$q_unmeasured_cm3_hr)) / sum(tree$q_total_cm3_hr))
+  # Linear decay: the unmeasured ring's level is half its sensor's value.
+  prof <- attr(d, "profile")
+  expect_equal(prof$level, d$jv_mean * c(1, 1, 0.5))
+  expect_identical(attr(d, "integration"), "linear_decay")
+  # The simulated profile is zero at both ends, holds the same area as the
+  # ring levels, and its mean over each ring is near the ring's level.
+  sim <- attr(d, "simulated")
+  expect_equal(sim$jv[c(1, nrow(sim))], c(0, 0))
+  expect_true(all(sim$jv >= 0))
+  f <- stats::splinefun(sim$depth_mm, sim$jv)
+  width <- prof$depth_to_mm - prof$depth_from_mm
+  area <- mapply(function(a, b) stats::integrate(f, a, b)$value,
+                 prof$depth_from_mm, prof$depth_to_mm)
+  expect_equal(sum(area), sum(width * prof$level), tolerance = 0.01)
+  expect_equal(area / width, prof$level, tolerance = 0.25)
+  p <- plot_figure(x, "radial_profile")
+  expect_s3_class(ggplot2::ggplot_build(p), "ggplot_built")
+
+  # One day only changes the averages, not the rings.
+  one <- plot_data(x, "radial_profile", dates = as.Date("2024-10-02"))
+  expect_equal(attr(one, "dates"), rep(as.Date("2024-10-02"), 2))
+  expect_equal(one$area_cm2, d$area_cm2)
+
+  flat <- radial_sapflow(geometry = list(sapwood_thickness = 4), method = "constant_velocity")
+  flat_d <- plot_data(flat, "radial_profile")
+  expect_equal(attr(flat_d, "profile")$level, flat_d$jv_mean)
+
+  # The sample tree's 20 mm of sapwood puts the inner sensor in heartwood.
+  shallow <- plot_data(radial_sapflow(), "radial_profile")
+  expect_identical(as.character(shallow$ring), c("Outer sensor", "Unmeasured"))
+  expect_identical(attr(shallow, "sensors")$sensor_position, "outer")
+  expect_s3_class(ggplot2::ggplot_build(plot_figure(radial_sapflow(), "radial_profile")),
+                  "ggplot_built")
+})

@@ -598,6 +598,267 @@ dendro_flux_figure_data <- function(x, source = "auto", methods = NULL,
   out
 }
 
+#' Radial integration method recorded in the object's history
+#'
+#' @param x A `sapflow` object.
+#' @return Character scalar: `"linear_decay"` or `"constant_velocity"`.
+#' @keywords internal
+#' @noRd
+integration_method_used <- function(x) {
+  hist <- x$history
+  if (is.list(hist) && length(hist) > 0L) {
+    for (i in rev(seq_along(hist))) {
+      entry <- hist[[i]]
+      if (is.list(entry) && identical(entry$step, "integrate_flux")) {
+        m <- entry$args$method
+        if (is.character(m) && length(m) == 1L && !is.na(m) && nzchar(m)) {
+          return(m)
+        }
+        return("linear_decay")
+      }
+    }
+  }
+  "linear_decay"
+}
+
+#' A simulated radial profile matching the ring levels
+#'
+#' A smooth curve of sap flux density against depth that is zero at the
+#' cambium, rises to a peak and falls back to zero at the sapwood-heartwood
+#' boundary: `jv = a (u^p) (1 - u)^q`, with `u` the depth over the sapwood
+#' depth. The height `a` makes the area under the curve over the sapwood
+#' equal the area under the rings' horizontal levels as integrated; the shape
+#' (`p` between 0.3 and 3, `q` between 0.5 and 6, so the rise is quick but
+#' not vertical) is fitted so the curve's mean over each ring is as close as
+#' it can be to the ring's level. With fewer rings than shape parameters, a
+#' weak pull towards a typical shape (`p = 0.6`, `q = 1.5`: an early peak)
+#' keeps the fit defined. The curve is for display; the totals use the
+#' rings.
+#'
+#' @param from_mm,to_mm Ring depths from the cambium (mm).
+#' @param level Each ring's level (mean sap flux density as integrated).
+#' @param sapwood_mm Sapwood depth (mm).
+#' @param method Method name for the output.
+#' @param n Number of points along the curve.
+#' @return Tibble of `method`, `depth_mm` and `jv`, empty when no ring has a
+#'   positive level.
+#' @keywords internal
+#' @noRd
+simulated_radial_profile <- function(from_mm, to_mm, level, sapwood_mm, method,
+                                     n = 200L) {
+  empty <- tibble::tibble(method = character(0), depth_mm = numeric(0),
+                          jv = numeric(0))
+  ok <- is.finite(from_mm) & is.finite(to_mm) & is.finite(level) & to_mm > from_mm
+  if (!any(ok) || !is.finite(sapwood_mm) || sapwood_mm <= 0 ||
+      !any(level[ok] > 0)) {
+    return(empty)
+  }
+  u1 <- pmax(from_mm[ok], 0) / sapwood_mm
+  u2 <- pmin(to_mm[ok], sapwood_mm) / sapwood_mm
+  target <- pmax(level[ok], 0)
+  width <- u2 - u1
+  # Mean of u^p (1 - u)^q over each ring, from the regularised incomplete beta.
+  ring_mean <- function(p, q) {
+    beta(p + 1, q + 1) *
+      (stats::pbeta(u2, p + 1, q + 1) - stats::pbeta(u1, p + 1, q + 1)) / width
+  }
+  # Height a makes the total area under the curve equal the total under the
+  # ring levels; the shape then matches each ring as closely as it can.
+  fit_a <- function(m) sum(width * target) / sum(width * m)
+  scale <- max(target)^2
+  cost <- function(par) {
+    p <- exp(par[[1]])
+    q <- exp(par[[2]])
+    m <- ring_mean(p, q)
+    a <- fit_a(m)
+    sum(width * (a * m - target)^2) / scale +
+      1e-3 * ((par[[1]] - log(0.6))^2 + (par[[2]] - log(1.5))^2)
+  }
+  best <- stats::optim(c(log(0.6), log(1.5)), cost, method = "L-BFGS-B",
+                       lower = log(c(0.3, 0.5)), upper = log(c(3, 6)))
+  p <- exp(best$par[[1]])
+  q <- exp(best$par[[2]])
+  a <- fit_a(ring_mean(p, q))
+  u <- seq(0, 1, length.out = n)
+  tibble::tibble(method = method, depth_mm = u * sapwood_mm,
+                 jv = a * u^p * (1 - u)^q)
+}
+
+#' Radial sap flux profile data for each sapwood ring
+#'
+#' @param x A `sapflow` object with integrated whole-tree sap flow.
+#' @param methods Velocity methods to include; `NULL` keeps all integrated
+#'   methods.
+#' @param dates Optional `Date` vector; keeps density rows whose local date
+#'   lies within `range(dates)`, inclusive.
+#' @return Tibble of ring depths, areas, mean sap flux density and flow share
+#'   by method, with attributes `profile`, `sensors`, `integration`,
+#'   `sapwood_depth_mm`, `dates` and `label`.
+#' @keywords internal
+#' @noRd
+radial_profile_figure_data <- function(x, methods = NULL, dates = NULL) {
+  tree <- x$flux$tree
+  areas <- x$flux$areas
+  if (!is.data.frame(tree) || nrow(tree) == 0L ||
+      !is.list(areas) || !is.data.frame(areas$rings) ||
+      nrow(areas$rings) == 0L) {
+    stop("Whole-tree sap flow is needed: run integrate_flux() first.",
+         call. = FALSE)
+  }
+
+  available <- unique(tree$method)
+  if (is.null(methods)) {
+    methods <- available
+  } else {
+    methods <- available[available %in% methods]
+  }
+  if (length(methods) == 0L) {
+    stop("No whole-tree sap flow for the chosen methods.", call. = FALSE)
+  }
+  methods <- sort(methods)
+
+  dens <- x$flux$density
+  if (!is.data.frame(dens) || nrow(dens) == 0L) {
+    stop("No sap flux density on the chosen dates.", call. = FALSE)
+  }
+  dens <- dens[dens$method %in% methods, , drop = FALSE]
+  tz <- figure_tz(x, dens$datetime)
+  local_date <- as.Date(dens$datetime, tz = tz)
+  if (!is.null(dates)) {
+    dates <- as.Date(dates)
+    if (length(dates) == 0L || all(is.na(dates))) {
+      stop("No sap flux density on the chosen dates.", call. = FALSE)
+    }
+    date_lim <- range(dates, na.rm = TRUE)
+    keep <- !is.na(local_date) &
+      local_date >= date_lim[[1L]] &
+      local_date <= date_lim[[2L]]
+    dens <- dens[keep, , drop = FALSE]
+    local_date <- local_date[keep]
+  }
+  if (nrow(dens) == 0L) {
+    stop("No sap flux density on the chosen dates.", call. = FALSE)
+  }
+
+  integration <- integration_method_used(x)
+  unmeasured_factor <- if (identical(integration, "constant_velocity")) 1 else 0.5
+  cambium_cm <- areas$tree_dimensions$cambium_radius_cm
+
+  rings <- areas$rings
+  depth_from_mm <- (cambium_cm - rings$outer_radius_cm) * 10
+  depth_to_mm <- (cambium_cm - rings$inner_radius_cm) * 10
+  ord_rings <- order(depth_from_mm)
+  rings <- rings[ord_rings, , drop = FALSE]
+  depth_from_mm <- depth_from_mm[ord_rings]
+  depth_to_mm <- depth_to_mm[ord_rings]
+
+  measured <- as.logical(rings$measured)
+  ring_levels <- c("Outer sensor", "Inner sensor", "Unmeasured")
+  ring_label <- ifelse(
+    !measured, "Unmeasured",
+    ifelse(rings$sensor_source == "outer", "Outer sensor", "Inner sensor")
+  )
+  ring_factor <- droplevels(factor(ring_label, levels = ring_levels))
+
+  feeding <- unique(rings$sensor_source[rings$area_cm2 > 0])
+  landmark_depth_mm <- function(pos) {
+    val <- areas$probe_landmarks[[paste0(pos, "_sensor_depth_cm")]]
+    if (is.numeric(val) && length(val) == 1L) val * 10 else NA_real_
+  }
+  feeding_depths_mm <- vapply(feeding, landmark_depth_mm, numeric(1L))
+  ord_feed <- order(feeding_depths_mm)
+  feeding <- feeding[ord_feed]
+  feeding_depths_mm <- unname(feeding_depths_mm[ord_feed])
+
+  ring_parts <- vector("list", length(methods))
+  profile_parts <- vector("list", length(methods))
+  sensor_parts <- vector("list", length(methods))
+  simulated_parts <- vector("list", length(methods))
+  n_rings <- nrow(rings)
+
+  for (i in seq_along(methods)) {
+    m <- methods[[i]]
+    dm <- dens[dens$method == m, , drop = FALSE]
+
+    jv_mean <- numeric(n_rings)
+    flow <- numeric(n_rings)
+
+    for (k in seq_len(n_rings)) {
+      src <- rings$sensor_source[[k]]
+      jv <- dm$jv_cm3_cm2_hr[dm$sensor_position == src]
+      ok <- !is.na(jv)
+      mu <- if (any(ok)) mean(jv[ok]) else NA_real_
+      jv_sum <- sum(jv[ok])
+      fac <- if (isTRUE(measured[[k]])) 1 else unmeasured_factor
+
+      jv_mean[[k]] <- mu
+      flow[[k]] <- rings$area_cm2[[k]] * fac * jv_sum
+    }
+
+    total_flow <- sum(flow)
+    share <- if (is.finite(total_flow) && total_flow != 0) {
+      flow / total_flow
+    } else {
+      rep(NA_real_, n_rings)
+    }
+
+    ring_parts[[i]] <- tibble::tibble(
+      method = rep(m, n_rings),
+      ring = ring_factor,
+      ring_name = rings$ring_name,
+      measured = measured,
+      sensor_source = rings$sensor_source,
+      depth_from_mm = depth_from_mm,
+      depth_to_mm = depth_to_mm,
+      area_cm2 = rings$area_cm2,
+      jv_mean = jv_mean,
+      share = share
+    )
+
+    # Each ring's level as integrated: its sensor's mean, times the factor
+    # for unmeasured sapwood (half under linear decay to the heartwood).
+    level <- jv_mean * ifelse(measured, 1, unmeasured_factor)
+    profile_parts[[i]] <- tibble::tibble(
+      method = rep(m, n_rings),
+      depth_from_mm = depth_from_mm,
+      depth_to_mm = depth_to_mm,
+      level = level
+    )
+
+    s_mean <- vapply(feeding, function(pos) {
+      jv <- dm$jv_cm3_cm2_hr[dm$sensor_position == pos]
+      ok <- !is.na(jv)
+      if (any(ok)) mean(jv[ok]) else NA_real_
+    }, numeric(1L))
+
+    sensor_parts[[i]] <- tibble::tibble(
+      method = rep(m, length(feeding)),
+      sensor_position = feeding,
+      depth_mm = feeding_depths_mm,
+      jv_mean = unname(s_mean)
+    )
+    simulated_parts[[i]] <- simulated_radial_profile(
+      depth_from_mm, depth_to_mm, level,
+      areas$tree_dimensions$actual_sapwood_cm * 10, m
+    )
+  }
+
+  out <- do.call(rbind, ring_parts)
+  out <- out[order(out$method, out$depth_from_mm), , drop = FALSE]
+  attr(out, "profile") <- do.call(rbind, profile_parts)
+  attr(out, "sensors") <- do.call(rbind, sensor_parts)
+  attr(out, "simulated") <- do.call(rbind, simulated_parts)
+  attr(out, "integration") <- integration
+  attr(out, "sapwood_depth_mm") <- areas$tree_dimensions$actual_sapwood_cm * 10
+  attr(out, "dates") <- if (any(!is.na(local_date))) {
+    range(local_date, na.rm = TRUE)
+  } else {
+    as.Date(c(NA_character_, NA_character_))
+  }
+  attr(out, "label") <- "Sap flux density (cm\u00b3 cm\u207b\u00b2 hr\u207b\u00b9)"
+  out
+}
+
 # ---------------------------------------------------------------------------
 # Plot
 # ---------------------------------------------------------------------------
@@ -632,14 +893,24 @@ dendro_flux_figure_data <- function(x, source = "auto", methods = NULL,
 #'     standard deviation and slope) checked.
 #'   - `"dendro_flux"`: sap flow above stem radius change and tree water
 #'     deficit, over the time both were recorded.
+#'   - `"radial_profile"`: mean sap flux density by depth from the cambium,
+#'     as [integrate_flux()] used it: each sensor's ring at that sensor's
+#'     value and the unmeasured sapwood falling to zero at the heartwood
+#'     (`"linear_decay"`) or held level (`"constant_velocity"`). Each ring is
+#'     labelled with its share of tree water use. A simulated profile, zero
+#'     at the cambium and at the heartwood, is fitted so that its mean over
+#'     each ring matches the ring's level: it shows the shape the rings stand
+#'     in for.
 #' @param ... Options for the figure, passed to [plot_data()]: `source`
 #'   (`"auto"`, `"tree"`, `"density"` or `"velocity"`), `methods` and
-#'   `sensors` for all but `"pulse_window"`; `group` (`"month"`, `"season"`
+#'   `sensors` for the time-series figures; `group` (`"month"`, `"season"`
 #'   or `"none"`) and `bin_minutes` for `"diel"`; `bin_minutes` for
 #'   `"fingerprint"`; `panels` and `min_completeness` for `"seasonal"`;
 #'   `min_completeness` for `"night_day"`; `dates`, `driver` (`"vpd_kpa"` or
 #'   `"air_temp_c"`), `n_days` and `bin_minutes` for `"hysteresis"`;
-#'   `pulse_id` for `"pulse_window"`; `dendrometers` for `"dendro_flux"`.
+#'   `pulse_id` for `"pulse_window"`; `dendrometers` for `"dendro_flux"`;
+#'   `methods` and `dates` (the first and last day to average) for
+#'   `"radial_profile"`.
 #'
 #' @return A ggplot object.
 #' @seealso [plot_data()], [plot_flux()].
@@ -660,7 +931,8 @@ dendro_flux_figure_data <- function(x, source = "auto", methods = NULL,
 #' plot_figure(x, "night_day")
 plot_figure <- function(x,
                         figure = c("diel", "fingerprint", "seasonal", "night_day",
-                                   "hysteresis", "pulse_window", "dendro_flux"),
+                                   "hysteresis", "pulse_window", "dendro_flux",
+                                   "radial_profile"),
                         ...) {
   check_sapflow(x)
   figure <- match.arg(figure)
@@ -673,7 +945,8 @@ plot_figure <- function(x,
     night_day = plot_night_day_figure(d),
     hysteresis = plot_hysteresis_figure(d),
     pulse_window = plot_pulse_window_figure(d),
-    dendro_flux = plot_dendro_flux_figure(d)
+    dendro_flux = plot_dendro_flux_figure(d),
+    radial_profile = plot_radial_profile_figure(d)
   )
 }
 
@@ -801,4 +1074,104 @@ plot_dendro_flux_figure <- function(d) {
     ggplot2::theme_classic() +
     ggplot2::theme(strip.background = ggplot2::element_blank(),
                    strip.text.y = ggplot2::element_text(angle = 0, hjust = 0))
+}
+
+#' Plot the radial sap flux profile across sapwood rings
+#'
+#' @param d Output from `radial_profile_figure_data()`.
+#' @return A `ggplot` object.
+#' @keywords internal
+#' @noRd
+plot_radial_profile_figure <- function(d) {
+  ring_fills <- c(
+    "Outer sensor" = "#9ECAE1",
+    "Inner sensor" = "#C7E9C0",
+    "Unmeasured" = "grey85"
+  )
+  profile <- attr(d, "profile")
+  sensors <- attr(d, "sensors")
+  simulated <- attr(d, "simulated")
+  integration <- attr(d, "integration")
+
+  d$mid_mm <- (d$depth_from_mm + d$depth_to_mm) / 2
+  d$share_label <- ifelse(is.na(d$share), "", sprintf("%.0f%%", 100 * d$share))
+
+  # The legend says how the unmeasured ring was estimated.
+  unmeasured_desc <- if (identical(integration, "constant_velocity")) {
+    "Unmeasured (sensor value)"
+  } else {
+    "Unmeasured (half the sensor value)"
+  }
+  fill_labels <- c("Outer sensor" = "Outer sensor", "Inner sensor" = "Inner sensor",
+                   "Unmeasured" = unmeasured_desc)
+  shown <- intersect(names(ring_fills), unique(as.character(d$ring)))
+  line_names <- c("Ring level, as integrated", "Simulated profile")
+  profile$line <- line_names[[1]]
+  if (is.data.frame(simulated) && nrow(simulated) > 0L) {
+    simulated$line <- line_names[[2]]
+  } else {
+    simulated <- NULL
+  }
+  facets <- if (length(unique(d$method)) > 1L) ggplot2::facet_wrap(~ method)
+  simulated_layer <- if (!is.null(simulated)) {
+    ggplot2::geom_line(
+      data = simulated,
+      ggplot2::aes(x = depth_mm, y = jv, colour = line, linetype = line),
+      inherit.aes = FALSE, linewidth = 0.8, na.rm = TRUE
+    )
+  }
+
+  ggplot2::ggplot(d) +
+    ggplot2::geom_rect(
+      ggplot2::aes(xmin = depth_from_mm, xmax = depth_to_mm,
+                   ymin = -Inf, ymax = Inf, fill = ring),
+      alpha = 0.35
+    ) +
+    # Each ring's level only: no vertical joins between rings.
+    ggplot2::geom_segment(
+      data = profile,
+      ggplot2::aes(x = depth_from_mm, xend = depth_to_mm, y = level, yend = level,
+                   colour = line, linetype = line),
+      inherit.aes = FALSE, linewidth = 0.8, na.rm = TRUE
+    ) +
+    simulated_layer +
+    ggplot2::geom_point(
+      data = sensors,
+      ggplot2::aes(x = depth_mm, y = jv_mean),
+      size = 2.5,
+      inherit.aes = FALSE,
+      na.rm = TRUE
+    ) +
+    ggplot2::geom_text(
+      ggplot2::aes(x = mid_mm, y = Inf, label = share_label),
+      vjust = 1.5,
+      size = 3.5
+    ) +
+    ggplot2::scale_fill_manual(
+      values = ring_fills,
+      breaks = shown,
+      labels = unname(fill_labels[shown])
+    ) +
+    ggplot2::scale_colour_manual(
+      values = stats::setNames(c("black", "#4A6FA5"), line_names)
+    ) +
+    ggplot2::scale_linetype_manual(
+      values = stats::setNames(c("solid", "dashed"), line_names)
+    ) +
+    # Headroom above the profile for the share labels.
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.02, 0.15))) +
+    ggplot2::expand_limits(y = 0) +
+    facets +
+    ggplot2::labs(
+      title = "Radial sap flux profile",
+      subtitle = "Mean sap flux density by depth; labels give each ring's share of water use",
+      x = "Depth from cambium (mm)",
+      y = attr(d, "label"),
+      fill = NULL, colour = NULL, linetype = NULL
+    ) +
+    ggplot2::guides(fill = ggplot2::guide_legend(order = 1),
+                    colour = ggplot2::guide_legend(order = 2),
+                    linetype = ggplot2::guide_legend(order = 2)) +
+    ggplot2::theme_classic() +
+    ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
 }

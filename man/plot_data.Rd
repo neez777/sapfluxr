@@ -8,7 +8,7 @@ plot_data(
   x,
   what = c("velocity", "pulse", "zero_flow", "corrections", "wound", "calibration",
     "flux", "diel", "fingerprint", "seasonal", "night_day", "hysteresis", "pulse_window",
-    "dendro_flux"),
+    "dendro_flux", "radial_profile"),
   ...
 )
 }
@@ -19,7 +19,8 @@ plot_data(
 \code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"wound"},
 \code{"calibration"}, \code{"flux"}, or one of the journal-style figures of
 \code{\link[=plot_figure]{plot_figure()}}: \code{"diel"}, \code{"fingerprint"}, \code{"seasonal"},
-\code{"night_day"}, \code{"hysteresis"}, \code{"pulse_window"} or \code{"dendro_flux"}.}
+\code{"night_day"}, \code{"hysteresis"}, \code{"pulse_window"}, \code{"dendro_flux"} or
+\code{"radial_profile"}.}
 
 \item{...}{Additional arguments passed to the underlying helper:
 \itemize{
@@ -94,6 +95,18 @@ sensor, the window, mean ratio, \code{rsd_pct}, \code{slope_per_s} and a
 \code{quality_flag} of \code{"OK"} or \code{"WARNING"}.
 \item \code{"dendro_flux"}: \code{datetime}, \code{panel}, \code{series} and \code{value}: sap flow,
 stem radius change from the first reading, and tree water deficit.
+\item \code{"radial_profile"}: one row per method and sapwood ring: \code{ring}
+(\code{"Outer sensor"}, \code{"Inner sensor"} or \code{"Unmeasured"}), \code{ring_name},
+\code{measured}, \code{sensor_source}, \code{depth_from_mm} and \code{depth_to_mm} (from
+the cambium), \code{area_cm2}, \code{jv_mean} (mean flux density of the sensor
+the ring takes its value from) and \code{share} (the ring's share of tree
+water use over the days shown). Attributes: \code{"profile"} (each ring's
+level as integrated: \code{method}, \code{depth_from_mm}, \code{depth_to_mm},
+\code{level}; the unmeasured ring is half its sensor's value under linear
+decay), \code{"simulated"} (a curve that is zero at the cambium and at the
+heartwood, with its mean over each ring fitted to the ring's level:
+\code{method}, \code{depth_mm}, \code{jv}), \code{"sensors"}, \code{"integration"},
+\code{"sapwood_depth_mm"} and \code{"dates"}.
 }
 }
 \description{
