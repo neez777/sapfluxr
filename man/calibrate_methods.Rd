@@ -9,7 +9,7 @@ calibrate_methods(
   secondary = NULL,
   threshold = NULL,
   regression = NULL,
-  handover_pct = NULL,
+  window = NULL,
   fit = NULL,
   min_points = NULL,
   check_flow = TRUE
@@ -23,8 +23,9 @@ method and at least one secondary method.}
 against the primary method. Defaults to \code{NULL}, which calibrates every
 method present in \code{x$velocity} other than the primary method.}
 
-\item{threshold}{Optional threshold velocity in cm hr^-1^ defining the upper
-limit of the handover window. May be \code{NULL} (default, estimate each
+\item{threshold}{Optional threshold velocity in cm hr^-1^ (wound-corrected
+HRM) where HRM stops being reliable; the calibration window ends there when
+its upper end is \code{"threshold"}. May be \code{NULL} (default, estimate each
 sensor-by-method threshold by regression), a single unnamed positive
 number (applied to all sensors and methods), or a named numeric vector
 whose names are either a method (e.g., \code{"MHR"}) or \code{"sensor_method"}
@@ -37,17 +38,21 @@ when \code{threshold} is not supplied for a pair: \code{"segmented"} or \code{"e
 Defaults to \code{NULL}, which resolves from configuration
 (\code{"calibration.regression"}).}
 
-\item{handover_pct}{Numeric scalar in \verb{(0, 1]} giving the proportion of the
-velocity range below \code{threshold} used as the handover window (dimensionless
-fraction; \code{1.0} uses \verb{[0, threshold]}). Defaults to \code{NULL}, resolving from
-configuration (\code{"calibration.handover_pct"}).}
+\item{window}{Calibration window as \code{c(lower, upper)} Peclet numbers
+(dimensionless). \code{lower} is a number of zero or more; \code{upper} is a larger
+number or \code{"threshold"}, for up to the threshold. Either one window for
+every method, e.g. \code{c(0.3, "threshold")}, or a named list whose names are a
+method (\code{"MHR"}) or \code{"sensor_method"} (\code{"outer_MHR"}), e.g.
+\code{list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))}. Methods not named
+use the configured window. Defaults to \code{NULL}, resolving from
+configuration (\code{"calibration.window"}).}
 
 \item{fit}{Character scalar specifying the calibration model form: \code{"auto"},
 \code{"linear"}, or \code{"quadratic"}. Defaults to \code{NULL}, resolving from
 configuration (\code{"calibration.fit"}).}
 
 \item{min_points}{Numeric scalar giving the minimum number of paired
-observations (count) required inside the handover window to fit a
+observations (count) required inside the calibration window to fit a
 calibration. Defaults to \code{NULL}, resolving from configuration
 (\code{"calibration.min_points"}).}
 
@@ -65,8 +70,10 @@ The updated \code{sapflow} object \code{x} with \code{vh_cal_cm_hr} added to
 \item \code{fits}: tibble with one row per attempted sensor-by-method pair
 (\code{sensor_position}, \code{method}, \code{threshold}, \code{threshold_source},
 \code{fit_type}, \code{intercept}, \code{slope}, \code{quadratic}, \code{r_squared}, \code{rmse},
-\code{n_points}, \code{handover_lower}, \code{handover_upper}, \code{calibrated}, and
-\code{reason}, which says why a pair was not calibrated).
+\code{n_points}, \code{window_lower_pe}, \code{window_upper_pe} (\code{NA} when the window
+ends at the threshold), \code{window_lower_cm_hr} and \code{window_upper_cm_hr}
+(the range of corrected HRM fitted), \code{calibrated}, and \code{reason}, which
+says why a pair was not calibrated).
 \item \code{comparisons}: named list (\code{"<sensor>_<method>"}) of breakpoint
 regression objects (or \code{NULL}).
 \item \code{data}: named list (\code{"<sensor>_<method>"}) of paired calibration data
@@ -88,13 +95,25 @@ assumptions.
 
 For each sensor position (\code{"outer"} and \code{"inner"}) and secondary method,
 this step fits a regression of corrected HRM velocity against the secondary
-method within a handover window just below a threshold velocity. By default,
-that threshold is estimated separately for each sensor and method as the
-breakpoint of a segmented regression of HRM on the secondary method, where
-HRM begins to saturate (Muggeo 2003). The fitted equation is then applied
-to every observation of that secondary method and sensor, storing the
-result in \code{vh_cal_cm_hr}, which becomes the current velocity (\code{vh_cm_hr})
-for those rows. HRM rows are left unchanged.
+method within a calibration window. By default, a threshold is estimated
+separately for each sensor and method as the breakpoint of a segmented
+regression of HRM on the secondary method, where HRM begins to saturate
+(Muggeo 2003). The fitted equation is then applied to every observation of
+that secondary method and sensor, storing the result in \code{vh_cal_cm_hr},
+which becomes the current velocity (\code{vh_cm_hr}) for those rows. HRM rows
+are left unchanged.
+
+The calibration window is set in Peclet numbers (\verb{Pe = Vh x / k}, from the
+spacing-corrected HRM velocity before wound correction, the same value
+\code{\link[=apply_sdma]{apply_sdma()}} switches on), so that it means the same on every tree,
+probe and wood. Each method is fitted only where both it and HRM respond to
+flow: MHR changes little at low flow, and Tmax meets HRM only from about
+\code{Pe = 0.7}, so readings below those points would steepen the fit and make
+the calibrated method overshoot where it is used. The window's upper end is
+either a Peclet number or the threshold (\code{"threshold"}). Defaults for each
+method are in the \code{calibration.window} settings. The fit itself is still
+made against wound-corrected HRM, so the calibration carries the HRM wound
+correction over to the secondary method.
 
 This formalises a spreadsheet method developed by T.M. Bleby
 (unpublished), in which HRM and MHR velocities were sorted and HRM was
@@ -129,7 +148,8 @@ Requires \code{x$velocity} to contain the primary method (by default \code{"HRM"
 alongside at least one secondary method on at least one shared sensor
 position. In a standard workflow, spacing and wound corrections should be
 applied beforehand so that secondary methods are calibrated onto the
-corrected HRM scale.
+corrected HRM scale. The Peclet numbers come from \code{\link[=correct_wound]{correct_wound()}}; without
+it they are calculated from the current HRM velocity.
 }
 
 \examples{
@@ -152,6 +172,10 @@ vh <- tibble::tibble(
 x <- sapflow(velocity = vh, site = list(tz = "UTC"))
 x <- calibrate_methods(x, threshold = 20, min_points = 20)
 x$calibration$fits
+
+# MHR fitted only from Pe 0.1 up to the threshold
+x <- calibrate_methods(x, threshold = 20, window = c(0.1, "threshold"),
+                       min_points = 20)
 }
 \references{
 Forster M.A. (2019) The dual method approach (DMA) resolves measurement range

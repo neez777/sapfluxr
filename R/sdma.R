@@ -118,7 +118,7 @@ apply_sdma <- function(x, secondary = NULL, threshold = NULL) {
 
   v <- x$velocity
   keys <- paste(v$pulse_id, v$sensor_position, sep = "\r")
-  v <- ensure_sdma_peclet(v, x, primary, keys)
+  v$peclet <- pulse_peclet(v, x, primary)
 
   primary_idx <- which(!is.na(v$method) & v$method == primary)
   secondary_idx <- which(!is.na(v$method) & v$method == secondary)
@@ -228,20 +228,4 @@ resolve_sdma_secondary <- function(x, secondary) {
   }
 
   secondary
-}
-
-#' Ensure Peclet numbers are populated on the velocity table
-#'
-#' @keywords internal
-#' @noRd
-ensure_sdma_peclet <- function(v, x, primary, keys) {
-  is_primary <- !is.na(v$method) & v$method == primary
-  if ("peclet" %in% names(v) && any(!is.na(v$peclet[is_primary]))) {
-    return(v)
-  }
-
-  vp <- x$tree$velocity_parameters %||% velocity_parameters(x)
-  primary_pe <- (v$vh_cm_hr[is_primary] / 3600) * vp$probe_spacing / vp$k
-  v$peclet <- primary_pe[match(keys, keys[is_primary])]
-  v
 }

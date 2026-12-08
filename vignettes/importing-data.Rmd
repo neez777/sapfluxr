@@ -65,13 +65,32 @@ generic$measurements
 Some loggers calculate a velocity, or a temperature ratio, for every pulse and
 export those instead of the raw traces. `read_velocity()` reads ICT SFM1
 exports, Implexx and Edaphic Campbell TOA5 files, and any table of velocities
-or ratios. An SFM1 export often holds several deployments, possibly on
-different trees, so it returns one table per deployment:
+or ratios:
 
 ```{r velocity}
-deployments <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
-names(deployments)
-deployments[[1]]
+sfm1 <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
+sfm1
+```
+
+## Several deployments in one file
+
+A logger file can hold more than one deployment: the logger was moved to
+another tree, restarted after a long gap, or the file joins downloads from
+several loggers. Readers return the whole file. `find_deployments()` lists the
+deployments in raw traces or velocities alike, starting a new one at a gap
+longer than a week (`gap_hours`, 168 hours), a change of logger serial, or a break point
+you give (`breaks`):
+
+```{r deployments}
+find_deployments(sfm1)
+```
+
+`select_deployment()` keeps one. It is recorded with the reader's call, so
+`write_script()` writes it into the import line:
+
+```{r select-deployment}
+one <- select_deployment(sfm1, "SFM1TEST1_20231127")
+range(one$datetime)
 ```
 
 `vignette("preprocessed-data")` covers what these files contain and which

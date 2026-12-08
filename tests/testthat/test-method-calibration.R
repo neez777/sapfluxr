@@ -1,5 +1,5 @@
 # tests/testthat/test-method-calibration.R
-# Test method calibration and handover functionality
+# Test method calibration and its calibration window
 
 library(testthat)
 
@@ -124,7 +124,7 @@ test_that("calibration fails appropriately when insufficient data", {
       min_points = 50,
       verbose = FALSE
     ),
-    regexp = "Insufficient data"
+    regexp = "too few readings in the calibration window"
   )
 })
 
@@ -215,7 +215,7 @@ create_low_flow_dominated_data <- function(n_low = 900, n_high = 300,
                                            breakpoint = 18) {
   set.seed(42)
 
-  # Most pulses sit well below the breakpoint; a minority span the handover.
+  # Most pulses sit well below the breakpoint; a minority span the switch.
   primary <- c(
     runif(n_low, 0, breakpoint * 0.25),
     runif(n_high, breakpoint * 0.25, breakpoint * 2)

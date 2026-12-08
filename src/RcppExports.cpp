@@ -164,6 +164,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// wound_pulse_model_cpp
+NumericMatrix wound_pulse_model_cpp(double velocity_cm_s, double wood_conductivity_x, double wood_conductivity_y, double wood_capacity, double probe_conductivity, double probe_capacity, double probe_diameter_cm, NumericVector probe_x_cm, double wound_width_cm, double pulse_s, double x_min_cm, double x_max_cm, double y_max_cm, double dx_cm, double dy_cm, double dt_s, NumericVector sample_x_cm, NumericVector sample_times_s);
+RcppExport SEXP _sapfluxr_wound_pulse_model_cpp(SEXP velocity_cm_sSEXP, SEXP wood_conductivity_xSEXP, SEXP wood_conductivity_ySEXP, SEXP wood_capacitySEXP, SEXP probe_conductivitySEXP, SEXP probe_capacitySEXP, SEXP probe_diameter_cmSEXP, SEXP probe_x_cmSEXP, SEXP wound_width_cmSEXP, SEXP pulse_sSEXP, SEXP x_min_cmSEXP, SEXP x_max_cmSEXP, SEXP y_max_cmSEXP, SEXP dx_cmSEXP, SEXP dy_cmSEXP, SEXP dt_sSEXP, SEXP sample_x_cmSEXP, SEXP sample_times_sSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type velocity_cm_s(velocity_cm_sSEXP);
+    Rcpp::traits::input_parameter< double >::type wood_conductivity_x(wood_conductivity_xSEXP);
+    Rcpp::traits::input_parameter< double >::type wood_conductivity_y(wood_conductivity_ySEXP);
+    Rcpp::traits::input_parameter< double >::type wood_capacity(wood_capacitySEXP);
+    Rcpp::traits::input_parameter< double >::type probe_conductivity(probe_conductivitySEXP);
+    Rcpp::traits::input_parameter< double >::type probe_capacity(probe_capacitySEXP);
+    Rcpp::traits::input_parameter< double >::type probe_diameter_cm(probe_diameter_cmSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type probe_x_cm(probe_x_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type wound_width_cm(wound_width_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type pulse_s(pulse_sSEXP);
+    Rcpp::traits::input_parameter< double >::type x_min_cm(x_min_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type x_max_cm(x_max_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type y_max_cm(y_max_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type dx_cm(dx_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type dy_cm(dy_cmSEXP);
+    Rcpp::traits::input_parameter< double >::type dt_s(dt_sSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type sample_x_cm(sample_x_cmSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type sample_times_s(sample_times_sSEXP);
+    rcpp_result_gen = Rcpp::wrap(wound_pulse_model_cpp(velocity_cm_s, wood_conductivity_x, wood_conductivity_y, wood_capacity, probe_conductivity, probe_capacity, probe_diameter_cm, probe_x_cm, wound_width_cm, pulse_s, x_min_cm, x_max_cm, y_max_cm, dx_cm, dy_cm, dt_s, sample_x_cm, sample_times_s));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_sapfluxr_identify_gaps_cpp", (DL_FUNC) &_sapfluxr_identify_gaps_cpp, 3},
@@ -176,6 +204,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sapfluxr_preprocess_pulse_data_cpp", (DL_FUNC) &_sapfluxr_preprocess_pulse_data_cpp, 7},
     {"_sapfluxr_calc_tmax_coh_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_coh_cpp, 6},
     {"_sapfluxr_calc_tmax_klu_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_klu_cpp, 7},
+    {"_sapfluxr_wound_pulse_model_cpp", (DL_FUNC) &_sapfluxr_wound_pulse_model_cpp, 18},
     {NULL, NULL, 0}
 };
 

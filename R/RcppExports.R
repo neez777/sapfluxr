@@ -205,3 +205,41 @@ calc_tmax_klu_cpp <- function(deltaT_do, deltaT_di, diffusivity, probe_spacing, 
     .Call(`_sapfluxr_calc_tmax_klu_cpp`, deltaT_do, deltaT_di, diffusivity, probe_spacing, tp_1, pre_pulse_rows, sampling_interval)
 }
 
+#' 2D Heat Pulse Model in Wounded Sapwood with Probe Inclusions
+#'
+#' Simulates a finite-duration heat pulse in sapwood with a probe wound band
+#' and optional circular probe inclusions (Burgess et al. 2001) using
+#' Peaceman-Rachford ADI on a node-centred half-domain grid.
+#'
+#' @param velocity_cm_s Sap heat pulse velocity (cm/s); may be negative.
+#' @param wood_conductivity_x Axial thermal conductivity of sapwood
+#'   (W cm^-1 K^-1).
+#' @param wood_conductivity_y Tangential thermal conductivity of sapwood
+#'   (W cm^-1 K^-1).
+#' @param wood_capacity Volumetric heat capacity of sapwood (J cm^-3 K^-1).
+#' @param probe_conductivity Isotropic thermal conductivity of probe material
+#'   (W cm^-1 K^-1).
+#' @param probe_capacity Volumetric heat capacity of probe material
+#'   (J cm^-3 K^-1).
+#' @param probe_diameter_cm Outer diameter of probes (cm); 0 disables probe
+#'   inclusions and reproduces the uniform-property model.
+#' @param probe_x_cm Axial centre positions of sensor probes on y = 0 (cm);
+#'   may be empty. The heater probe centred at x = 0 is always included when
+#'   probe_diameter_cm > 0.
+#' @param wound_width_cm Total wound width centred on y = 0 (cm).
+#' @param pulse_s Heat pulse duration (s).
+#' @param x_min_cm Upstream axial domain boundary (cm, < 0).
+#' @param x_max_cm Downstream axial domain boundary (cm, > 0).
+#' @param y_max_cm Tangential half-domain boundary (cm, > 0).
+#' @param dx_cm Axial grid spacing (cm).
+#' @param dy_cm Tangential grid spacing (cm).
+#' @param dt_s Time step size (s).
+#' @param sample_x_cm Axial sample positions on y = 0 (cm).
+#' @param sample_times_s Strictly increasing positive sample times (s).
+#' @return NumericMatrix of temperatures (rows = sample times, cols = sample x).
+#' @keywords internal
+#' @noRd
+wound_pulse_model_cpp <- function(velocity_cm_s, wood_conductivity_x, wood_conductivity_y, wood_capacity, probe_conductivity, probe_capacity, probe_diameter_cm, probe_x_cm, wound_width_cm, pulse_s, x_min_cm, x_max_cm, y_max_cm, dx_cm, dy_cm, dt_s, sample_x_cm, sample_times_s) {
+    .Call(`_sapfluxr_wound_pulse_model_cpp`, velocity_cm_s, wood_conductivity_x, wood_conductivity_y, wood_capacity, probe_conductivity, probe_capacity, probe_diameter_cm, probe_x_cm, wound_width_cm, pulse_s, x_min_cm, x_max_cm, y_max_cm, dx_cm, dy_cm, dt_s, sample_x_cm, sample_times_s)
+}
+

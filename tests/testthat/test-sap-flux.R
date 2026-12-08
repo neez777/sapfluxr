@@ -8,7 +8,8 @@ golden_through_sdma <- local({
       x <- correct_wound(correct_spacing(x, model = "segment", math = "burgess"))
       bp <- golden_stage("calibration_segmented")$breakpoint
       # Legacy calibrated the heartwood inner sensor too.
-      x <- calibrate_methods(x, secondary = "MHR", threshold = bp, check_flow = FALSE)
+      x <- calibrate_methods(x, secondary = "MHR", threshold = bp, check_flow = FALSE,
+                             window = legacy_window)
       cache <<- apply_sdma(x)
     }
     cache
@@ -32,6 +33,36 @@ test_that("flux density reproduces legacy for HRM and calibrated MHR", {
   expect_equal(x$flux$conversion$z, golden_wood()$derived_properties$sap_flux_conversion_factor)
 })
 
+test_that("sDMA is a method of its own, and HRM stays HRM", {
+  x <- golden_through_sdma()
+  v <- x$velocity
+  hrm <- which(v$method == "HRM")
+  # Make sDMA differ from HRM on some pulses, as when Pe reaches 1.
+  switched <- hrm[seq(1, length(hrm), by = 5)]
+  v$vh_sdma_cm_hr[switched] <- v$vh_sdma_cm_hr[switched] + 3
+  x$velocity <- refresh_vh_current(v)
+
+  d <- flux(calc_flux_density(x), "density")
+  key <- function(t) paste(t$pulse_id, t$sensor_position)
+  sdma <- d[d$method == "sDMA", ]
+  hrm_d <- d[d$method == "HRM", ]
+  expect_equal(nrow(sdma), length(hrm))
+  expect_equal(sdma$vh_cm_hr, v$vh_sdma_cm_hr[hrm][match(key(sdma), key(v[hrm, ]))])
+  # HRM is the velocity before sDMA (here wound corrected; calibration is not applied to HRM).
+  before <- v[hrm, ]
+  before$vh_sdma_cm_hr <- NA_real_
+  before <- refresh_vh_current(before)
+  expect_equal(hrm_d$vh_cm_hr, before$vh_cm_hr[match(key(hrm_d), key(before))])
+  expect_false(isTRUE(all.equal(hrm_d$vh_cm_hr, sdma$vh_cm_hr[match(key(hrm_d), key(sdma))])))
+
+  # Without sDMA there are no sDMA rows.
+  y <- golden_through_sdma()
+  y$velocity$vh_sdma_cm_hr <- NULL
+  y$velocity$sdma_source <- NULL
+  y$velocity <- refresh_vh_current(y$velocity)
+  expect_false("sDMA" %in% flux(calc_flux_density(y), "density")$method)
+})
+
 test_that("flux density can follow temperature", {
   x <- golden_through_sdma()
   static <- flux(calc_flux_density(x, temperature = "static", temperature_c = 20), "density")
@@ -39,7 +70,8 @@ test_that("flux density can follow temperature", {
   z20 <- sap_flux_conversion_factor_at_temp(x$tree$wood, 20)
   expect_equal(static$jv_cm3_cm2_hr, static$vh_cm_hr * z20)
   z_row <- sap_flux_conversion_factor_at_temp(x$tree$wood, velocity(x)$prepulse_temp_c)
-  expect_equal(dynamic$jv_cm3_cm2_hr, dynamic$vh_cm_hr * z_row)
+  measured <- dynamic$method != "sDMA"  # sDMA rows are copies appended after them
+  expect_equal(dynamic$jv_cm3_cm2_hr[measured], dynamic$vh_cm_hr[measured] * z_row)
   expect_error(calc_flux_density(x, temperature = "static"), "temperature_c")
 })
 
@@ -56,7 +88,7 @@ test_that("integration reproduces legacy whole-tree flow", {
   expect_equal(q$q_total_l_hr[i], legacy$Q_total_L_hr, tolerance = 1e-10)
   expect_false("q_total_l_day" %in% names(q))
   # Tmax failed on every pulse, so it is left out rather than shown as zero flow.
-  expect_identical(sort(unique(q$method)), c("HRM", "MHR"))
+  expect_identical(sort(unique(q$method)), c("HRM", "MHR", "sDMA"))
   tmax <- integrate_flux(calc_flux_density(golden_through_sdma()), methods = "Tmax_Klu") |>
     expect_warning("treated as zero flow")
 
@@ -115,4 +147,29 @@ test_that("the whole pipeline runs end to end and its script reproduces it", {
   script <- write_script(x)
   expect_true(any(grepl("aggregate_flux()", script, fixed = TRUE)))
   expect_output(print(x), "Steps:")
+})
+
+test_that("cumulative water use is the running total of the daily totals", {
+  x <- suppressWarnings(aggregate_flux(integrate_flux(calc_flux_density(golden_through_sdma()))))
+  d <- plot_data(x, "flux", level = "cumulative")
+  expect_setequal(unique(d$method), unique(flux(x, "daily")$method))
+  for (m in unique(d$method)) {
+    s <- d[d$method == m, ]
+    expect_true(all(diff(s$date) > 0))
+    expect_equal(s$q_cumulative_l, cumsum(s$q_total_l))
+    expect_equal(s$days_missing, rep(0L, nrow(s)))
+  }
+
+  # A day with no total adds nothing and is counted as missing.
+  daily <- flux(x, "daily")
+  daily <- daily[daily$method == "HRM", ]
+  daily$q_total_l[2] <- NA
+  cf <- cumulative_flux(daily)
+  expect_equal(cf$q_cumulative_l[2], cf$q_cumulative_l[1])
+  expect_equal(cf$days_missing, c(0L, rep(1L, nrow(cf) - 1L)))
+  expect_equal(cf$q_cumulative_l[nrow(cf)], sum(daily$q_total_l, na.rm = TRUE))
+
+  expect_s3_class(plot_flux(x, "cumulative"), "ggplot")
+  y <- integrate_flux(calc_flux_density(golden_through_sdma())) |> suppressWarnings()
+  expect_error(plot_data(y, "flux", level = "cumulative"), "aggregate_flux")
 })

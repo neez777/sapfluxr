@@ -13,7 +13,7 @@
 #' @keywords internal
 #' @noRd
 zero_flow_sources <- function() {
-  c("velocity", "vpd", "soil", "wind", "dendro")
+  c("velocity", "vpd", "soil", "wind", "dendro", "temperature")
 }
 
 #' Find zero-flow periods
@@ -25,8 +25,9 @@ zero_flow_sources <- function() {
 #' * `"stable"`: multi-stable detection. A day is a zero-flow day when every
 #'   chosen source passes its criteria over the predawn window: low, steady
 #'   sap flow (`"velocity"`), no evaporative demand (`"vpd"`), wet soil
-#'   (`"soil"`), still air (`"wind"`), or a stem on its overnight plateau
-#'   (`"dendro"`). Selected days are at least `min_segment_days` apart.
+#'   (`"soil"`), still air (`"wind"`), a steady stem (`"dendro"`), or steady
+#'   air temperature (`"temperature"`). Selected days are at least
+#'   `min_segment_days` apart.
 #' * `"changepoint"`: PELT changepoints in the daily minimum velocity mark
 #'   where the offset shifts (segment model only).
 #' * `"manual"`: dates you choose.
@@ -41,8 +42,9 @@ zero_flow_sources <- function() {
 #' changepoints also give **breaks** between segments for the segment model.
 #'
 #' **Criteria** are given per source, named by a statistic and a direction:
-#' `mean_max`, `sd_max`, `max_max`, `rate_max`, `rate_rel_max`,
-#' `slope_max`, `slope_rel_max`, `range_max`, or the same with `_min`.
+#' `mean_max`, `sd_max`, `max_max`, `rate_max`, `rate_steps_max`,
+#' `rate_rel_max`, `slope_max`, `slope_rel_max`, `range_max`, or the same
+#' with `_min`.
 #' `max` is the highest reading in the window (`max_max = 0.05` means every
 #' reading is at or below 0.05). A threshold written as `"p90"` means the
 #' 90th percentile of the whole record. Defaults come from
@@ -51,22 +53,34 @@ zero_flow_sources <- function() {
 #' **Rates of change.** `rate` is the fastest hourly change in the window:
 #' the series is smoothed with a centred moving average
 #' (`zero_flow.rate_smooth_minutes`, 60 by default) and the change over each
-#' hour is taken (units per hour, ignoring direction). `rate_rel` divides it
-#' by the typical daily swing around that night: the median daily range of
-#' the `zero_flow.rate_swing_days` days centred on it (7 by default). It has
-#' no units, so it reads the same for a point dendrometer on the radius and
-#' a band on the circumference, and it follows the seasons. `slope` is the
-#' older, straight-line rate over the whole window, and `slope_rel` divides
-#' it by the whole record's median daily range.
+#' hour is taken (units per hour, ignoring direction). `rate_steps` is the
+#' same in sensor steps per hour (the series' resolution, from
+#' [clean_dendro()] or the smallest change in the record), so it reads the
+#' same for any dendrometer. `rate_rel` divides the rate by the typical daily
+#' swing around that night: the median daily range of the
+#' `zero_flow.rate_swing_days` days centred on it (7 by default). `slope` is
+#' the older, straight-line rate over the whole window, and `slope_rel`
+#' divides it by the whole record's median daily range.
 #'
-#' Low VPD alone does not guarantee zero flow, because the stem can keep
-#' refilling overnight (Wang et al. 2026). The default `"dendro"` test
-#' (`rate_rel_max = 0.05`) asks that the stem changed by no more than 5% of
-#' its typical daily swing in any hour of the window: it has stopped
-#' swelling. A night also passes when its fastest hourly change is within
-#' `zero_flow.dendro_noise_steps` sensor steps (one by default), the
-#' smallest change the sensor can show. The 5% is provisional until checked
-#' against field records.
+#' **The dendrometer test asks for a steady stem, not a full one.** A stem
+#' whose radius does not change is not taking water into storage, whatever
+#' its water deficit (Steppe et al. 2006). In wet soil it stops at full
+#' hydration; in dry soil it stops lower, once it has come into balance with
+#' the soil (Peters et al. 2023), so the test does not ask for a small tree
+#' water deficit or a return to the previous day's maximum. The default
+#' (`rate_steps_max = 1`) passes a night when the stem changed by at most one
+#' sensor step in every hour of the window: no change the sensor can show.
+#' A record that is not in whole sensor steps (for example averaged
+#' readings) has no clear step: give it with `clean_dendro(resolution = )`,
+#' or use `rate_max` (units per hour) instead.
+#' Low VPD alone does not rule out overnight refilling (Wang et al. 2026),
+#' which is what this test adds.
+#'
+#' **Air temperature.** The optional `"temperature"` source (`air_temp_c` in
+#' the weather data, default `range_max = 2` degrees C over the window)
+#' guards against a falling temperature shrinking the stem and sensor frame
+#' enough to hide slow swelling. The 2 degrees is provisional: no published
+#' threshold exists.
 #'
 #' **Cleaned dendrometer records.** When the series has been through
 #' [clean_dendro()], the test uses the jump-corrected `value_clean`, and
@@ -78,7 +92,7 @@ zero_flow_sources <- function() {
 #' @param approach One of `"stable"`, `"changepoint"`, `"manual"` or
 #'   `"cut_stem"`.
 #' @param sources For `"stable"`: any of `"velocity"`, `"vpd"`, `"soil"`,
-#'   `"wind"` and `"dendro"`.
+#'   `"wind"`, `"dendro"` and `"temperature"`.
 #' @param criteria For `"stable"`: a named list of criteria per source. A
 #'   list such as `list(vpd = list(sd_max = 0.02))` changes or adds those
 #'   criteria and keeps the source's other defaults; set one to `NULL` to
@@ -94,6 +108,10 @@ zero_flow_sources <- function() {
 #'   `predawn.window`.
 #' @param predawn_mode `"static"` or `"dynamic"`. Default from `predawn.mode`.
 #' @param min_n_points Fewest readings in the window for a day to be judged.
+#'   Nights with fewer fail and are marked `<source>_enough_points = FALSE`
+#'   in the per-night table. With hourly readings a 1.5 h window holds only
+#'   one or two a night, so widen the window or lower this. Default from
+#'   `zero_flow.min_n_points`.
 #' @param min_segment_days Least spacing between selected days. Days with the
 #'   lowest mean predawn velocity are kept first.
 #' @param max_anchors Optional largest number of zero-flow days to keep.
@@ -109,8 +127,12 @@ zero_flow_sources <- function() {
 #'
 #' @return `x` with `$zero_flow` holding `breaks` (Dates), `anchors` (a
 #'   tibble of `approach`, `date`, `timestamp`, `vh_value`) and `runs`
-#'   (settings and per-day statistics for each call).
-#' @section Prerequisites: velocities; `"vpd"` and `"wind"` need weather,
+#'   (settings and per-day statistics for each call). For `"stable"`, a
+#'   run's `daily` table has every night with readings in the window and,
+#'   per source, its statistics, `n_points`, `enough_points`, `judged` and
+#'   `pass`, plus `pass_all` and `selected`.
+#' @section Prerequisites: velocities; `"vpd"`, `"wind"` and
+#'   `"temperature"` need weather,
 #'   `"soil"` and `"dendro"` need the matching series.
 #' @references
 #' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
@@ -121,6 +143,17 @@ zero_flow_sources <- function() {
 #' Hogg E.H. & Hurdle P.A. (1997) Sap flow in trembling aspen: implications for
 #'   stomatal responses to vapor pressure deficit. *Tree Physiology* 17,
 #'   501-509. \doi{10.1093/treephys/17.8-9.501}
+#'
+#' Peters R.L., Steppe K., Pappas C., Zweifel R., Babst F., Dietrich L.,
+#'   von Arx G., Poyatos R., Fonti M., Fonti P., Grossiord C., Gharun M.,
+#'   Buchmann N., Steger D.N. & Kahmen A. (2023) Daytime stomatal regulation
+#'   in mature temperate trees prioritizes stem rehydration at night. *New
+#'   Phytologist* 239, 533-546. \doi{10.1111/nph.18964}
+#'
+#' Steppe K., De Pauw D.J.W., Lemeur R. & Vanrolleghem P.A. (2006) A
+#'   mathematical model linking tree sap flow dynamics to daily stem diameter
+#'   fluctuations and radial stem growth. *Tree Physiology* 26, 257-273.
+#'   \doi{10.1093/treephys/26.3.257}
 #'
 #' Wang M., Rasanen M. & Holtta T. (2026) Partitioning nighttime sap flux into
 #'   transpiration and stem refilling: towards improved baselining and sap
@@ -421,7 +454,8 @@ source_data <- function(x, source, reference, series) {
     vpd = weather_column("vpd_kpa", "vapour pressure deficit"),
     wind = weather_column("wind_speed_m_s", "wind speed"),
     soil = series_values("soil_moisture"),
-    dendro = series_values("dendrometer")
+    dendro = series_values("dendrometer"),
+    temperature = weather_column("air_temp_c", "air temperature")
   )
 }
 
@@ -438,11 +472,12 @@ passes_criteria <- function(stats, criteria, values) {
   pass <- rep(TRUE, nrow(stats))
   for (name in names(criteria)) {
     parts <- regmatches(name, regexec(
-      "^(mean|sd|max|min|slope_rel|slope|rate_rel|rate|range)_(max|min)$", name
+      "^(mean|sd|max|min|slope_rel|slope|rate_rel|rate_steps|rate|range)_(max|min)$", name
     ))[[1]]
     if (length(parts) == 0) {
       stop("Unknown criterion '", name, "'. Use a statistic (mean, sd, max, min, ",
-           "slope, slope_rel, rate, rate_rel, range) followed by _max or _min.",
+           "slope, slope_rel, rate, rate_steps, rate_rel, range) followed by _max ",
+           "or _min.",
            call. = FALSE)
     }
     statistic <- parts[2]
@@ -454,12 +489,9 @@ passes_criteria <- function(stats, criteria, values) {
     threshold <- as.numeric(threshold)
     value <- stats[[statistic]]
     if (statistic %in% c("slope", "slope_rel")) value <- abs(value)
+    # Whole sensor steps: one step must read as exactly one.
+    if (identical(statistic, "rate_steps")) value <- round(value, 6)
     ok <- if (parts[3] == "max") value <= threshold else value >= threshold
-    # A rate within the sensor's noise floor is as good as no change.
-    if (statistic %in% c("rate", "rate_rel") && parts[3] == "max" &&
-        "rate_floor" %in% names(stats)) {
-      ok <- ok | (!is.na(stats$rate) & stats$rate <= stats$rate_floor + 1e-12)
-    }
     # A day with too few points for a spread (sd NA) passes the spread test,
     # as in legacy; any other missing statistic fails.
     if (statistic == "sd") ok[is.na(value)] <- TRUE
@@ -486,7 +518,6 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
 
   smooth_minutes <- config_value(x, "zero_flow.rate_smooth_minutes")
   swing_days <- config_value(x, "zero_flow.rate_swing_days")
-  noise_steps <- config_value(x, "zero_flow.dendro_noise_steps")
   tz <- x$tree$site$tz
   per_source <- lapply(c(stats::setNames(nm = sources)), function(source) {
     data <- source_data(x, source, reference, series %||% list())
@@ -503,13 +534,17 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
       if (length(v)) max(v) - min(v) else NA_real_
     }, numeric(1)), na.rm = TRUE)
     stats <- daily_window_stats(predawn_rows(data, window, mode, x), amplitude)
-    stats <- stats[stats$n_points >= min_n_points | stats$date %in% unjudged, , drop = FALSE]
-    if (identical(source, "dendro") && length(resolution) == 1L && is.finite(resolution)) {
-      stats$rate_floor <- rep(noise_steps * resolution, nrow(stats))
-    }
-    stats$judged <- !stats$date %in% unjudged
-    stats$pass <- passes_criteria(stats, criteria[[source]], data$value)
-    stats$pass[!stats$judged] <- TRUE
+    # The fastest hourly change in sensor steps, for series with a known step.
+    has_step <- length(resolution) == 1L && is.finite(resolution) && resolution > 0
+    stats$rate_steps <- if (has_step) stats$rate / resolution else rep(NA_real_, nrow(stats))
+    # Nights with too few readings in the window are kept, so that the table
+    # shows why they were not judged, and fail this source.
+    stats$enough_points <- stats$n_points >= min_n_points
+    flagged <- stats$date %in% unjudged
+    stats$judged <- !flagged & stats$enough_points
+    stats$pass <- passes_criteria(stats, criteria[[source]], data$value) & stats$enough_points
+    stats$pass[flagged] <- TRUE
+    attr(stats, "interval_min") <- reading_interval_minutes(data$datetime)
     stats
   })
 
@@ -534,8 +569,7 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
     candidates <- candidates[keep]
   }
   if (length(candidates) == 0) {
-    warning("No days passed every zero-flow criterion. Relax the criteria or ",
-            "choose fewer sources.", call. = FALSE)
+    warning(no_zero_flow_message(per_source, min_n_points), call. = FALSE)
   }
 
   daily <- Reduce(function(a, b) dplyr::full_join(a, b, by = "date"),
@@ -559,6 +593,53 @@ zero_flow_stable <- function(x, reference, sources, criteria, series, window,
                       mode = mode, min_n_points = min_n_points,
                       min_segment_days = min_segment_days, max_anchors = max_anchors)
   )
+}
+
+#' Typical minutes between readings
+#'
+#' @param datetime Reading times.
+#' @return The median gap between distinct times, minutes, or `NA`.
+#' @keywords internal
+#' @noRd
+reading_interval_minutes <- function(datetime) {
+  t <- sort(unique(as.numeric(datetime[!is.na(datetime)])))
+  if (length(t) < 2L) return(NA_real_)
+  stats::median(diff(t)) / 60
+}
+
+#' Why no night passed the stable-night tests
+#'
+#' Names any source whose nights had too few readings in the predawn window,
+#' since those nights are not judged at all, and says what to change.
+#'
+#' @param per_source Named list of per-night tables from `zero_flow_stable()`.
+#' @param min_n_points Fewest readings for a night to be judged.
+#' @return Warning text.
+#' @keywords internal
+#' @noRd
+no_zero_flow_message <- function(per_source, min_n_points) {
+  labels <- c(velocity = "Sap flow", vpd = "VPD", dendro = "Dendrometer",
+              soil = "Soil moisture", wind = "Wind", temperature = "Air temperature")
+  short <- vapply(names(per_source), function(source) {
+    s <- per_source[[source]]
+    # Nights left out by clean_dendro() pass unjudged; the rest with too few
+    # readings fail.
+    too_few <- !s$enough_points & !s$pass
+    if (!any(too_few)) return(NA_character_)
+    label <- if (source %in% names(labels)) labels[[source]] else source
+    interval <- attr(s, "interval_min")
+    sprintf("%s: %d of %d nights had fewer than %d readings in the predawn window (at most %d%s)",
+            label, sum(too_few), nrow(s), as.integer(min_n_points),
+            as.integer(max(s$n_points, 0L)),
+            if (is.finite(interval)) sprintf("; readings every %s min", format(round(interval))) else "")
+  }, character(1))
+  short <- short[!is.na(short)]
+  if (length(short) == 0L) {
+    return("No days passed every zero-flow criterion. Relax the criteria or choose fewer sources.")
+  }
+  paste0("No days passed every zero-flow criterion. ", paste(short, collapse = ". "),
+         ". Nights with too few readings are not judged: widen the predawn window ",
+         "or lower min_n_points.")
 }
 
 #' Anchors at the mean predawn reference velocity on given dates

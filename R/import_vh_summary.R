@@ -80,9 +80,10 @@ sfm1_ascii <- function(x) {
 #' possibly on different trees. The data are split into deployments wherever
 #' there is a gap longer than `gap_hours`, wherever the logger serial number
 #' changes, and at any `extra_breaks`. Each pulse carries a `deployment_id`
-#' (`<serial>_<YYYYMMDD of first pulse>`). Use `summarise_deployments()` to
-#' review them and `select_deployment()` to analyse one at a time; quality
-#' control and corrections should be run per deployment.
+#' (`<serial>_<YYYYMMDD of first pulse>`), used here to check each
+#' deployment's pulse schedule. [read_velocity()] returns the whole file;
+#' [find_deployments()] and [select_deployment()] split it with the same
+#' rules.
 #'
 #' **Invalid values.** Values that cannot be used are set to `NA` (velocity
 #' and `temp_ratio`) and flagged in `quality_flag`, so later steps cannot use
@@ -136,14 +137,13 @@ sfm1_ascii <- function(x) {
 #'   file), `deployments` (one row per deployment), `source_records` (the
 #'   logger's original values, one row per pulse) and `temp_range`.
 #'
-#' @seealso `summarise_deployments()`, `select_deployment()`,
-#'   the format detection, [calc_velocity()] (to recalculate with a new k)
+#' @seealso [read_velocity()], [find_deployments()], [calc_velocity()] (to
+#'   recalculate with a new k)
 #'
 #' @examples
 #' \dontrun{
 #' x <- read_vh_summary("SFM1_download.CSV", timezone = "Australia/Perth")
-#' summarise_deployments(x)
-#' d <- select_deployment(x, "SFM1MB06_20230717")
+#' attr(x, "deployments")
 #' }
 #'
 #' @keywords internal
@@ -458,42 +458,6 @@ flag_off_schedule <- function(datetime, tolerance_s = 120) {
   dist > tolerance_s
 }
 
-#' Parse break points into POSIXct in the working time zone
-#' @keywords internal
-#' @noRd
-parse_deployment_breaks <- function(x, tz) {
-  if (is.null(x) || length(x) == 0L) return(numeric(0))
-  if (inherits(x, "POSIXt")) return(as.numeric(as.POSIXct(x, tz = tz)))
-  as.numeric(as.POSIXct(as.character(x), tz = tz))
-}
-
-#' Assign a deployment id to every pulse
-#'
-#' Rows must already be sorted by time. A new deployment starts at a gap longer
-#' than `gap_hours`, at a change of logger serial number, or at a break point.
-#'
-#' @return Character vector of deployment ids, one per row.
-#' @keywords internal
-#' @noRd
-assign_deployments <- function(datetime, serial, gap_hours, breaks) {
-  key <- character(length(datetime))
-  for (ser in unique(serial)) {
-    idx <- which(serial == ser)
-    t <- as.numeric(datetime[idx])
-    new_dep <- c(TRUE, diff(t) > gap_hours * 3600)
-    for (b in breaks) {
-      new_dep <- new_dep | c(FALSE, t[-length(t)] < b & t[-1L] >= b)
-    }
-    key[idx] <- paste(ser, cumsum(new_dep), sep = "|")
-  }
-  keys <- unique(key)
-  first <- match(keys, key)
-  ids <- make.unique(
-    paste0(sub("[|][0-9]+$", "", keys), "_", format(datetime[first], "%Y%m%d")),
-    sep = "_")
-  ids[match(key, keys)]
-}
-
 #' Build the vh_results rows for one sensor
 #'
 #' Applies the validity rules documented in `read_vh_summary()`. Invalid
@@ -724,145 +688,8 @@ assemble_vh_summary <- function(parsed, format, source_file, diffusivity,
       message("  Flagged sensor rows: ",
               paste(sprintf("%s = %d", names(flagged), as.integer(flagged)), collapse = ", "))
     }
-    message("  Logger summaries carry no raw traces. Review deployments with ",
-            "summarise_deployments().")
+    message("  Logger summaries carry no raw traces.")
   }
 
   result
-}
-
-#' Summarise the deployments in a logger-summary vh_results object
-#'
-#' One row per deployment, for deciding which campaigns are usable and which
-#' trees they belong to before analysis. Counts are of sensor rows (outer and
-#' inner together) unless stated.
-#'
-#' @param x A `vh_results` object from `read_vh_summary()` or
-#'   `select_deployment()`.
-#' @param min_valid_pct A sensor counts as usable for a deployment when at
-#'   least this percentage of its pulses carry a velocity (default 50).
-#'
-#' @return A data frame with columns `deployment_id`, `serial_number`,
-#'   `instrument_name`, `comment`, `start`, `end`, `n_pulses`, `n_days`,
-#'   `pct_valid_outer`, `pct_valid_inner`, `n_clamped` (logger floor value),
-#'   `n_sensor_fault` (implausible thermistor), `n_logger_failed` (no
-#'   velocity reported), `n_off_schedule` (pulses), `logger_k`,
-#'   `asymmetry_default` and `status` (`"ok"`, `"outer only"`, `"inner only"`
-#'   or `"check"`).
-#'
-#' @seealso `read_vh_summary()`, `select_deployment()`
-#'
-#' @keywords internal
-#' @noRd
-summarise_deployments <- function(x, min_valid_pct = 50) {
-  if (!inherits(x, "vh_results") || !"deployment_id" %in% names(x) ||
-      is.null(attr(x, "deployments"))) {
-    stop("x must be a vh_results object created by read_vh_summary()", call. = FALSE)
-  }
-
-  meta <- attr(x, "deployments")
-  rec <- attr(x, "source_records")
-  ids <- unique(x$deployment_id)
-  ids <- ids[!is.na(ids)]  # rows added by quality control have no deployment
-
-  rows <- lapply(ids, function(id) {
-    d <- x[which(x$deployment_id == id), , drop = FALSE]
-    m <- meta[match(id, meta$deployment_id), , drop = FALSE]
-    pct <- function(sensor) {
-      s <- d[d$sensor_position == sensor, , drop = FALSE]
-      if (nrow(s) == 0L) NA_real_ else 100 * mean(!is.na(s$Vh_cm_hr_raw))
-    }
-    n_flag <- function(f) sum(d$quality_flag == f, na.rm = TRUE)
-    off <- if (is.null(rec)) NA_integer_ else
-      sum(rec$off_schedule[rec$deployment_id == id], na.rm = TRUE)
-
-    data.frame(
-      deployment_id = id,
-      serial_number = m$serial_number,
-      instrument_name = m$instrument_name,
-      comment = m$comment,
-      start = min(d$datetime),
-      end = max(d$datetime),
-      n_pulses = length(unique(d$pulse_id)),
-      n_days = round(as.numeric(difftime(max(d$datetime), min(d$datetime),
-                                         units = "days")), 1),
-      pct_valid_outer = round(pct("outer"), 1),
-      pct_valid_inner = round(pct("inner"), 1),
-      n_clamped = n_flag("CALC_EXTREME"),
-      n_sensor_fault = n_flag("DATA_ILLOGICAL"),
-      n_logger_failed = n_flag("CALC_FAILED"),
-      n_off_schedule = off,
-      logger_k = m$logger_k,
-      asymmetry_default = m$asymmetry_default,
-      stringsAsFactors = FALSE
-    )
-  })
-  out <- do.call(rbind, rows)
-
-  outer_ok <- !is.na(out$pct_valid_outer) & out$pct_valid_outer >= min_valid_pct
-  inner_ok <- !is.na(out$pct_valid_inner) & out$pct_valid_inner >= min_valid_pct
-  out$status <- ifelse(outer_ok & inner_ok, "ok",
-                  ifelse(outer_ok, "outer only",
-                    ifelse(inner_ok, "inner only", "check")))
-  rownames(out) <- NULL
-  out
-}
-
-#' Select one or more deployments from a logger-summary vh_results object
-#'
-#' Subsets by deployment while keeping the `vh_results` class and every
-#' attribute that ordinary row subsetting drops, so the result can be passed
-#' straight to quality control and correction functions.
-#'
-#' @param x A `vh_results` object from `read_vh_summary()`.
-#' @param deployment_id Character vector of deployment ids (see
-#'   `summarise_deployments()`).
-#' @param timezone Optional time zone for this deployment. Clock values are
-#'   relabelled, not shifted, which suits files whose deployments were at
-#'   different sites. `NULL` (default) leaves times unchanged.
-#'
-#' @return A `vh_results` object containing only the requested deployments.
-#'   Its `diffusivity` attribute is the k used for that deployment.
-#'
-#' @seealso `read_vh_summary()`, `summarise_deployments()`
-#'
-#' @keywords internal
-#' @noRd
-select_deployment <- function(x, deployment_id, timezone = NULL) {
-  if (!inherits(x, "vh_results") || !"deployment_id" %in% names(x)) {
-    stop("x must be a vh_results object created by read_vh_summary()", call. = FALSE)
-  }
-  ids <- unique(as.character(deployment_id))
-  unknown <- setdiff(ids, x$deployment_id)
-  if (length(ids) == 0L || length(unknown) > 0L) {
-    stop("Deployment(s) not found: ", paste(unknown, collapse = ", "),
-         ". Available: ", paste(unique(x$deployment_id), collapse = ", "), call. = FALSE)
-  }
-
-  out <- x[x$deployment_id %in% ids, , drop = FALSE]
-  rownames(out) <- NULL
-  out <- copy_vh_attributes(x, out)
-
-  meta <- attr(x, "deployments")
-  if (!is.null(meta)) {
-    meta <- meta[meta$deployment_id %in% ids, , drop = FALSE]
-    attr(out, "deployments") <- meta
-    k <- unique(meta$k_used)
-    if (length(k) == 1L) attr(out, "diffusivity") <- k
-  }
-  rec <- attr(x, "source_records")
-  if (!is.null(rec)) {
-    rec <- rec[rec$deployment_id %in% ids, , drop = FALSE]
-    rownames(rec) <- NULL
-    attr(out, "source_records") <- rec
-  }
-
-  if (!is.null(timezone)) {
-    out$datetime <- lubridate::force_tz(out$datetime, tzone = timezone)
-    if (!is.null(rec)) {
-      attr(out, "source_records")$datetime <-
-        lubridate::force_tz(rec$datetime, tzone = timezone)
-    }
-  }
-  out
 }

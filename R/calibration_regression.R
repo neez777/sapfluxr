@@ -448,10 +448,11 @@ find_optimal_calibration_threshold <- function(vh_corrected,
 #' @param threshold_velocity Minimum velocity for calibration (cm/hr).
 #'   This is the breakpoint where method switching occurs.
 #' @param velocity_col Name of velocity column to use (default: "Vh_cm_hr").
-#' @param handover_pct Proportion of threshold to use for handover window (default: 0.5).
-#'   Training data is filtered to points between \code{threshold * (1 - handover_pct)}
-#'   and \code{threshold}. This focuses calibration on the transition zone for
-#'   smooth handover.
+#' @param window Calibration window, `list(lower, upper)` in Peclet numbers;
+#'   `upper = NA` ends it at \code{threshold_velocity}. Needs a `peclet` column
+#'   on the primary method's rows unless the window is the default,
+#'   `list(lower = 0, upper = NA)`, which uses every reading from zero flow up
+#'   to the threshold.
 #' @param fit_type Type of fit: "linear", "quadratic", or "auto" (default: "auto").
 #' @param min_points Minimum points required for calibration (default: 50).
 #' @param verbose Logical indicating whether to print summary (default: FALSE).
@@ -460,7 +461,8 @@ find_optimal_calibration_threshold <- function(vh_corrected,
 #'   (fit coefficients), \code{fit_type} ("linear" or "quadratic"), \code{r_squared}
 #'   (R-squared of fit), \code{rmse} (root mean squared error), \code{n_points}
 #'   (number of calibration points), \code{threshold} (velocity threshold used),
-#'   \code{handover_window} (range of velocities used for calibration),
+#'   \code{window} (the Peclet window), \code{window_cm_hr} (range of primary
+#'   velocities fitted),
 #'   \code{transformation_function} (function to transform secondary method values),
 #'   \code{primary_method}, \code{secondary_method}, \code{sensor_position}, and
 #'   \code{calibration_data} (data frame for plotting)
@@ -469,25 +471,14 @@ find_optimal_calibration_threshold <- function(vh_corrected,
 #' **Calibration Process:**
 #'
 #' 1. Merges primary and secondary method data by pulse_id
-#' 2. Filters to **handover window**: points where primary method is between
-#'    \code{threshold * (1 - handover_pct)} and \code{threshold}
+#' 2. Filters to the **calibration window**: pulses whose Peclet number is at
+#'    least \code{window$lower} and at most \code{window$upper}, or whose
+#'    primary velocity is at most \code{threshold_velocity} when the window
+#'    ends at the threshold
 #' 3. Fits regression: primary ~ secondary (or primary ~ secondary + secondary^2)
 #' 4. Creates transformation function to convert secondary values to primary scale
 #' 5. This transformation is then applied to ALL secondary data, especially above
 #'    the threshold where the primary method becomes unreliable
-#'
-#' **Handover Window (NEW):**
-#'
-#' The handover window ensures smooth transitions when methods are attenuated
-#' (secondary produces lower values than primary even in valid range):
-#' \itemize{
-#'   \item With \code{handover_pct = 0.5} and \code{threshold = 10}, calibration
-#'         uses data from 5-10 cm/hr
-#'   \item This optimises the fit for the transition zone
-#'   \item Ensures the calibrated secondary method value at the threshold exactly
-#'         matches the primary method value, preventing discontinuities
-#'   \item Use \code{handover_pct = 1.0} to use all data below threshold (legacy behaviour)
-#' }
 #'
 #' **Fit Type Selection:**
 #'
@@ -506,19 +497,19 @@ find_optimal_calibration_threshold <- function(vh_corrected,
 #'
 #' @examples
 #' \dontrun{
-#' # Calibrate MHR to HRM at 10 cm/hr threshold with handover window
+#' # Calibrate MHR to HRM from Pe 0.3 up to a 10 cm/hr threshold
 #' calibration <- calibrate_method_to_primary(
 #'   vh_corrected = vh_corrected,
 #'   primary_method = "HRM",
 #'   secondary_method = "MHR",
 #'   sensor_position = "outer",
 #'   threshold_velocity = 10,
-#'   handover_pct = 0.5  # Use 5-10 cm/hr for calibration
+#'   window = list(lower = 0.3, upper = NA)
 #' )
 #'
 #' print(calibration$r_squared)
 #' print(calibration$coefficients)
-#' print(calibration$handover_window)
+#' print(calibration$window_cm_hr)
 #' }
 #'
 #' @family method calibration functions
@@ -529,7 +520,7 @@ calibrate_method_to_primary <- function(vh_corrected,
                                          secondary_method,
                                          sensor_position = "outer",
                                          threshold_velocity,
-                                         handover_pct = 1.0,
+                                         window = list(lower = 0, upper = NA_real_),
                                          fit_type = "auto",
                                          min_points = 50,
                                          verbose = FALSE,
@@ -561,9 +552,15 @@ calibrate_method_to_primary <- function(vh_corrected,
     stop("No data found for one or both methods")
   }
 
-  # Merge by pulse_id
+  # Merge by pulse_id, keeping the primary method's Peclet number
+  use_pe <- window$lower > 0 || !is.na(window$upper)
+  if (use_pe && !"peclet" %in% names(primary_data)) {
+    stop("A Peclet window needs a `peclet` column on the primary method's rows")
+  }
+  primary_cols <- c("pulse_id", velocity_col,
+                    if ("peclet" %in% names(primary_data)) "peclet")
   calib_data <- merge(
-    primary_data[, c("pulse_id", velocity_col)],
+    primary_data[, primary_cols],
     secondary_data[, c("pulse_id", velocity_col)],
     by = "pulse_id",
     suffixes = c("_primary", "_secondary")
@@ -579,16 +576,23 @@ calibrate_method_to_primary <- function(vh_corrected,
   primary_col <- "Vh_cm_hr_primary"
   secondary_col <- "Vh_cm_hr_secondary"
 
-  # Calculate handover window bounds
-  handover_lower <- threshold_velocity * (1 - handover_pct)
-  handover_upper <- threshold_velocity
-
-  # Filter to HANDOVER WINDOW (transition zone just below threshold)
-  # This optimises calibration for smooth method transitions
-  calib_data <- calib_data[
-    calib_data[[primary_col]] >= handover_lower &
-    calib_data[[primary_col]] <= handover_upper,
-  ]
+  # Filter to the calibration window: from the lower Peclet number up to the
+  # upper Peclet number, or up to the threshold velocity when upper is NA.
+  # A window from zero to the threshold keeps the legacy rule (primary
+  # velocity from 0 to the threshold) and needs no Peclet numbers.
+  primary_vh <- calib_data[[primary_col]]
+  if (use_pe) {
+    pe <- calib_data$peclet
+    below_upper <- if (is.na(window$upper)) {
+      primary_vh <= threshold_velocity
+    } else {
+      pe <= window$upper
+    }
+    in_window <- !is.na(pe) & pe >= window$lower & below_upper
+  } else {
+    in_window <- primary_vh >= 0 & primary_vh <= threshold_velocity
+  }
+  calib_data <- calib_data[which(in_window), , drop = FALSE]
 
   # Remove NAs after filtering to ensure lm() doesn't fail
   calib_data <- calib_data[
@@ -596,12 +600,22 @@ calibrate_method_to_primary <- function(vh_corrected,
     !is.na(calib_data[[secondary_col]]),
   ]
 
+  window_text <- sprintf(
+    "Pe %g to %s", window$lower,
+    if (is.na(window$upper)) {
+      sprintf("the threshold (%.1f cm/hr)", threshold_velocity)
+    } else {
+      format(window$upper)
+    }
+  )
   if (nrow(calib_data) < min_points) {
     stop(sprintf(
-      "Insufficient data for calibration (n=%d, need %d after removing NAs).\nHandover window: %.2f - %.2f cm/hr\nTry:\n  - Increasing handover_pct (currently %.2f)\n  - Lowering min_points\n  - Adjusting threshold_velocity",
-      nrow(calib_data), min_points, handover_lower, handover_upper, handover_pct
+      paste0("too few readings in the calibration window (%d, need %d): %s. ",
+             "Widen the window or lower min_points."),
+      nrow(calib_data), min_points, window_text
     ))
   }
+  window_cm_hr <- range(calib_data[[primary_col]])
 
   # Determine fit type
   if (fit_type == "auto") {
@@ -670,8 +684,9 @@ calibrate_method_to_primary <- function(vh_corrected,
     cat(strrep("=", 70), "\n\n")
     cat("Sensor:", toupper(sensor_position), "\n")
     cat("Threshold:", threshold_velocity, "cm/hr\n")
-    cat("Handover window:", round(handover_lower, 2), "-", round(handover_upper, 2), "cm/hr\n")
-    cat("Handover %:", round(handover_pct * 100, 0), "%\n")
+    cat("Calibration window:", window_text, "\n")
+    cat("Primary velocities fitted:", round(window_cm_hr[1], 2), "-",
+        round(window_cm_hr[2], 2), "cm/hr\n")
     cat("Calibration points:", nrow(calib_data), "\n")
     cat("Fit type:", fit_type, "\n")
     cat("R^2:", round(r_squared, 4), "\n")
@@ -696,8 +711,8 @@ calibrate_method_to_primary <- function(vh_corrected,
     rmse = rmse,
     n_points = nrow(calib_data),
     threshold = threshold_velocity,
-    handover_window = c(handover_lower, handover_upper),
-    handover_pct = handover_pct,
+    window = window,
+    window_cm_hr = window_cm_hr,
     transformation_function = transform_fn,
     transform_func = transform_fn,  # Alias for compatibility with apply_sdma_switching
     primary_method = primary_method,

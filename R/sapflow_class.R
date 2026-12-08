@@ -494,6 +494,8 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   inputs <- lapply(data_args[!vapply(data_args, is.null, logical(1))],
                    function(obj) attr(obj, "sapfluxr_call") %||% NA)
   device <- attr(velocity, "sapfluxr_device") %||% list()
+  # Per-section logger settings are only needed to choose a deployment.
+  device$sections <- NULL
 
   if (!is.null(pulses)) pulses <- as_pulses(pulses)
   if (!is.null(velocity)) velocity <- as_velocity(velocity)
@@ -586,6 +588,8 @@ as_velocity <- function(velocity) {
   velocity <- tibble::as_tibble(velocity)
   attr(velocity, "sapfluxr_call") <- NULL
   attr(velocity, "sapfluxr_device") <- NULL
+  # The logger serial only matters for finding deployments before sapflow().
+  velocity$logger_serial <- NULL
 
   if (is.double(velocity$pulse_id) &&
       all(velocity$pulse_id == round(velocity$pulse_id), na.rm = TRUE)) {

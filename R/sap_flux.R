@@ -19,8 +19,10 @@
 #' single specified wood temperature (`"static"`), or allowed to vary with each
 #' pulse's pre-pulse temperature (`"dynamic"`) using the temperature-dependent
 #' specific heat capacity of Becker & Edwards (1999). Every method present in
-#' `x$velocity` is converted from its current velocity (`vh_cm_hr`), so for HRM
-#' rows this is the sDMA result when sDMA was applied.
+#' `x$velocity` is converted from its current velocity (`vh_cm_hr`). When
+#' [apply_sdma()] has been run, its combined velocity becomes a method of its
+#' own, `"sDMA"`, and the HRM rows are converted from the HRM velocity before
+#' sDMA, so the two can be integrated and compared side by side.
 #'
 #' @param x A `sapflow` object containing heat velocities and wood properties.
 #' @param temperature Character scalar specifying how temperature is handled
@@ -89,6 +91,7 @@ calc_flux_density <- function(x,
       call. = FALSE
     )
   }
+  vel <- flux_velocity_rows(vel)
 
   wood <- x$tree$wood
   if (is.null(wood)) {
@@ -168,6 +171,35 @@ calc_flux_density <- function(x,
 
   x <- record_step(x, "calc_flux_density", args = args)
   validate_sapflow(x)
+}
+
+#' Velocity rows to convert to sap flux density, with sDMA as its own method
+#'
+#' [apply_sdma()] writes its combined velocity on the HRM rows
+#' (`vh_sdma_cm_hr`). Here those rows go back to the HRM velocity before sDMA,
+#' and a copy labelled `"sDMA"` carries the combined velocity.
+#'
+#' @param vel Velocity table.
+#' @return Velocity table, with extra `"sDMA"` rows when sDMA was applied.
+#' @keywords internal
+#' @noRd
+flux_velocity_rows <- function(vel) {
+  if (!"vh_sdma_cm_hr" %in% names(vel) || all(is.na(vel$vh_sdma_cm_hr))) return(vel)
+  # Every primary-method row gets an sDMA copy, including pulses with no
+  # velocity, so gaps stay gaps in both methods.
+  is_sdma <- if ("sdma_source" %in% names(vel)) {
+    !is.na(vel$sdma_source)
+  } else {
+    !is.na(vel$vh_sdma_cm_hr)
+  }
+
+  sdma <- vel[is_sdma, , drop = FALSE]
+  sdma$method <- "sDMA"
+  sdma$vh_cm_hr <- sdma$vh_sdma_cm_hr
+  before <- vel
+  before$vh_sdma_cm_hr <- NA_real_
+  vel$vh_cm_hr[is_sdma] <- refresh_vh_current(before)$vh_cm_hr[is_sdma]
+  rbind(vel, sdma)
 }
 
 #' Integrate sap flux density over the sapwood

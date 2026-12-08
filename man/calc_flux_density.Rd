@@ -40,8 +40,10 @@ The conversion factor \code{Z} can be held constant (\code{"constant"}), evaluat
 single specified wood temperature (\code{"static"}), or allowed to vary with each
 pulse's pre-pulse temperature (\code{"dynamic"}) using the temperature-dependent
 specific heat capacity of Becker & Edwards (1999). Every method present in
-\code{x$velocity} is converted from its current velocity (\code{vh_cm_hr}), so for HRM
-rows this is the sDMA result when sDMA was applied.
+\code{x$velocity} is converted from its current velocity (\code{vh_cm_hr}). When
+\code{\link[=apply_sdma]{apply_sdma()}} has been run, its combined velocity becomes a method of its
+own, \code{"sDMA"}, and the HRM rows are converted from the HRM velocity before
+sDMA, so the two can be integrated and compared side by side.
 }
 \section{Prerequisites}{
 

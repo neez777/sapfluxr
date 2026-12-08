@@ -20,13 +20,25 @@
 #'
 #' For each sensor position (`"outer"` and `"inner"`) and secondary method,
 #' this step fits a regression of corrected HRM velocity against the secondary
-#' method within a handover window just below a threshold velocity. By default,
-#' that threshold is estimated separately for each sensor and method as the
-#' breakpoint of a segmented regression of HRM on the secondary method, where
-#' HRM begins to saturate (Muggeo 2003). The fitted equation is then applied
-#' to every observation of that secondary method and sensor, storing the
-#' result in `vh_cal_cm_hr`, which becomes the current velocity (`vh_cm_hr`)
-#' for those rows. HRM rows are left unchanged.
+#' method within a calibration window. By default, a threshold is estimated
+#' separately for each sensor and method as the breakpoint of a segmented
+#' regression of HRM on the secondary method, where HRM begins to saturate
+#' (Muggeo 2003). The fitted equation is then applied to every observation of
+#' that secondary method and sensor, storing the result in `vh_cal_cm_hr`,
+#' which becomes the current velocity (`vh_cm_hr`) for those rows. HRM rows
+#' are left unchanged.
+#'
+#' The calibration window is set in Peclet numbers (`Pe = Vh x / k`, from the
+#' spacing-corrected HRM velocity before wound correction, the same value
+#' [apply_sdma()] switches on), so that it means the same on every tree,
+#' probe and wood. Each method is fitted only where both it and HRM respond to
+#' flow: MHR changes little at low flow, and Tmax meets HRM only from about
+#' `Pe = 0.7`, so readings below those points would steepen the fit and make
+#' the calibrated method overshoot where it is used. The window's upper end is
+#' either a Peclet number or the threshold (`"threshold"`). Defaults for each
+#' method are in the `calibration.window` settings. The fit itself is still
+#' made against wound-corrected HRM, so the calibration carries the HRM wound
+#' correction over to the secondary method.
 #'
 #' This formalises a spreadsheet method developed by T.M. Bleby
 #' (unpublished), in which HRM and MHR velocities were sorted and HRM was
@@ -60,8 +72,9 @@
 #' @param secondary Character vector of secondary method names to calibrate
 #'   against the primary method. Defaults to `NULL`, which calibrates every
 #'   method present in `x$velocity` other than the primary method.
-#' @param threshold Optional threshold velocity in cm hr^-1^ defining the upper
-#'   limit of the handover window. May be `NULL` (default, estimate each
+#' @param threshold Optional threshold velocity in cm hr^-1^ (wound-corrected
+#'   HRM) where HRM stops being reliable; the calibration window ends there when
+#'   its upper end is `"threshold"`. May be `NULL` (default, estimate each
 #'   sensor-by-method threshold by regression), a single unnamed positive
 #'   number (applied to all sensors and methods), or a named numeric vector
 #'   whose names are either a method (e.g., `"MHR"`) or `"sensor_method"`
@@ -72,15 +85,19 @@
 #'   when `threshold` is not supplied for a pair: `"segmented"` or `"enhanced"`.
 #'   Defaults to `NULL`, which resolves from configuration
 #'   (`"calibration.regression"`).
-#' @param handover_pct Numeric scalar in `(0, 1]` giving the proportion of the
-#'   velocity range below `threshold` used as the handover window (dimensionless
-#'   fraction; `1.0` uses `[0, threshold]`). Defaults to `NULL`, resolving from
-#'   configuration (`"calibration.handover_pct"`).
+#' @param window Calibration window as `c(lower, upper)` Peclet numbers
+#'   (dimensionless). `lower` is a number of zero or more; `upper` is a larger
+#'   number or `"threshold"`, for up to the threshold. Either one window for
+#'   every method, e.g. `c(0.3, "threshold")`, or a named list whose names are a
+#'   method (`"MHR"`) or `"sensor_method"` (`"outer_MHR"`), e.g.
+#'   `list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))`. Methods not named
+#'   use the configured window. Defaults to `NULL`, resolving from
+#'   configuration (`"calibration.window"`).
 #' @param fit Character scalar specifying the calibration model form: `"auto"`,
 #'   `"linear"`, or `"quadratic"`. Defaults to `NULL`, resolving from
 #'   configuration (`"calibration.fit"`).
 #' @param min_points Numeric scalar giving the minimum number of paired
-#'   observations (count) required inside the handover window to fit a
+#'   observations (count) required inside the calibration window to fit a
 #'   calibration. Defaults to `NULL`, resolving from configuration
 #'   (`"calibration.min_points"`).
 #' @param check_flow Logical. When `TRUE` (default), leave uncalibrated any
@@ -95,8 +112,10 @@
 #'   - `fits`: tibble with one row per attempted sensor-by-method pair
 #'     (`sensor_position`, `method`, `threshold`, `threshold_source`,
 #'     `fit_type`, `intercept`, `slope`, `quadratic`, `r_squared`, `rmse`,
-#'     `n_points`, `handover_lower`, `handover_upper`, `calibrated`, and
-#'     `reason`, which says why a pair was not calibrated).
+#'     `n_points`, `window_lower_pe`, `window_upper_pe` (`NA` when the window
+#'     ends at the threshold), `window_lower_cm_hr` and `window_upper_cm_hr`
+#'     (the range of corrected HRM fitted), `calibrated`, and `reason`, which
+#'     says why a pair was not calibrated).
 #'   - `comparisons`: named list (`"<sensor>_<method>"`) of breakpoint
 #'     regression objects (or `NULL`).
 #'   - `data`: named list (`"<sensor>_<method>"`) of paired calibration data
@@ -107,7 +126,8 @@
 #' alongside at least one secondary method on at least one shared sensor
 #' position. In a standard workflow, spacing and wound corrections should be
 #' applied beforehand so that secondary methods are calibrated onto the
-#' corrected HRM scale.
+#' corrected HRM scale. The Peclet numbers come from [correct_wound()]; without
+#' it they are calculated from the current HRM velocity.
 #'
 #' @references
 #' Forster M.A. (2019) The dual method approach (DMA) resolves measurement range
@@ -146,11 +166,15 @@
 #' x <- sapflow(velocity = vh, site = list(tz = "UTC"))
 #' x <- calibrate_methods(x, threshold = 20, min_points = 20)
 #' x$calibration$fits
+#'
+#' # MHR fitted only from Pe 0.1 up to the threshold
+#' x <- calibrate_methods(x, threshold = 20, window = c(0.1, "threshold"),
+#'                        min_points = 20)
 calibrate_methods <- function(x,
                               secondary = NULL,
                               threshold = NULL,
                               regression = NULL,
-                              handover_pct = NULL,
+                              window = NULL,
                               fit = NULL,
                               min_points = NULL,
                               check_flow = TRUE) {
@@ -159,7 +183,7 @@ calibrate_methods <- function(x,
     secondary = secondary,
     threshold = threshold,
     regression = regression,
-    handover_pct = handover_pct,
+    window = window,
     fit = fit,
     min_points = min_points,
     check_flow = check_flow
@@ -170,7 +194,11 @@ calibrate_methods <- function(x,
 
   primary <- resolve_arg(NULL, x, "calibration.primary_method")
   regression <- resolve_arg(regression, x, "calibration.regression")
-  handover_pct <- resolve_arg(handover_pct, x, "calibration.handover_pct")
+  # Objects built before the window setting existed use the package default.
+  window_config <- config_value(
+    x, "calibration.window",
+    default = config_value(config_defaults(), "calibration.window")
+  )
   fit <- resolve_arg(fit, x, "calibration.fit")
   min_points <- resolve_arg(min_points, x, "calibration.min_points")
   fallback_threshold <- resolve_arg(
@@ -179,11 +207,11 @@ calibrate_methods <- function(x,
 
   check_calibration_args(
     regression = regression,
-    handover_pct = handover_pct,
     fit = fit,
     min_points = min_points
   )
   check_threshold_arg(threshold)
+  check_window_arg(window)
 
   v <- x$velocity
   methods_present <- unique(v$method)
@@ -200,6 +228,10 @@ calibrate_methods <- function(x,
   failed_idx <- integer(0L)
   failure_reasons <- character(0L)
   daily_flow <- if (check_flow) primary_daily_flow(x, v, primary) else list()
+  # Peclet numbers for the window, kept to this step (apply_sdma() reads the
+  # stored ones, or works them out the same way).
+  v_window <- v
+  v_window$peclet <- pulse_peclet(v, x, primary)
 
   sensors <- c("outer", "inner")
   for (sensor in sensors) {
@@ -235,6 +267,7 @@ calibrate_methods <- function(x,
         next
       }
 
+      win <- pair_window(window, window_config, sensor, method)
       thr_info <- pair_threshold(
         v = v,
         primary = primary,
@@ -242,7 +275,8 @@ calibrate_methods <- function(x,
         sensor = sensor,
         threshold = threshold,
         regression = regression,
-        fallback_threshold = fallback_threshold
+        fallback_threshold = fallback_threshold,
+        warn = is.na(win$upper)
       )
       comparisons[pair_key] <- list(thr_info$comparison)
 
@@ -250,12 +284,12 @@ calibrate_methods <- function(x,
         list(
           result = suppressMessages(
             calibrate_method_to_primary(
-              vh_corrected = v,
+              vh_corrected = v_window,
               primary_method = primary,
               secondary_method = method,
               sensor_position = sensor,
               threshold_velocity = thr_info$threshold,
-              handover_pct = handover_pct,
+              window = win,
               fit_type = fit,
               min_points = min_points,
               verbose = FALSE,
@@ -285,7 +319,7 @@ calibrate_methods <- function(x,
         cal_data[pair_key] <- list(NULL)
         fit_rows[[length(fit_rows) + 1L]] <- uncalibrated_fit_row(
           sensor, method, scalar_num(thr_info$threshold), thr_info$source,
-          cal_out$error
+          cal_out$error, win
         )
         next
       }
@@ -309,17 +343,9 @@ calibrate_methods <- function(x,
         intercept + slope * raw_vh
       }
 
-      hw <- cal_res$handover_window
-      hw_lower <- if (!is.null(hw) && length(hw) >= 1L) {
-        as.numeric(hw[1L])
-      } else {
-        NA_real_
-      }
-      hw_upper <- if (!is.null(hw) && length(hw) >= 2L) {
-        as.numeric(hw[2L])
-      } else {
-        NA_real_
-      }
+      hw <- cal_res$window_cm_hr
+      hw_lower <- if (length(hw) >= 1L) as.numeric(hw[1L]) else NA_real_
+      hw_upper <- if (length(hw) >= 2L) as.numeric(hw[2L]) else NA_real_
 
       res_thr <- if (
         !is.null(cal_res$threshold) && length(cal_res$threshold) == 1L
@@ -342,8 +368,10 @@ calibrate_methods <- function(x,
         r_squared = scalar_num(cal_res$r_squared),
         rmse = scalar_num(cal_res$rmse),
         n_points = scalar_int(cal_res$n_points),
-        handover_lower = hw_lower,
-        handover_upper = hw_upper,
+        window_lower_pe = win$lower,
+        window_upper_pe = win$upper,
+        window_lower_cm_hr = hw_lower,
+        window_upper_cm_hr = hw_upper,
         calibrated = TRUE,
         reason = NA_character_
       )
@@ -410,9 +438,8 @@ calibrate_methods <- function(x,
 #' @keywords internal
 #' @noRd
 check_calibration_args <- function(regression,
-                                       handover_pct,
-                                       fit,
-                                       min_points) {
+                                   fit,
+                                   min_points) {
   if (
     !is.character(regression) ||
       length(regression) != 1L ||
@@ -433,19 +460,6 @@ check_calibration_args <- function(regression,
   ) {
     stop(
       "'fit' must be \"auto\", \"linear\", or \"quadratic\".",
-      call. = FALSE
-    )
-  }
-
-  if (
-    !is.numeric(handover_pct) ||
-      length(handover_pct) != 1L ||
-      !is.finite(handover_pct) ||
-      handover_pct <= 0 ||
-      handover_pct > 1
-  ) {
-    stop(
-      "'handover_pct' must be a single finite number in (0, 1].",
       call. = FALSE
     )
   }
@@ -601,6 +615,116 @@ manual_threshold_for <- function(threshold, sensor, method) {
   NULL
 }
 
+#' Read one calibration window
+#'
+#' @param w A length-2 vector or list: a lower Peclet number and an upper
+#'   Peclet number or `"threshold"`.
+#' @param what Where the window came from, for error messages.
+#' @return `list(lower, upper)`, with `upper` `NA` for "up to the threshold".
+#' @keywords internal
+#' @noRd
+normalise_window <- function(w, what = "window") {
+  parts <- unlist(w, use.names = FALSE)
+  if (length(parts) != 2L) {
+    stop(sprintf("%s must have two values: a lower and an upper Peclet number.",
+                 what), call. = FALSE)
+  }
+  lower <- suppressWarnings(as.numeric(parts[[1L]]))
+  if (length(lower) != 1L || !is.finite(lower) || lower < 0) {
+    stop(sprintf("The lower end of %s must be a Peclet number of 0 or more.",
+                 what), call. = FALSE)
+  }
+  up <- parts[[2L]]
+  if (is.character(up) && identical(tolower(trimws(up)), "threshold")) {
+    return(list(lower = lower, upper = NA_real_))
+  }
+  upper <- suppressWarnings(as.numeric(up))
+  if (length(upper) != 1L || !is.finite(upper) || upper <= lower) {
+    stop(sprintf(
+      "The upper end of %s must be \"threshold\" or a Peclet number above its lower end.",
+      what), call. = FALSE)
+  }
+  list(lower = lower, upper = upper)
+}
+
+#' Validate the window argument
+#'
+#' @keywords internal
+#' @noRd
+check_window_arg <- function(window) {
+  if (is.null(window)) return(invisible(TRUE))
+  nms <- names(window)
+  if (is.list(window) && !is.null(nms)) {
+    if (anyNA(nms) || any(!nzchar(nms)) || anyDuplicated(nms) > 0L) {
+      stop("A named `window` list needs unique, non-empty names.", call. = FALSE)
+    }
+    for (nm in nms) normalise_window(window[[nm]], sprintf("`window$%s`", nm))
+  } else {
+    normalise_window(window, "`window`")
+  }
+  invisible(TRUE)
+}
+
+#' The calibration window for one sensor and method pair
+#'
+#' A window given for the pair (`"outer_MHR"`) wins over one for the method,
+#' which wins over a single window for every method; then the configured
+#' window for the method, for the method without its `_SG` suffix, and the
+#' configured default.
+#'
+#' @param window The `window` argument of [calibrate_methods()].
+#' @param config The `calibration.window` settings.
+#' @param sensor,method Sensor position and secondary method.
+#' @return `list(lower, upper)` from `normalise_window()`.
+#' @keywords internal
+#' @noRd
+pair_window <- function(window, config, sensor, method) {
+  if (!is.null(window)) {
+    if (is.list(window) && !is.null(names(window))) {
+      for (key in c(paste0(sensor, "_", method), method)) {
+        if (key %in% names(window)) {
+          return(normalise_window(window[[key]], sprintf("`window$%s`", key)))
+        }
+      }
+    } else {
+      return(normalise_window(window, "`window`"))
+    }
+  }
+  base <- sub("_SG$", "", method)
+  for (key in unique(c(method, base, "default"))) {
+    if (key %in% names(config)) {
+      return(normalise_window(config[[key]],
+                              sprintf("the calibration.window.%s setting", key)))
+    }
+  }
+  list(lower = 0, upper = NA_real_)
+}
+
+#' Peclet number of every velocity row
+#'
+#' The Peclet number stored by [correct_wound()] on the primary method's
+#' rows, or, where none is stored, `Pe = Vh x / k` from the primary method's
+#' current velocity. Every method's row gets the value of the primary row with
+#' the same pulse and sensor.
+#'
+#' @param v Velocity table.
+#' @param x A `sapflow` object, for the probe spacing and thermal diffusivity.
+#' @param primary Primary method name.
+#' @return Numeric vector, one value per row of `v`.
+#' @keywords internal
+#' @noRd
+pulse_peclet <- function(v, x, primary) {
+  is_primary <- !is.na(v$method) & v$method == primary
+  keys <- paste(v$pulse_id, v$sensor_position, sep = "\r")
+  if ("peclet" %in% names(v) && any(!is.na(v$peclet[is_primary]))) {
+    pe <- v$peclet[is_primary]
+  } else {
+    vp <- x$tree$velocity_parameters %||% velocity_parameters(x)
+    pe <- (v$vh_cm_hr[is_primary] / 3600) * vp$probe_spacing / vp$k
+  }
+  pe[match(keys, keys[is_primary])]
+}
+
 #' Resolve threshold for one sensor and method pair
 #'
 #' @keywords internal
@@ -611,7 +735,8 @@ pair_threshold <- function(v,
                                     sensor,
                                     threshold,
                                     regression,
-                                    fallback_threshold) {
+                                    fallback_threshold,
+                                    warn = TRUE) {
   manual_thr <- manual_threshold_for(threshold, sensor, method)
   if (!is.null(manual_thr)) {
     return(list(
@@ -661,16 +786,20 @@ pair_threshold <- function(v,
     ))
   }
 
-  warning(
-    sprintf(
-      paste0(
-        "Could not estimate breakpoint for %s (%s); ",
-        "using fallback threshold of %g cm hr^-1."
+  # A window that ends at a Peclet number does not use the threshold, so a
+  # missing breakpoint only matters when the window ends at it.
+  if (warn) {
+    warning(
+      sprintf(
+        paste0(
+          "Could not estimate breakpoint for %s (%s); ",
+          "using fallback threshold of %g cm hr^-1."
+        ),
+        method, sensor, fallback_threshold
       ),
-      method, sensor, fallback_threshold
-    ),
-    call. = FALSE
-  )
+      call. = FALSE
+    )
+  }
 
   list(
     threshold = unname(as.numeric(fallback_threshold)),
@@ -696,8 +825,10 @@ fits_tibble <- function(rows) {
     r_squared = vapply(rows, `[[`, numeric(1L), "r_squared"),
     rmse = vapply(rows, `[[`, numeric(1L), "rmse"),
     n_points = vapply(rows, `[[`, integer(1L), "n_points"),
-    handover_lower = vapply(rows, `[[`, numeric(1L), "handover_lower"),
-    handover_upper = vapply(rows, `[[`, numeric(1L), "handover_upper"),
+    window_lower_pe = vapply(rows, `[[`, numeric(1L), "window_lower_pe"),
+    window_upper_pe = vapply(rows, `[[`, numeric(1L), "window_upper_pe"),
+    window_lower_cm_hr = vapply(rows, `[[`, numeric(1L), "window_lower_cm_hr"),
+    window_upper_cm_hr = vapply(rows, `[[`, numeric(1L), "window_upper_cm_hr"),
     calibrated = vapply(rows, `[[`, logical(1L), "calibrated"),
     reason = vapply(rows, `[[`, character(1L), "reason")
   )
@@ -708,17 +839,20 @@ fits_tibble <- function(rows) {
 #' @param sensor,method Sensor position and secondary method.
 #' @param threshold,threshold_source Threshold found, if any, and its source.
 #' @param reason Why the pair was not calibrated.
+#' @param window The pair's calibration window from `pair_window()`, if known.
 #' @return Named list in the layout `fits_tibble()` expects.
 #' @keywords internal
 #' @noRd
 uncalibrated_fit_row <- function(sensor, method, threshold, threshold_source,
-                                 reason) {
+                                 reason, window = NULL) {
   list(
     sensor_position = sensor, method = method, threshold = threshold,
     threshold_source = threshold_source, fit_type = NA_character_,
     intercept = NA_real_, slope = NA_real_, quadratic = NA_real_,
     r_squared = NA_real_, rmse = NA_real_, n_points = NA_integer_,
-    handover_lower = NA_real_, handover_upper = NA_real_,
+    window_lower_pe = window$lower %||% NA_real_,
+    window_upper_pe = window$upper %||% NA_real_,
+    window_lower_cm_hr = NA_real_, window_upper_cm_hr = NA_real_,
     calibrated = FALSE, reason = reason
   )
 }

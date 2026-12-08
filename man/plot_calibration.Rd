@@ -14,7 +14,7 @@ A ggplot object.
 }
 \description{
 Plots paired heat velocities (cm/hr) of the primary method (HRM) against
-each calibrated secondary method across the handover window, overlaid with
+each calibrated secondary method across the calibration window, overlaid with
 a 1:1 reference line and the fitted linear or quadratic calibration curve.
 Panels whose fit is not marked as calibrated are omitted.
 }

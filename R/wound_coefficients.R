@@ -210,13 +210,70 @@ calc_wound_diameter <- function(timestamps, wound_config) {
 }
 
 # =============================================================================
+# COEFFICIENT TABLES BY NEEDLE SPACING
+# =============================================================================
+
+#' Wound coefficient tables
+#'
+#' The published Burgess et al. (2001) tables for 5 mm and 6 mm spacing, plus
+#' tables for other spacings made with the package's numerical wound model
+#' (`data-raw/wound_coefficients.R`, stored in
+#' `inst/extdata/wound_coefficients_modelled.csv`). Each table carries
+#' attributes `source`, `spacing_mm` and, for modelled tables,
+#' `needle_diameter_mm` and `pulse_s`.
+#'
+#' @return Named list of data frames, names such as `"5mm"` and `"7.5mm"`.
+#' @keywords internal
+#' @noRd
+wound_coefficient_tables <- function() {
+  if (is.null(.sapfluxr_cache$wound_tables)) {
+    published <- list("5mm" = wound_coefficients_5mm, "6mm" = wound_coefficients_6mm)
+    for (nm in names(published)) {
+      attr(published[[nm]], "source") <- "Burgess et al. (2001)"
+      attr(published[[nm]], "spacing_mm") <- as.numeric(sub("mm$", "", nm))
+    }
+    modelled <- list()
+    path <- system.file("extdata", "wound_coefficients_modelled.csv",
+                        package = "sapfluxr")
+    if (nzchar(path)) {
+      m <- utils::read.csv(path, stringsAsFactors = FALSE)
+      for (nm in unique(m$table)) {
+        rows <- m[m$table == nm, ]
+        tbl <- rows[c("wound_diameter_cm", "b", "c", "d", "B_linear", "r_squared")]
+        rownames(tbl) <- NULL
+        attr(tbl, "source") <- "sapfluxr wound model"
+        attr(tbl, "spacing_mm") <- rows$spacing_mm[1]
+        attr(tbl, "needle_diameter_mm") <- rows$needle_diameter_mm[1]
+        attr(tbl, "pulse_s") <- rows$pulse_s[1]
+        modelled[[nm]] <- tbl
+      }
+    }
+    .sapfluxr_cache$wound_tables <- c(published, modelled)
+  }
+  .sapfluxr_cache$wound_tables
+}
+
+#' Name of the wound coefficient table for a needle spacing
+#'
+#' @param spacing_cm Heater-to-sensor distance, cm.
+#' @return Table name such as `"5mm"` or `"7.5mm"`.
+#' @keywords internal
+#' @noRd
+wound_table_name <- function(spacing_cm) {
+  paste0(round(spacing_cm * 10, 1), "mm")
+}
+
+# =============================================================================
 # MAIN WOUND CORRECTION FUNCTION
 # =============================================================================
 
 #' @keywords internal
 #' @noRd
 get_wound_correction_coefficient <- function(wound_diameter, probe_spacing = "5mm") {
-  coef_table <- if (probe_spacing == "5mm") wound_coefficients_5mm else wound_coefficients_6mm
+  coef_table <- wound_coefficient_tables()[[probe_spacing]]
+  if (is.null(coef_table)) {
+    stop("No wound coefficient table called \"", probe_spacing, "\".", call. = FALSE)
+  }
   
   # Interpolate all coefficients
   # Using rule = 2 to extrapolate with the nearest value if outside range

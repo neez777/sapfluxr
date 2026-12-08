@@ -27,6 +27,8 @@ reference:
   - read_velocity
   - read_weather
   - read_series
+  - find_deployments
+  - select_deployment
   - list_presets
 - title: Clocks and days
   contents:
@@ -79,6 +81,7 @@ reference:
   - plot_corrections
   - plot_calibration
   - plot_flux
+  - plot_figure
   - plot_data
 - title: Example data
   contents:

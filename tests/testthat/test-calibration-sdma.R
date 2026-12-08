@@ -20,7 +20,8 @@ rows_of <- function(v, method, sensor) {
 }
 
 test_that("the outer breakpoint and calibration reproduce legacy", {
-  x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR"))
+  x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR",
+                                          window = legacy_window))
   fits <- x$calibration$fits
   outer <- fits[fits$sensor_position == "outer", ]
   legacy <- golden_stage("calibration_outer")
@@ -45,7 +46,7 @@ test_that("a manual threshold reproduces the legacy inner calibration", {
   bp <- legacy_breakpoint()
   x <- calibrate_methods(golden_wounded(), secondary = "MHR",
                          threshold = c(outer_MHR = bp, inner_MHR = bp),
-                         check_flow = FALSE)
+                         check_flow = FALSE, window = legacy_window)
   fits <- x$calibration$fits
   inner <- fits[fits$sensor_position == "inner", ]
   legacy <- golden_stage("calibration_inner")
@@ -67,7 +68,8 @@ test_that("a manual threshold reproduces the legacy inner calibration", {
 
 test_that("sDMA picks HRM below Pe 1 and the calibrated secondary above", {
   bp <- legacy_breakpoint()
-  x <- calibrate_methods(golden_wounded(), secondary = "MHR", threshold = bp)
+  x <- calibrate_methods(golden_wounded(), secondary = "MHR", threshold = bp,
+                         window = legacy_window)
   x <- apply_sdma(x)
   v <- velocity(x)
   hrm <- v[v$method == "HRM", ]
@@ -102,14 +104,15 @@ test_that("sDMA checks its inputs", {
   expect_error(apply_sdma(x), "calibrate_methods")
 
   both <- suppressWarnings(calibrate_methods(
-    x, secondary = c("MHR", "Tmax_Klu"), threshold = bp))
+    x, secondary = c("MHR", "Tmax_Klu"), threshold = bp, window = legacy_window))
   # Tmax fails on every pulse of this example, so only MHR is calibrated.
   expect_false(any(both$calibration$fits$calibrated[both$calibration$fits$method == "Tmax_Klu"]))
   expect_true(all(grepl("not_calibrated",
                         velocity(both)$flag_reason[velocity(both)$method == "Tmax_Klu"])))
   expect_s3_class(apply_sdma(both), "sapflow")
   expect_error(apply_sdma(both, secondary = "Tmax_Klu"), "calibrated method")
-  expect_error(apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp),
+  expect_error(apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp,
+                                            window = legacy_window),
                           threshold = -1), "positive")
 })
 
@@ -132,7 +135,8 @@ test_that("data holding only HRM skip calibration and sDMA", {
 
 test_that("rerunning wound correction undoes calibration and sDMA", {
   x <- apply_sdma(calibrate_methods(golden_wounded(), secondary = "MHR",
-                                    threshold = legacy_breakpoint()))
+                                    threshold = legacy_breakpoint(),
+                                    window = legacy_window))
   expect_warning(y <- correct_wound(x), "removed the results of: calibrate_methods, apply_sdma.", fixed = TRUE)
   expect_null(y$calibration)
   expect_false(any(c("vh_cal_cm_hr", "vh_sdma_cm_hr", "sdma_source") %in% names(velocity(y))))
@@ -141,7 +145,8 @@ test_that("rerunning wound correction undoes calibration and sDMA", {
 test_that("the enhanced regression calibrates quietly and feeds sDMA", {
   out <- capture.output(
     x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR",
-                                            regression = "enhanced"))
+                                            regression = "enhanced",
+                                            window = legacy_window))
   )
   expect_length(out, 0)
   expect_identical(x$calibration$regression, "enhanced")
@@ -158,7 +163,8 @@ test_that("the enhanced regression calibrates quietly and feeds sDMA", {
 })
 
 test_that("calibration and comparison results print", {
-  x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR"))
+  x <- suppressWarnings(calibrate_methods(golden_wounded(), secondary = "MHR",
+                                          window = legacy_window))
   expect_output(print(x$calibration$fits[[1]]))
   expect_output(print(x$calibration$comparisons[[1]]))
 })

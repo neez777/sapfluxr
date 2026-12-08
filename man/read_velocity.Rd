@@ -48,8 +48,8 @@ assign when a generic file does not contain a method column. Defaults to
 format(s) for parsing timestamps, overriding automatic detection and any
 preset format.}
 
-\item{select}{Optional character vector of unit identifiers (deployment IDs,
-probe letters, or \code{tree} values) to extract from a multi-unit file.}
+\item{select}{Optional character vector of unit identifiers (probe letters
+or \code{tree} values) to extract from a multi-unit file.}
 
 \item{k}{Optional single positive numeric thermal diffusivity of green wood
 in cm^2/s. Used to compute heat pulse velocities from temperature ratios in
@@ -71,7 +71,8 @@ contains one unit, or a named list of tibbles (named by unit identifier in
 file order) when multiple units are present. Each tibble contains columns
 \code{datetime}, \code{pulse_id}, \code{method}, \code{sensor_position}, \code{vh_raw_cm_hr},
 \code{quality_flag}, and \code{flag_reason}, followed by any populated diagnostic
-columns (\code{temp_ratio}, \code{beta}, \code{prepulse_temp_c}, \code{tm_down_sec}). Each
+columns (\code{temp_ratio}, \code{beta}, \code{prepulse_temp_c}, \code{tm_down_sec},
+\code{logger_serial}). Each
 tibble carries \code{"sapfluxr_call"}, \code{"sapfluxr_device"}, and (for Implexx and
 generic files) \code{"column_mapping"} attributes.
 }
@@ -84,10 +85,11 @@ raw temperature traces are present in these files, processing in
 \details{
 Three logger formats are supported:
 \itemize{
-\item \strong{ICT SFM1 summary files} (\code{preset = "ict_sfm1"}): read via the
-legacy SFM1 summary reader, retaining raw logger heat pulse velocities,
-temperature ratios, pre-pulse temperatures, deployment metadata, and
-quality flags.
+\item \strong{ICT SFM1 summary files} (\code{preset = "ict_sfm1"}): the logger's
+uncorrected heat pulse velocities, temperature ratios, pre-pulse
+temperatures and quality flags, with each row's \code{logger_serial}. The
+whole file is returned; split it into deployments with
+\code{\link[=find_deployments]{find_deployments()}} and \code{\link[=select_deployment]{select_deployment()}}.
 \item \strong{Implexx / Edaphic TOA5 files} (\code{preset = "implexx_toa5"}):
 Campbell Scientific TOA5 files with per-probe alpha, beta, and Tmax
 columns (\verb{Alpha_Outer_<probe>}, etc.). Heat pulse velocities are computed
@@ -104,11 +106,13 @@ and \verb{TotalSapFlow_*} columns) are never imported because \pkg{sapfluxr}
 applies its own probe-spacing, wound, and sapwood-area corrections
 downstream.
 
-In \pkg{sapfluxr}, one velocity tibble represents a single tree or logger
-unit (one ICT SFM1 deployment, one Implexx probe letter, or one value of the
-mapped \code{tree} column in a generic file). When a file contains several units,
-\code{read_velocity()} returns a named list of tibbles, one per unit, unless
-\code{select} narrows the result to a single unit.
+In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
+(one Implexx probe letter, or one value of the mapped \code{tree} column in a
+generic file). When a file contains several, \code{read_velocity()} returns a
+named list of tibbles, one per unit, unless \code{select} narrows the result to a
+single unit. Deployments over time (a logger moved or restarted) are not
+split here: use \code{\link[=find_deployments]{find_deployments()}} and \code{\link[=select_deployment]{select_deployment()}} on the
+tibble.
 }
 \examples{
 tmp <- tempfile(fileext = ".csv")
@@ -128,5 +132,5 @@ unlink(tmp)
 
 }
 \seealso{
-\code{\link[=sapflow]{sapflow()}}, \code{\link[=calc_velocity]{calc_velocity()}}
+\code{\link[=sapflow]{sapflow()}}, \code{\link[=calc_velocity]{calc_velocity()}}, \code{\link[=find_deployments]{find_deployments()}}
 }

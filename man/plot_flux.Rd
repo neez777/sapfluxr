@@ -4,14 +4,16 @@
 \alias{plot_flux}
 \title{Plot sap flux density or scaled tree sap flow}
 \usage{
-plot_flux(x, level = c("daily", "hourly", "tree", "density"))
+plot_flux(x, level = c("daily", "hourly", "tree", "density", "cumulative"))
 }
 \arguments{
 \item{x}{A \code{sapflow} object with flux outputs computed via
 \code{\link[=calc_flux_density]{calc_flux_density()}}, \code{\link[=integrate_flux]{integrate_flux()}}, or \code{\link[=aggregate_flux]{aggregate_flux()}}.}
 
 \item{level}{Character string specifying the scaling level to plot: one of
-\code{"daily"} (default), \code{"hourly"}, \code{"tree"}, or \code{"density"}.}
+\code{"daily"} (default), \code{"hourly"}, \code{"tree"}, \code{"density"}, or
+\code{"cumulative"} (running total of the daily totals, in litres; a day with
+no total adds nothing).}
 }
 \value{
 A ggplot object.
@@ -36,6 +38,7 @@ x <- sapflow(velocity = vh, probe = "symmetrical", wood = wood,
 x <- aggregate_flux(integrate_flux(calc_flux_density(x)))
 plot_flux(x, level = "daily")
 plot_flux(x, level = "tree")
+plot_flux(x, level = "cumulative")
 }
 \seealso{
 \code{\link[=plot_data]{plot_data()}}, \code{\link[=plot_velocity]{plot_velocity()}}.

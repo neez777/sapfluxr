@@ -16,7 +16,10 @@
 #'
 #' Models (how the offset changes through time):
 #' * `"segment"`: a constant offset within each segment between breaks. Each
-#'   sensor's offset is the lowest velocity in the segment (to 0.1 cm hr^-1^).
+#'   sensor's offset is the lowest velocity in the segment (to 0.1 cm hr^-1^),
+#'   or a low percentile of its velocities (`segment_percentile`) so that a
+#'   few low outliers do not set it. An offset can also be typed for any
+#'   segment (`segment_offsets`).
 #' * `"gradient"`: the offset changes linearly between zero-flow anchors,
 #'   avoiding steps at segment boundaries. The reference sensor's anchor
 #'   offsets are used for both sensors.
@@ -51,9 +54,22 @@
 #' @param measurement_time Time after the pulse at which the Burgess
 #'   coefficients are evaluated, s. Default from
 #'   `burgess.default_midpoint_time_s`.
+#' @param segment_percentile For `"segment"`: the percentile of each
+#'   segment's velocities taken as its offset, from 0 (the lowest reading)
+#'   to 100. One value for every segment, or one per segment in time order.
+#'   For example 5 sets aside the lowest 5% of readings, the value 95% of
+#'   readings lie above. Default from `spacing.segment_percentile` (0).
+#' @param segment_offsets For `"segment"`: offsets you set, cm hr^-1^, as a
+#'   list named by sensor with one value per segment, `NA` to keep the
+#'   calculated offset. For example `list(outer = c(NA, -0.4, NA))` sets the
+#'   outer sensor's second segment to -0.4. With the Burgess maths they are
+#'   rounded to 0.1 cm hr^-1^, the step of its coefficient table.
 #'
 #' @return `x` with `vh_spacing_cm_hr`, `spacing_a`, `spacing_b` and
-#'   `zero_offset_cm_hr` on the HRM rows.
+#'   `zero_offset_cm_hr` on the HRM rows. For `"segment"`,
+#'   `x$tree$spacing$segments` lists each segment and sensor: its first and
+#'   last reading, `n_readings`, `minimum`, `percentile`, the `calculated`
+#'   offset, any `manual` offset and the `offset` used.
 #' @section Prerequisites: [find_zero_flow()]; the gradient model needs
 #'   anchors (stable, manual or cut-stem approaches).
 #' @references
@@ -86,13 +102,16 @@
 #' range(velocity(x)$zero_offset_cm_hr)
 correct_spacing <- function(x, model = c("segment", "gradient"),
                             math = c("burgess", "linear", "tmax_geometry"),
-                            edge = c("extend", "zero"), measurement_time = NULL) {
+                            edge = c("extend", "zero"), measurement_time = NULL,
+                            segment_percentile = NULL, segment_offsets = NULL) {
   model <- match.arg(model)
   math <- match.arg(math)
   edge <- match.arg(edge)
   x <- begin_step(x, "correct_spacing")
   args <- list(model = model, math = math, edge = edge,
-               measurement_time = measurement_time)
+               measurement_time = measurement_time,
+               segment_percentile = segment_percentile,
+               segment_offsets = segment_offsets)
 
   method <- x$zero_flow$reference$method %||% config_value(x, "zero_flow.reference_method")
   v <- x$velocity
@@ -104,6 +123,19 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
       nrow(x$zero_flow$anchors) == 0) {
     stop("The gradient model needs zero-flow anchors: use find_zero_flow() ",
          "with approach \"stable\", \"manual\" or \"cut_stem\".", call. = FALSE)
+  }
+
+  segmented <- model == "segment" && math != "tmax_geometry"
+  bounds <- NULL
+  if (segmented) {
+    bounds <- segment_bounds(v$datetime[hrm], x$zero_flow$breaks, x$tree$site$tz)
+    segment_percentile <- check_segment_percentile(
+      resolve_arg(segment_percentile, x, "spacing.segment_percentile"), nrow(bounds)
+    )
+    segment_offsets <- check_segment_offsets(segment_offsets, nrow(bounds))
+  } else if (!is.null(segment_percentile) || !is.null(segment_offsets)) {
+    warning("`segment_percentile` and `segment_offsets` are only used by the ",
+            "segment model; ignored.", call. = FALSE)
   }
 
   t_meas <- resolve_arg(measurement_time, x, "burgess.default_midpoint_time_s")
@@ -124,6 +156,7 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
   a <- rep(NA_real_, nrow(v))
   b <- rep(NA_real_, nrow(v))
   offset <- rep(NA_real_, nrow(v))
+  segments <- list()
 
   for (sensor in c("outer", "inner")) {
     rows <- which(hrm & v$sensor_position == sensor)
@@ -133,8 +166,9 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
       spacing_tmax_geometry(v$vh_cm_hr[rows], d$x_down_cm, d$x_up_cm,
                             vp$probe_spacing, t_meas, vp$heat_pulse_duration)
     } else if (model == "segment") {
-      spacing_segment(v$datetime[rows], v$vh_cm_hr[rows], x$zero_flow$breaks,
-                      math, lookup, x$tree$site$tz)
+      spacing_segment(v$datetime[rows], v$vh_cm_hr[rows], bounds, math, lookup,
+                      percentile = segment_percentile,
+                      manual = segment_offsets[[sensor]])
     } else {
       spacing_gradient(v$datetime[rows], v$vh_cm_hr[rows], x$zero_flow$anchors,
                        math, lookup, edge)
@@ -143,6 +177,10 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
     a[rows] <- result$a
     b[rows] <- result$b
     offset[rows] <- result$offset
+    if (!is.null(result$segments)) {
+      segments[[sensor]] <- tibble::add_column(result$segments,
+                                               sensor_position = sensor, .after = 1)
+    }
   }
 
   v$vh_spacing_cm_hr <- corrected
@@ -165,7 +203,8 @@ correct_spacing <- function(x, model = c("segment", "gradient"),
 
   x$tree$spacing <- list(model = model, math = math, k = vp$k,
                          probe_spacing = vp$probe_spacing, measurement_time = t_meas,
-                         distances = distances)
+                         distances = distances,
+                         segments = if (length(segments)) dplyr::bind_rows(segments))
   x <- record_step(x, "correct_spacing", args = args)
   validate_sapflow(x)
 }
@@ -251,34 +290,56 @@ spacing_tmax_geometry <- function(vh, x_down, x_up, x_nominal, t_meas, t0) {
 
 #' Segment-model spacing correction for one sensor
 #'
-#' Each segment's offset is its lowest velocity, rounded to 0.1 cm/hr.
-#' Segments run from just before the first reading to each break (midnight
-#' starting the break date, site time) and on to just after the last reading.
+#' Each segment's offset is a percentile of its readings (0, the lowest, by
+#' default), rounded to 0.1 cm/hr, unless an offset is given for it.
 #'
 #' @param datetime,vh Times and current velocities of one sensor.
-#' @param breaks Dates starting new segments.
+#' @param bounds Segment boundaries from `segment_bounds()`.
 #' @param math `"burgess"` or `"linear"`.
 #' @param lookup Burgess coefficient table.
-#' @param tz Site time zone.
-#' @return List of `corrected`, `a`, `b` and `offset` vectors.
+#' @param percentile Percentile per segment (0-100; recycled).
+#' @param manual Offsets per segment, cm/hr; `NA` uses the percentile.
+#' @return List of `corrected`, `a`, `b` and `offset` vectors and
+#'   `segments`, a tibble with one row per segment.
 #' @keywords internal
 #' @noRd
-spacing_segment <- function(datetime, vh, breaks, math, lookup, tz) {
+spacing_segment <- function(datetime, vh, bounds, math, lookup,
+                            percentile = 0, manual = NULL) {
   n <- length(vh)
   out <- list(corrected = vh, a = rep(NA_real_, n), b = rep(NA_real_, n),
               offset = rep(NA_real_, n))
 
-  cuts <- as.POSIXct(as.character(sort(breaks)), tz = tz)
-  starts <- c(min(datetime, na.rm = TRUE) - 1, cuts)
-  ends <- c(cuts, max(datetime, na.rm = TRUE) + 1)
+  n_seg <- nrow(bounds)
+  percentile <- rep_len(percentile, n_seg)
+  manual <- if (is.null(manual)) rep(NA_real_, n_seg) else manual
+  segments <- vector("list", n_seg)
 
-  for (i in seq_along(starts)) {
-    in_segment <- datetime > starts[i] & datetime <= ends[i]
+  for (i in seq_len(n_seg)) {
+    in_segment <- datetime > bounds$start[i] & datetime <= bounds$end[i]
+    seg_times <- datetime[in_segment & is.finite(vh)]
     values <- vh[in_segment]
     values <- values[is.finite(values)]
-    if (length(values) == 0) next
+    calculated <- if (length(values) == 0) NA_real_ else round(
+      stats::quantile(values, percentile[i] / 100, names = FALSE, type = 7), 1
+    )
+    # A typed offset replaces the calculated one. The Burgess table steps by
+    # 0.1 cm/hr, so its offsets are rounded to that.
+    zero_vh <- if (is.finite(manual[i])) {
+      if (math == "burgess") round(manual[i], 1) else manual[i]
+    } else calculated
+    segments[[i]] <- tibble::tibble(
+      segment = i,
+      first_reading = if (length(seg_times)) min(seg_times) else datetime[NA_integer_],
+      last_reading = if (length(seg_times)) max(seg_times) else datetime[NA_integer_],
+      n_readings = length(values),
+      minimum = if (length(values)) min(values) else NA_real_,
+      percentile = percentile[i],
+      calculated = calculated,
+      manual = manual[i],
+      offset = zero_vh
+    )
+    if (!is.finite(zero_vh)) next
 
-    zero_vh <- round(min(values), 1)
     coef <- tryCatch({
       if (math == "linear") list(coef_a = 1, coef_b = -zero_vh) else
         suppressMessages(get_correction_coefficients(
@@ -294,7 +355,76 @@ spacing_segment <- function(datetime, vh, breaks, math, lookup, tz) {
     out$b[in_segment] <- coef$coef_b
     out$offset[in_segment] <- zero_vh
   }
+  out$segments <- dplyr::bind_rows(segments)
   out
+}
+
+#' Segment boundaries from break dates
+#'
+#' Segments run from just before the first reading to each break (midnight
+#' starting the break date, site time) and on to just after the last reading.
+#'
+#' @param datetime Reading times.
+#' @param breaks Dates starting new segments.
+#' @param tz Site time zone.
+#' @return Data frame of `start` (excluded) and `end` (included), one row per
+#'   segment.
+#' @keywords internal
+#' @noRd
+segment_bounds <- function(datetime, breaks, tz) {
+  cuts <- as.POSIXct(as.character(sort(unique(breaks))), tz = tz)
+  first <- min(datetime, na.rm = TRUE)
+  last <- max(datetime, na.rm = TRUE)
+  # Breaks outside the record make no segment of their own. A break at the
+  # first reading leaves it a segment of its own, as in legacy.
+  cuts <- cuts[cuts >= first & cuts < last]
+  data.frame(start = c(first - 1, cuts), end = c(cuts, last + 1))
+}
+
+#' Check the segment percentiles
+#'
+#' @param percentile One percentile, or one per segment.
+#' @param n_segments Number of segments.
+#' @return `percentile`, one per segment.
+#' @keywords internal
+#' @noRd
+check_segment_percentile <- function(percentile, n_segments) {
+  percentile <- unlist(percentile, use.names = FALSE)
+  if (!is.numeric(percentile) || anyNA(percentile) || any(percentile < 0 | percentile > 100)) {
+    stop("`segment_percentile` must be numbers from 0 (the lowest reading) to 100.",
+         call. = FALSE)
+  }
+  if (!length(percentile) %in% c(1L, n_segments)) {
+    stop(sprintf("`segment_percentile` needs one value or one per segment (%d); it has %d.",
+                 n_segments, length(percentile)), call. = FALSE)
+  }
+  rep_len(percentile, n_segments)
+}
+
+#' Check the offsets typed for segments
+#'
+#' @param offsets `NULL`, or a list named by sensor (`outer`, `inner`) of
+#'   offsets in cm/hr, one per segment, `NA` where the calculated offset is
+#'   kept.
+#' @param n_segments Number of segments.
+#' @return `offsets` with a numeric vector for each sensor given.
+#' @keywords internal
+#' @noRd
+check_segment_offsets <- function(offsets, n_segments) {
+  if (is.null(offsets)) return(list())
+  if (!is.list(offsets) || is.null(names(offsets)) ||
+      !all(names(offsets) %in% c("outer", "inner"))) {
+    stop("`segment_offsets` must be a list named by sensor, for example ",
+         "list(outer = c(NA, -0.4)).", call. = FALSE)
+  }
+  lapply(offsets, function(o) {
+    if (!(is.numeric(o) || all(is.na(o))) || length(o) != n_segments) {
+      stop(sprintf(paste("Each sensor's `segment_offsets` needs one value per",
+                         "segment (%d), NA to keep the calculated offset."),
+                   n_segments), call. = FALSE)
+    }
+    as.numeric(o)
+  })
 }
 
 #' Gradient-model spacing correction for one sensor

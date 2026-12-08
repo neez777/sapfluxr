@@ -40,7 +40,9 @@ utils::globalVariables(c(
 #' @param x A `sapflow` object.
 #' @param what Character string naming the plot dataset to extract: one of
 #'   `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"wound"`,
-#'   `"calibration"`, or `"flux"`.
+#'   `"calibration"`, `"flux"`, or one of the journal-style figures of
+#'   [plot_figure()]: `"diel"`, `"fingerprint"`, `"seasonal"`,
+#'   `"night_day"`, `"hysteresis"`, `"pulse_window"` or `"dendro_flux"`.
 #' @param ... Additional arguments passed to the underlying helper:
 #'   - `"velocity"`: `column` (character, default `"vh_cm_hr"`), `methods`
 #'     (character vector or `NULL`), `sensors` (character vector or `NULL`).
@@ -51,7 +53,9 @@ utils::globalVariables(c(
 #'   - `"wound"`: `wound_diameter`, `reinstall_dates` and
 #'     `reinstall_diameters`, as in [correct_wound()], to see a choice before
 #'     running it.
-#'   - `"flux"`: `level` (`"daily"`, `"hourly"`, `"tree"`, or `"density"`).
+#'   - `"flux"`: `level` (`"daily"`, `"hourly"`, `"tree"`, `"density"`, or
+#'     `"cumulative"`, the daily totals with a running total `q_cumulative_l`).
+#'   - The figures: as listed under `...` in [plot_figure()].
 #'
 #' @return Depends on `what`:
 #'   - `"velocity"`: a tibble with columns `datetime`, `pulse_id`, `method`,
@@ -86,6 +90,28 @@ utils::globalVariables(c(
 #'     attribute `"fits"`.
 #'   - `"flux"`: the requested flux tibble (`daily` in L/day, `hourly` or
 #'     `tree` in L/hr, or `density` in cm3/cm2/hr).
+#'   - `"diel"`: `method`, `sensor_position` (`"tree"` for whole-tree flow),
+#'     `group` (month or season), `time_of_day` (hours, the middle of each
+#'     bin), `mean_value`, `se` (standard error) and `n`; attribute `"night"`
+#'     holds the mean sunrise and sunset hours.
+#'   - `"fingerprint"`: `date`, `time_of_day`, `method`, `sensor_position`
+#'     and `value` (the mean in each bin).
+#'   - `"seasonal"`: `date`, `panel`, `series`, `value` and `panel_id`, one
+#'     panel each for daily VPD, air temperature, soil moisture, tree water
+#'     deficit and sap flow, as available.
+#'   - `"night_day"`: `date`, `method`, `sensor_position`, `day_total` and
+#'     `night_total` (flow over the day and the night after it, in L for
+#'     whole-tree flow), their completeness, `ratio` (night over day) and
+#'     `night_fraction` (night over day plus night).
+#'   - `"hysteresis"`: `datetime` (middle of each bin), `method`,
+#'     `sensor_position`, `flow`, `driver_value`, `date`, `period`
+#'     (`"Morning"` before solar noon, else `"Afternoon"`) and `time_of_day`.
+#'   - `"pulse_window"`: `time_s`, `sensor_position`, `ratio` (downstream
+#'     over upstream rise) and `in_window`; attribute `"summary"` holds, per
+#'     sensor, the window, mean ratio, `rsd_pct`, `slope_per_s` and a
+#'     `quality_flag` of `"OK"` or `"WARNING"`.
+#'   - `"dendro_flux"`: `datetime`, `panel`, `series` and `value`: sap flow,
+#'     stem radius change from the first reading, and tree water deficit.
 #'
 #' @seealso [plot_velocity()], [plot_pulse()], [plot_zero_flow()],
 #'   [plot_corrections()], [plot_calibration()], [plot_flux()].
@@ -117,7 +143,14 @@ plot_data <- function(
     "corrections",
     "wound",
     "calibration",
-    "flux"
+    "flux",
+    "diel",
+    "fingerprint",
+    "seasonal",
+    "night_day",
+    "hysteresis",
+    "pulse_window",
+    "dendro_flux"
   ),
   ...
 ) {
@@ -131,7 +164,14 @@ plot_data <- function(
     corrections = corrections_plot_data(x, ...),
     wound = wound_plot_data(x, ...),
     calibration = calibration_plot_data(x, ...),
-    flux = flux_plot_data(x, ...)
+    flux = flux_plot_data(x, ...),
+    diel = diel_figure_data(x, ...),
+    fingerprint = fingerprint_figure_data(x, ...),
+    seasonal = seasonal_figure_data(x, ...),
+    night_day = night_day_figure_data(x, ...),
+    hysteresis = hysteresis_figure_data(x, ...),
+    pulse_window = pulse_window_figure_data(x, ...),
+    dendro_flux = dendro_flux_figure_data(x, ...)
   )
 }
 
@@ -608,23 +648,51 @@ calibration_plot_data <- function(x) {
 #'
 #' @keywords internal
 #' @noRd
-flux_plot_data <- function(x, level = c("daily", "hourly", "tree", "density")) {
+flux_plot_data <- function(x, level = c("daily", "hourly", "tree", "density", "cumulative")) {
   check_sapflow(x)
   level <- match.arg(level)
+  table <- if (level == "cumulative") "daily" else level
   creator <- switch(
-    level,
+    table,
     daily = "aggregate_flux()",
     hourly = "aggregate_flux()",
     tree = "integrate_flux()",
     density = "calc_flux_density()"
   )
-  if (is.null(x$flux) || is.null(x$flux[[level]])) {
+  if (is.null(x$flux) || is.null(x$flux[[table]])) {
     stop(
-      sprintf("No %s flux data available. Run %s first.", level, creator),
+      sprintf("No %s flux data available. Run %s first.", table, creator),
       call. = FALSE
     )
   }
-  tibble::as_tibble(x$flux[[level]])
+  d <- tibble::as_tibble(x$flux[[table]])
+  if (level == "cumulative") d <- cumulative_flux(d)
+  d
+}
+
+#' Running total of daily tree sap flow
+#'
+#' Adds, per method in date order, `q_cumulative_l` (litres since the first
+#' day) and `days_missing` (days so far with no total). A day with no total
+#' (for example one below the completeness limit) adds nothing, so the line
+#' runs flat across it; `days_missing` says how many such days the total
+#' leaves out.
+#'
+#' @param daily Daily totals from `aggregate_flux()`.
+#' @return `daily` ordered by method and date with the two columns added.
+#' @keywords internal
+#' @noRd
+cumulative_flux <- function(daily) {
+  daily <- daily[order(daily$method, daily$date), , drop = FALSE]
+  by_method <- split(seq_len(nrow(daily)), daily$method)
+  daily$q_cumulative_l <- NA_real_
+  daily$days_missing <- NA_integer_
+  for (rows in by_method) {
+    q <- daily$q_total_l[rows]
+    daily$q_cumulative_l[rows] <- cumsum(ifelse(is.na(q), 0, q))
+    daily$days_missing[rows] <- cumsum(is.na(q))
+  }
+  daily
 }
 
 #' Plot heat velocity time series
@@ -985,7 +1053,7 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL) {
 #' Plot cross-method calibration fits
 #'
 #' Plots paired heat velocities (cm/hr) of the primary method (HRM) against
-#' each calibrated secondary method across the handover window, overlaid with
+#' each calibrated secondary method across the calibration window, overlaid with
 #' a 1:1 reference line and the fitted linear or quadratic calibration curve.
 #' Panels whose fit is not marked as calibrated are omitted.
 #'
@@ -1061,7 +1129,7 @@ plot_calibration <- function(x) {
   }
 
   subtitle <- paste0(
-    "Corrected HRM against each secondary method in the handover window, ",
+    "Corrected HRM against each secondary method in the calibration window, ",
     "with the fitted calibration"
   )
 
@@ -1108,7 +1176,9 @@ plot_calibration <- function(x) {
 #' @param x A `sapflow` object with flux outputs computed via
 #'   [calc_flux_density()], [integrate_flux()], or [aggregate_flux()].
 #' @param level Character string specifying the scaling level to plot: one of
-#'   `"daily"` (default), `"hourly"`, `"tree"`, or `"density"`.
+#'   `"daily"` (default), `"hourly"`, `"tree"`, `"density"`, or
+#'   `"cumulative"` (running total of the daily totals, in litres; a day with
+#'   no total adds nothing).
 #'
 #' @return A ggplot object.
 #'
@@ -1130,9 +1200,29 @@ plot_calibration <- function(x) {
 #' x <- aggregate_flux(integrate_flux(calc_flux_density(x)))
 #' plot_flux(x, level = "daily")
 #' plot_flux(x, level = "tree")
-plot_flux <- function(x, level = c("daily", "hourly", "tree", "density")) {
+#' plot_flux(x, level = "cumulative")
+plot_flux <- function(x, level = c("daily", "hourly", "tree", "density", "cumulative")) {
   level <- match.arg(level)
   df <- flux_plot_data(x, level = level)
+
+  if (level == "cumulative") {
+    return(
+      ggplot2::ggplot(
+        df,
+        ggplot2::aes(x = date, y = q_cumulative_l, colour = method)
+      ) +
+        ggplot2::geom_line(na.rm = TRUE) +
+        ggplot2::scale_colour_brewer(palette = "Dark2") +
+        ggplot2::labs(
+          title = "Cumulative sap flow",
+          subtitle = "Running total of daily tree sap flow per method",
+          x = NULL,
+          y = "Sap flow (L)",
+          colour = "Method"
+        ) +
+        ggplot2::theme_classic()
+    )
+  }
 
   if (level == "daily") {
     return(

@@ -616,14 +616,19 @@ tomst_um_per_count <- function() {
 #' Reads raw thermistor temperature traces from ICT International sap flow
 #' loggers or any generic delimited temperature file.
 #'
-#' ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV)
-#' are recognised automatically when `col_map = NULL`. Any other CSV of
+#' ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV,
+#' and the SFM binary `.bin` files Sap Flow Tool opens) are recognised
+#' automatically when `col_map = NULL`. Any other CSV of
 #' temperatures can be read by supplying `col_map` naming `datetime`, `do`,
 #' `di`, `uo`, `ui` (outer and inner downstream and upstream thermistors, in
 #' degrees C) and optionally `pulse_id`. Without `pulse_id`, individual pulses
 #' are separated at time gaps in the record.
 #'
 #' Input files must contain raw temperatures, never temperature ratios.
+#'
+#' The whole file is returned. If it holds more than one deployment (a long
+#' gap, or blocks from another logger in a `.bin` file), list them with
+#' [find_deployments()] and keep one with [select_deployment()].
 #'
 #' @param file Path to the heat pulse temperature file. It may be compressed
 #'   (gzip, bzip2 or xz, for example `.txt.gz`).
@@ -808,10 +813,11 @@ read_heat_pulse <- function(
 #'
 #' Three logger formats are supported:
 #' \itemize{
-#'   \item \strong{ICT SFM1 summary files} (`preset = "ict_sfm1"`): read via the
-#'     legacy SFM1 summary reader, retaining raw logger heat pulse velocities,
-#'     temperature ratios, pre-pulse temperatures, deployment metadata, and
-#'     quality flags.
+#'   \item \strong{ICT SFM1 summary files} (`preset = "ict_sfm1"`): the logger's
+#'     uncorrected heat pulse velocities, temperature ratios, pre-pulse
+#'     temperatures and quality flags, with each row's `logger_serial`. The
+#'     whole file is returned; split it into deployments with
+#'     [find_deployments()] and [select_deployment()].
 #'   \item \strong{Implexx / Edaphic TOA5 files} (`preset = "implexx_toa5"`):
 #'     Campbell Scientific TOA5 files with per-probe alpha, beta, and Tmax
 #'     columns (`Alpha_Outer_<probe>`, etc.). Heat pulse velocities are computed
@@ -828,11 +834,13 @@ read_heat_pulse <- function(
 #' applies its own probe-spacing, wound, and sapwood-area corrections
 #' downstream.
 #'
-#' In \pkg{sapfluxr}, one velocity tibble represents a single tree or logger
-#' unit (one ICT SFM1 deployment, one Implexx probe letter, or one value of the
-#' mapped `tree` column in a generic file). When a file contains several units,
-#' `read_velocity()` returns a named list of tibbles, one per unit, unless
-#' `select` narrows the result to a single unit.
+#' In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
+#' (one Implexx probe letter, or one value of the mapped `tree` column in a
+#' generic file). When a file contains several, `read_velocity()` returns a
+#' named list of tibbles, one per unit, unless `select` narrows the result to a
+#' single unit. Deployments over time (a logger moved or restarted) are not
+#' split here: use [find_deployments()] and [select_deployment()] on the
+#' tibble.
 #'
 #' @param file Character string giving the path to the logger velocity file.
 #' @param preset Character string naming an import preset (`"auto"`,
@@ -856,8 +864,8 @@ read_heat_pulse <- function(
 #' @param datetime_format Optional character string (or vector) of `strptime`
 #'   format(s) for parsing timestamps, overriding automatic detection and any
 #'   preset format.
-#' @param select Optional character vector of unit identifiers (deployment IDs,
-#'   probe letters, or `tree` values) to extract from a multi-unit file.
+#' @param select Optional character vector of unit identifiers (probe letters
+#'   or `tree` values) to extract from a multi-unit file.
 #' @param k Optional single positive numeric thermal diffusivity of green wood
 #'   in cm^2/s. Used to compute heat pulse velocities from temperature ratios in
 #'   Implexx (default `0.0025` cm^2/s) and generic ratio-only files (required
@@ -875,11 +883,12 @@ read_heat_pulse <- function(
 #'   file order) when multiple units are present. Each tibble contains columns
 #'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_raw_cm_hr`,
 #'   `quality_flag`, and `flag_reason`, followed by any populated diagnostic
-#'   columns (`temp_ratio`, `beta`, `prepulse_temp_c`, `tm_down_sec`). Each
+#'   columns (`temp_ratio`, `beta`, `prepulse_temp_c`, `tm_down_sec`,
+#'   `logger_serial`). Each
 #'   tibble carries `"sapfluxr_call"`, `"sapfluxr_device"`, and (for Implexx and
 #'   generic files) `"column_mapping"` attributes.
 #'
-#' @seealso [sapflow()], [calc_velocity()]
+#' @seealso [sapflow()], [calc_velocity()], [find_deployments()]
 #'
 #' @examples
 #' tmp <- tempfile(fileext = ".csv")
@@ -1132,7 +1141,7 @@ finish_velocity_unit <- function(rows, device, mapping = NULL, call = NULL,
     "datetime", "pulse_id", "method", "sensor_position",
     "vh_raw_cm_hr", "quality_flag", "flag_reason"
   )
-  diag_cols <- c("temp_ratio", "beta", "prepulse_temp_c", "tm_down_sec")
+  diag_cols <- c("temp_ratio", "beta", "prepulse_temp_c", "tm_down_sec", "logger_serial")
   keep_diag <- diag_cols[vapply(
     diag_cols,
     function(col) col %in% names(rows) && any(!is.na(rows[[col]])),
@@ -1241,7 +1250,13 @@ map_sfm1_flags <- function(raw_flags) {
   list(flag = flag, reason = reason)
 }
 
-#' Read ICT SFM1 summary velocity file into per-deployment tibbles
+#' Read an ICT SFM1 summary velocity file into one tibble
+#'
+#' The whole file is returned, whatever deployments it holds. Each row keeps
+#' its logger's serial in `logger_serial`, and the device attribute keeps the
+#' settings of every header section in `sections`, so that
+#' [select_deployment()] can give each deployment the k and wound coefficient
+#' its logger used.
 #'
 #' @keywords internal
 #' @noRd
@@ -1259,100 +1274,97 @@ read_velocity_sfm1 <- function(file, tz = "UTC", k = NULL, probe_spacing = NULL)
   if (!is.data.frame(v) || nrow(v) == 0L) {
     stop("No velocity records found in ICT SFM1 file: ", file, call. = FALSE)
   }
-
-  dep_tbl <- attr(v, "deployments")
-  src_meta <- attr(v, "source_metadata")
   src_rec <- attr(v, "source_records")
+  sections <- sfm1_sections(attr(v, "source_metadata"), src_rec)
+  v <- v[!is.na(v$datetime), , drop = FALSE]
 
-  v_dep <- as.character(v$deployment_id)
-  dep_ids <- unique(v_dep)
+  mapped_flags <- map_sfm1_flags(v$quality_flag)
+  rows <- velocity_rows(
+    datetime = v$datetime,
+    method = "HRM",
+    sensor_position = tolower(trimws(as.character(v$sensor_position))),
+    vh = v$Vh_cm_hr_raw,
+    flag = mapped_flags$flag,
+    reason = mapped_flags$reason,
+    temp_ratio = v$temp_ratio,
+    prepulse_temp_c = v$prepulse_temp_c
+  )
+  serial <- trimws(as.character(src_rec$serial_number[match(v$pulse_id, src_rec$pulse_id)]))
+  rows$logger_serial <- ifelse(is.na(serial) | !nzchar(serial), NA_character_, serial)
 
-  get_dep_field <- function(row, field, default = NA) {
-    if (!is.null(row) && field %in% names(row) && length(row[[field]]) >= 1L) {
-      row[[field]][[1L]]
-    } else {
-      default
-    }
+  # Until a deployment is chosen, the settings are those of the first section.
+  first <- sections[1L, , drop = FALSE]
+  device <- list(
+    source = "ict_sfm1",
+    unit = NULL,
+    serial_number = first$serial_number,
+    instrument_name = first$instrument_name,
+    comment = first$comment,
+    k = first$k,
+    probe_spacing = 0.5,
+    heat_pulse_duration = NULL,
+    ratio_type = "linear",
+    probe = NULL,
+    wound_coefficient = first$wound_coefficient,
+    vs_factor = first$vs_factor,
+    pulse_energy_j = first$pulse_energy_j,
+    sections = sections
+  )
+
+  list(sfm1 = finish_velocity_unit(
+    rows = rows,
+    device = device,
+    mapping = NULL,
+    method_order = "HRM"
+  ))
+}
+
+#' Logger settings of each header section of an ICT SFM1 file
+#'
+#' @param meta The `source_metadata` attribute from `read_vh_summary()`: one
+#'   list of header fields per section.
+#' @param rec The `source_records` attribute: one row per pulse with its
+#'   `section` and `datetime`.
+#' @return Data frame, one row per section in order of its first record:
+#'   `section`, `serial_number`, `instrument_name`, `comment`, `k` (the
+#'   logger's thermal diffusivity, 0.0025 cm^2/s when the header has none),
+#'   `wound_coefficient`, `vs_factor`, `pulse_energy_j`, `start` and `end`.
+#' @keywords internal
+#' @noRd
+sfm1_sections <- function(meta, rec) {
+  first_value <- function(m, field) {
+    v <- if (is.list(m)) m[[field]] else NULL
+    if (is.null(v) || length(v) == 0L) NA else v[[1L]]
   }
-
-  get_meta_field <- function(meta, field) {
-    if (is.list(meta) && !is.null(meta[[field]]) && length(meta[[field]]) >= 1L) {
-      meta[[field]][[1L]]
-    } else {
-      NA
-    }
+  chr <- function(m, field) {
+    v <- trimws(as.character(first_value(m, field)))
+    if (is.na(v) || !nzchar(v)) NA_character_ else v
   }
+  num <- function(m, field) suppressWarnings(as.numeric(first_value(m, field)))
 
-  units <- vector("list", length(dep_ids))
-  names(units) <- dep_ids
-
-  for (i in seq_along(dep_ids)) {
-    dep_id <- dep_ids[i]
-    sub <- v[v_dep == dep_id, , drop = FALSE]
-    sub <- sub[!is.na(sub$datetime), , drop = FALSE]
-
-    dep_row <- NULL
-    if (is.data.frame(dep_tbl) && "deployment_id" %in% names(dep_tbl)) {
-      d_idx <- match(dep_id, as.character(dep_tbl$deployment_id))
-      if (!is.na(d_idx)) {
-        dep_row <- dep_tbl[d_idx, , drop = FALSE]
-      }
-    }
-
-    sec_meta <- NULL
-    if (is.data.frame(src_rec) &&
-        all(c("deployment_id", "section") %in% names(src_rec)) &&
-        is.list(src_meta)) {
-      rec_idx <- match(dep_id, as.character(src_rec$deployment_id))
-      if (!is.na(rec_idx)) {
-        sec_id <- src_rec$section[rec_idx]
-        if (!is.na(sec_id)) {
-          if (is.numeric(sec_id) && sec_id >= 1L && sec_id <= length(src_meta)) {
-            sec_meta <- src_meta[[sec_id]]
-          } else if (is.character(sec_id) && sec_id %in% names(src_meta)) {
-            sec_meta <- src_meta[[sec_id]]
-          }
-        }
-      }
-    }
-
-    mapped_flags <- map_sfm1_flags(sub$quality_flag)
-    rows <- velocity_rows(
-      datetime = sub$datetime,
-      method = "HRM",
-      sensor_position = tolower(trimws(as.character(sub$sensor_position))),
-      vh = sub$Vh_cm_hr_raw,
-      flag = mapped_flags$flag,
-      reason = mapped_flags$reason,
-      temp_ratio = sub$temp_ratio,
-      prepulse_temp_c = sub$prepulse_temp_c
+  ids <- sort(unique(rec$section))
+  rows <- lapply(ids, function(s) {
+    m <- tryCatch(meta[[s]], error = function(e) NULL)
+    times <- rec$datetime[!is.na(rec$section) & rec$section == s]
+    logger_k <- num(m, "thermal_diffusivity")
+    data.frame(
+      section = s,
+      serial_number = chr(m, "serial_number"),
+      instrument_name = chr(m, "instrument_name"),
+      comment = chr(m, "comment"),
+      k = if (is.na(logger_k)) 0.0025 else logger_k,
+      wound_coefficient = num(m, "wounding_coefficient"),
+      vs_factor = num(m, "vs_factor"),
+      pulse_energy_j = num(m, "pulse_energy_j"),
+      start = min(times),
+      end = max(times),
+      stringsAsFactors = FALSE
     )
-
-    device <- list(
-      source = "ict_sfm1",
-      unit = dep_id,
-      serial_number = get_dep_field(dep_row, "serial_number", NA_character_),
-      instrument_name = get_dep_field(dep_row, "instrument_name", NA_character_),
-      comment = get_dep_field(dep_row, "comment", NA_character_),
-      k = as.numeric(get_dep_field(dep_row, "k_used", NA_real_)),
-      probe_spacing = 0.5,
-      heat_pulse_duration = NULL,
-      ratio_type = "linear",
-      probe = NULL,
-      wound_coefficient = get_meta_field(sec_meta, "wounding_coefficient"),
-      vs_factor = get_meta_field(sec_meta, "vs_factor"),
-      pulse_energy_j = get_meta_field(sec_meta, "pulse_energy_j")
-    )
-
-    units[[i]] <- finish_velocity_unit(
-      rows = rows,
-      device = device,
-      mapping = NULL,
-      method_order = "HRM"
-    )
-  }
-
-  units
+  })
+  out <- do.call(rbind, rows)
+  out <- out[order(out$start, out$section), , drop = FALSE]
+  rownames(out) <- NULL
+  out
 }
 
 #' Parse Campbell Scientific TOA5 first-line logger metadata

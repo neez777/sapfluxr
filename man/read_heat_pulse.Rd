@@ -38,14 +38,19 @@ Reads raw thermistor temperature traces from ICT International sap flow
 loggers or any generic delimited temperature file.
 }
 \details{
-ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV)
-are recognised automatically when \code{col_map = NULL}. Any other CSV of
+ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV,
+and the SFM binary \code{.bin} files Sap Flow Tool opens) are recognised
+automatically when \code{col_map = NULL}. Any other CSV of
 temperatures can be read by supplying \code{col_map} naming \code{datetime}, \code{do},
 \code{di}, \code{uo}, \code{ui} (outer and inner downstream and upstream thermistors, in
 degrees C) and optionally \code{pulse_id}. Without \code{pulse_id}, individual pulses
 are separated at time gaps in the record.
 
 Input files must contain raw temperatures, never temperature ratios.
+
+The whole file is returned. If it holds more than one deployment (a long
+gap, or blocks from another logger in a \code{.bin} file), list them with
+\code{\link[=find_deployments]{find_deployments()}} and keep one with \code{\link[=select_deployment]{select_deployment()}}.
 }
 \examples{
 f <- tempfile(fileext = ".csv")

@@ -48,12 +48,16 @@ for scripts written against it. The table at the end of this entry maps every
 * `read_heat_pulse()` reads raw temperatures from ICT loggers, as before, and
   any CSV of temperatures once you map its columns with `col_map`.
 * `read_velocity()` reads velocities a logger has already calculated:
-  * ICT SFM1 exports, with one table per deployment;
+  * ICT SFM1 exports, read whole with each row's logger serial;
   * Implexx and Edaphic Campbell TOA5 files, with one table per probe. HRM
     comes from the logged Alpha, and Tmax_Coh and Tmax_Klu from the logged
     Tmax. The IX-SF30 needles are 0.8 cm from the heater.
   * any CSV of velocities or ratios, in wide or long layout, optionally split
     by a tree column.
+* `find_deployments()` and `select_deployment()` split any imported record,
+  raw traces or velocities, into deployments: at a gap longer than a week (168 hours),
+  a change of logger serial (SFM1 exports and `.bin` files record it), or a
+  break point. They replace the splitting the SFM1 reader did by itself.
 
   The logger's own corrected outputs (ICT "Corrected", Implexx SFD and
   TotalSapFlow) are never used, because sapfluxr applies its own corrections.
@@ -137,7 +141,7 @@ for scripts written against it. The table at the end of this entry maps every
 | 0.9.3 | Now |
 |---|---|
 | `read_heat_pulse_data()` | `read_heat_pulse()` |
-| `read_vh_summary()`, `select_deployment()`, `summarise_deployments()` | `read_velocity()` (one table per deployment; `select =`) |
+| `read_vh_summary()`, `select_deployment()`, `summarise_deployments()` | `read_velocity()`, then `find_deployments()` and `select_deployment()` |
 | `read_weather_data()` | `read_weather()` |
 | `read_dendrometer_data()`, `read_soil_moisture_data()`, `select_series()`, `summarise_logger_series()` | `read_series(variable = , series = )` |
 | `subset_heat_pulse_data()` | `trim_to_days(from = , to = )` |

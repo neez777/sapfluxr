@@ -192,14 +192,13 @@ test_that("a plateau within the sensor's step passes the dendrometer test", {
   d <- find_zero_flow(x, sources = "dendro", min_segment_days = 1)$zero_flow$runs[[1]]$daily
   judged <- d$dendro_judged
   expect_true(any(d$dendro_rate_rel[judged] > 0.05))
-  expect_true(all(d$dendro_rate[judged] <= 1 + 1e-9))
+  expect_true(all(d$dendro_rate_steps[judged] <= 1 + 1e-9))
   expect_true(all(d$dendro_pass[judged]))
 
-  strict <- sapflow(velocity = vh, series = cleaned, probe = "symmetrical",
-                    site = list(tz = "UTC"),
-                    config = list(zero_flow = list(dendro_noise_steps = 0)))
-  d0 <- suppressWarnings(find_zero_flow(strict, sources = "dendro",
-                                        min_segment_days = 1))$zero_flow$runs[[1]]$daily
+  # Asking for no change at all fails the nights that ticked.
+  d0 <- suppressWarnings(find_zero_flow(x, sources = "dendro", min_segment_days = 1,
+                                        criteria = list(dendro = c(rate_steps_max = 0))))
+  d0 <- d0$zero_flow$runs[[1]]$daily
   expect_false(all(d0$dendro_pass[d0$dendro_judged]))
 })
 

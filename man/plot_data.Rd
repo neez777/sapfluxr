@@ -7,7 +7,8 @@
 plot_data(
   x,
   what = c("velocity", "pulse", "zero_flow", "corrections", "wound", "calibration",
-    "flux"),
+    "flux", "diel", "fingerprint", "seasonal", "night_day", "hysteresis", "pulse_window",
+    "dendro_flux"),
   ...
 )
 }
@@ -16,7 +17,9 @@ plot_data(
 
 \item{what}{Character string naming the plot dataset to extract: one of
 \code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"wound"},
-\code{"calibration"}, or \code{"flux"}.}
+\code{"calibration"}, \code{"flux"}, or one of the journal-style figures of
+\code{\link[=plot_figure]{plot_figure()}}: \code{"diel"}, \code{"fingerprint"}, \code{"seasonal"},
+\code{"night_day"}, \code{"hysteresis"}, \code{"pulse_window"} or \code{"dendro_flux"}.}
 
 \item{...}{Additional arguments passed to the underlying helper:
 \itemize{
@@ -29,7 +32,9 @@ pulse present).
 \item \code{"wound"}: \code{wound_diameter}, \code{reinstall_dates} and
 \code{reinstall_diameters}, as in \code{\link[=correct_wound]{correct_wound()}}, to see a choice before
 running it.
-\item \code{"flux"}: \code{level} (\code{"daily"}, \code{"hourly"}, \code{"tree"}, or \code{"density"}).
+\item \code{"flux"}: \code{level} (\code{"daily"}, \code{"hourly"}, \code{"tree"}, \code{"density"}, or
+\code{"cumulative"}, the daily totals with a running total \code{q_cumulative_l}).
+\item The figures: as listed under \code{...} in \code{\link[=plot_figure]{plot_figure()}}.
 }}
 }
 \value{
@@ -67,6 +72,28 @@ heat velocity, cm/hr), with the calibration fits tibble attached as
 attribute \code{"fits"}.
 \item \code{"flux"}: the requested flux tibble (\code{daily} in L/day, \code{hourly} or
 \code{tree} in L/hr, or \code{density} in cm3/cm2/hr).
+\item \code{"diel"}: \code{method}, \code{sensor_position} (\code{"tree"} for whole-tree flow),
+\code{group} (month or season), \code{time_of_day} (hours, the middle of each
+bin), \code{mean_value}, \code{se} (standard error) and \code{n}; attribute \code{"night"}
+holds the mean sunrise and sunset hours.
+\item \code{"fingerprint"}: \code{date}, \code{time_of_day}, \code{method}, \code{sensor_position}
+and \code{value} (the mean in each bin).
+\item \code{"seasonal"}: \code{date}, \code{panel}, \code{series}, \code{value} and \code{panel_id}, one
+panel each for daily VPD, air temperature, soil moisture, tree water
+deficit and sap flow, as available.
+\item \code{"night_day"}: \code{date}, \code{method}, \code{sensor_position}, \code{day_total} and
+\code{night_total} (flow over the day and the night after it, in L for
+whole-tree flow), their completeness, \code{ratio} (night over day) and
+\code{night_fraction} (night over day plus night).
+\item \code{"hysteresis"}: \code{datetime} (middle of each bin), \code{method},
+\code{sensor_position}, \code{flow}, \code{driver_value}, \code{date}, \code{period}
+(\code{"Morning"} before solar noon, else \code{"Afternoon"}) and \code{time_of_day}.
+\item \code{"pulse_window"}: \code{time_s}, \code{sensor_position}, \code{ratio} (downstream
+over upstream rise) and \code{in_window}; attribute \code{"summary"} holds, per
+sensor, the window, mean ratio, \code{rsd_pct}, \code{slope_per_s} and a
+\code{quality_flag} of \code{"OK"} or \code{"WARNING"}.
+\item \code{"dendro_flux"}: \code{datetime}, \code{panel}, \code{series} and \code{value}: sap flow,
+stem radius change from the first reading, and tree water deficit.
 }
 }
 \description{

@@ -38,13 +38,15 @@ example_file <- function(name) system.file("extdata", name, package = "sapfluxr"
 
 ## ICT SFM1 exports
 
-One export often holds several deployments, possibly on different trees. Each
-becomes its own table, named after the logger serial number and start date:
+One export often holds several deployments, possibly on different trees.
+`find_deployments()` lists them, named after the logger serial number and
+start date, and `select_deployment()` keeps one, with the settings (k, wound
+coefficient) of the header section it started in:
 
 ```{r sfm1}
-deployments <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
-names(deployments)
-d <- deployments[[1]]
+sfm1 <- read_velocity(example_file("Sample_SFM1_Summary.csv"))
+find_deployments(sfm1)
+d <- select_deployment(sfm1, "SFM1TEST1_20230717")
 d
 attr(d, "sapfluxr_device")[c("serial_number", "k", "probe_spacing", "wound_coefficient")]
 ```

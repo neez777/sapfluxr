@@ -7,6 +7,11 @@ metadata:
   description: Package-level computation defaults for HPV analysis
   version: "1.0"
 
+# Deployments in one imported file (find_deployments, select_deployment)
+# Design: knowledge_docs/function_reasoning/20261207_deployments_reasoning.md
+deployments:
+  gap_hours: 168                # a gap longer than this (one week) starts a new deployment
+
 # Pre-pulse baseline calculation
 baseline:
   method: mean_30s              # Options: mean_30s, mean_3s, slope_intercept
@@ -27,6 +32,22 @@ smoothing:
 hrm:
   start_seconds: 60
   end_seconds: 100
+
+# Numerical wound model (Swanson & Whitfield 1981; Burgess et al. 2001), used
+# to derive wound coefficient tables for spacings with no published table.
+# anisotropy (axial / tangential wood conductivity) is calibrated so the model
+# reproduces the published 5 and 6 mm tables.
+wound_model:
+  diffusivity_cm2_s: 0.0025     # axial thermal diffusivity of the wood
+  wood_conductivity_x: 0.0076   # W cm-1 K-1, axial (Swanson & Whitfield 1981)
+  anisotropy: 1.61              # axial / tangential conductivity (calibrated, 2026-12-06)
+  needle_conductivity: 0.16     # W cm-1 K-1, stainless steel
+  needle_capacity: 4.0          # J cm-3 K-1, stainless steel
+  dx_cm: 0.01                   # axial grid step
+  dy_cm: 0.01                   # tangential grid step
+  dt_s: 0.1                     # time step
+  n_sigma: 5                    # domain half-width in diffusion lengths
+  fit_vc_cm_hr: [2, 5, 10, 15, 20, 25, 30, 35, 40]   # cm/hr; reproduces Burgess tables (fitted to about 45)
 
 # Quality control  - computation thresholds (species-independent)
 # NOTE: species-specific physiological limits live in wood_*.yaml under quality_thresholds
@@ -65,7 +86,6 @@ zero_flow:
   cut_stem_settle_hours: 2      # hours after cutting excluded as transient
   rate_smooth_minutes: 60       # moving average before hourly rates of change
   rate_swing_days: 7            # days in the rolling median daily swing (rate_rel)
-  dendro_noise_steps: 1         # dendrometer plateau also passes at or below this many sensor steps per hour
   criteria:                     # per source; suffix _max / _min gives direction
     velocity:
       mean_max: 2.0             # cm/hr
@@ -78,7 +98,9 @@ zero_flow:
     wind:
       mean_max: 1.0             # m/s
     dendro:
-      rate_rel_max: 0.05        # fastest hourly change / rolling daily swing (provisional)
+      rate_steps_max: 1         # fastest hourly change, sensor steps: a steady stem
+    temperature:
+      range_max: 2              # degrees C over the window (provisional; optional source)
 
 # Dendrometer cleaning (clean_dendro)
 # Design: knowledge_docs/function_reasoning/20261204_dendro_cleaning_reasoning.md
@@ -99,7 +121,18 @@ calibration:
   primary_method: HRM
   regression: segmented         # segmented or enhanced: how the threshold is found
   fallback_threshold_cm_hr: 10  # used when no breakpoint can be found
-  handover_pct: 1.0             # calibration window = threshold * (1 - pct) to threshold
+  # Calibration window per method, as [lower, upper] Peclet numbers. Pe is
+  # taken from spacing-corrected HRM before wound correction. upper may be
+  # "threshold": up to the HRM breakpoint (or the threshold given). Each
+  # method is fitted only where both it and HRM respond to flow.
+  window:
+    default: [0.0, threshold]
+    MHR: [0.3, threshold]       # MHR is flat at low flow
+    MHR_SG: [0.3, threshold]
+    Tmax_Coh: [0.7, 1.0]        # Tmax meets HRM only from about Pe 0.7
+    Tmax_Coh_SG: [0.7, 1.0]
+    Tmax_Klu: [0.7, 1.0]
+    Tmax_Klu_SG: [0.7, 1.0]
   fit: auto                     # auto, linear or quadratic
   min_points: 50
 
@@ -117,6 +150,12 @@ burgess:
   fallback_threshold_cm_hr: 5   # |zero_vh| above this reverts to simple offset
   default_midpoint_time_s: 80
 
+# Spacing correction, segment model: each segment's offset is this percentile
+# of its readings (0 = the lowest reading, as in legacy; 5 sets aside the
+# lowest 5% as outliers).
+spacing:
+  segment_percentile: 0
+
 # Becker & Edwards (1999) temperature-dependent heat-capacity coefficient
 # k(T) = a0 + a1*T + a2*T^2  (T in degrees Celsius). Used to make the
 # heat-capacity term of the sap-flux conversion (Z) temperature-dependent.
@@ -133,3 +172,14 @@ predawn:
                            #          c(22, 4) wraps midnight: 22, 23, 0, 1, 2, 3
                            # dynamic: c(start, end), both hours before dawn
                            #          c(4, 1) with dawn at 06:30 yields hours 2, 3, 4
+
+# Journal-style figures (plot_figure)
+# Design: knowledge_docs/function_reasoning/20261207_journal_figures_reasoning.md
+figures:
+  day_hours: [6, 18]             # day when the site has no latitude and longitude
+  min_daily_completeness: 0.8    # share of a day (or night) that must be recorded
+  hysteresis_bin_minutes: 60     # sap flow and weather are averaged over these bins
+  hysteresis_days: 3             # days shown when none are chosen (highest mean driver)
+  pulse_window:
+    rsd_max_pct: 5               # ratio relative standard deviation in the HRM window
+    slope_max_per_s: 0.003       # absolute slope of the ratio in the HRM window

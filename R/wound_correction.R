@@ -12,6 +12,14 @@
 #' wound diameter (Swanson & Whitfield 1981, as tabulated by Burgess et al.
 #' 2001 for 5 mm and 6 mm needle spacing).
 #'
+#' Burgess et al. (2001) made their tables with a numerical model of a heat
+#' pulse in wounded sapwood. sapfluxr has its own version of that model: a
+#' band of zero sap flow along the probe line, stainless steel needles, and
+#' wood that conducts heat better along the grain than across it. It is
+#' calibrated so it reproduces both published tables, and it supplies the
+#' tables for 7 mm, 7.5 mm and 8 mm spacing. `x$tree$wound$coefficients_source`
+#' records which kind of table was used.
+#'
 #' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 #' converted to cm/s) is calculated here from the reference-method velocity
 #' immediately before wound correction and stored in `peclet` on every row of
@@ -28,10 +36,14 @@
 #'   `drill_bit_diameter_mm` or as a fixed `wound_diameter_cm`. Units: cm.
 #' @param math Character string specifying the wound correction equation:
 #'   `"linear"` (default, `B * vh`) or `"polynomial"`
-#'   (`(b * vh) + (c * vh)^2 + (d * vh)^3`).
-#' @param coefficients Optional character string selecting the Burgess et al.
-#'   (2001) coefficient table: `"5mm"` or `"6mm"`. When `NULL` (the default),
-#'   the table is chosen automatically from the probe needle spacing in `x`.
+#'   (`b * vh + c * vh^2 + d * vh^3`, Burgess et al. 2001, Eq. 6, with `vh` in
+#'   cm/hr). The polynomial's cubic term grows quickly at high velocities;
+#'   `B` is the paper's linear approximation of it.
+#' @param coefficients Optional character string selecting the coefficient
+#'   table by needle spacing: `"5mm"` or `"6mm"` (published by Burgess et al.
+#'   2001), or `"7mm"`, `"7.5mm"` or `"8mm"` (made with the package's
+#'   numerical wound model; see Details). When `NULL` (the default), the table
+#'   is chosen from the probe needle spacing in `x`.
 #' @param reinstall_dates Optional times the probe was taken out and put in a
 #'   fresh hole (`POSIXct`, or text such as `"2025-03-14 10:30"` in site
 #'   standard time). The wound goes back to its starting size (drill bit plus
@@ -122,17 +134,15 @@ correct_wound <- function(x,
   diameter <- wound_diameters(x, v$datetime[is_ref], wound_diameter,
                               reinstall_dates, reinstall_diameters)
 
+  tables <- wound_coefficient_tables()
+  choices <- paste0("\"", names(tables), "\"", collapse = ", ")
   if (is.null(coefficients)) {
-    mm <- round(vp$probe_spacing * 10, 1)
-    if (isTRUE(mm == 5)) {
-      table <- "5mm"
-    } else if (isTRUE(mm == 6)) {
-      table <- "6mm"
-    } else {
+    table <- wound_table_name(vp$probe_spacing)
+    if (!table %in% names(tables)) {
       stop(
-        "No wound coefficients for ", mm,
-        " mm needle spacing: give `coefficients` = \"5mm\" or \"6mm\" ",
-        "to choose the nearest table.",
+        "No wound coefficients for ", sub("mm$", "", table),
+        " mm needle spacing: give `coefficients` (one of ", choices,
+        ") to choose the nearest table.",
         call. = FALSE
       )
     }
@@ -140,11 +150,8 @@ correct_wound <- function(x,
     if (!is.character(coefficients) ||
         length(coefficients) != 1L ||
         is.na(coefficients) ||
-        !(coefficients %in% c("5mm", "6mm"))) {
-      stop(
-        "`coefficients` must be NULL, \"5mm\", or \"6mm\".",
-        call. = FALSE
-      )
+        !(coefficients %in% names(tables))) {
+      stop("`coefficients` must be NULL or one of ", choices, ".", call. = FALSE)
     }
     table <- coefficients
   }
@@ -154,12 +161,12 @@ correct_wound <- function(x,
     corrected <- coefs$B * ref_vh
     wound_b_val <- coefs$B
   } else {
-    # Confirmed form (Grant, 2026-12-01): the squared and cubed terms apply to
-    # the product, (c * Vh)^2 and (d * Vh)^3. Some published versions of this
-    # equation are wrong; do not change it to c * Vh^2 + d * Vh^3.
-    corrected <- (coefs$b * ref_vh) +
-      (coefs$c * ref_vh)^2 +
-      (coefs$d * ref_vh)^3
+    # Burgess et al. (2001) Eq. 6: the powers apply to Vh only. Legacy code
+    # squared and cubed the products, (c * Vh)^2 + (d * Vh)^3, which loses the
+    # sign of c and does not match the linear B the paper fits to Eq. 6.
+    corrected <- coefs$b * ref_vh +
+      coefs$c * ref_vh^2 +
+      coefs$d * ref_vh^3
     wound_b_val <- coefs$b
   }
 
@@ -179,6 +186,7 @@ correct_wound <- function(x,
   x$tree$wound <- list(
     math = math,
     coefficients = table,
+    coefficients_source = attr(tables[[table]], "source"),
     k = vp$k,
     probe_spacing = vp$probe_spacing
   )

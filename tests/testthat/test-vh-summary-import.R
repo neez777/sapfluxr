@@ -114,7 +114,7 @@ test_that("non-default baseline asymmetry settings raise a warning", {
   f <- make_sfm1_fixture(asym_mult = c(1.02, 1))$path
   expect_warning(read_vh_summary(f, verbose = FALSE), "asymmetry")
   x <- suppressWarnings(read_vh_summary(f, verbose = FALSE))
-  expect_false(summarise_deployments(x)$asymmetry_default[1])
+  expect_false(attr(x, "deployments")$asymmetry_default[1])
 })
 
 # ---- values: logger Uncorrected, never Corrected ------------------------------
@@ -229,49 +229,12 @@ test_that("the off-schedule manual pulse is detected", {
   expect_equal(format(rec$datetime[rec$off_schedule], "%H:%M:%S"), "09:43:47")
 })
 
-test_that("summarise_deployments reports counts and usable sensors", {
-  x <- suppressMessages(read_vh_summary(fx$path))
-  s <- summarise_deployments(x)
-
-  expect_equal(nrow(s), 3)
-  expect_identical(s$deployment_id, unique(x$deployment_id))
-  expect_equal(s$n_pulses, as.vector(fx$n_pulses))
-  expect_identical(s$serial_number, rep("SFM1TEST1", 3))
-  expect_equal(s$logger_k, rep(0.0025, 3))
-  expect_equal(s$n_off_schedule, c(1, 0, 0))
-  expect_equal(s$n_clamped, c(1, 0, 0))
-  expect_equal(s$n_sensor_fault, c(2, 0, 0))
-  expect_equal(s$n_logger_failed, c(4, 72, 0))
-  expect_identical(s$status, c("ok", "outer only", "ok"))
-  expect_equal(s$pct_valid_outer[3], 100)
-  expect_equal(s$pct_valid_inner[2], 0)
-})
-
-test_that("select_deployment keeps class and attributes", {
-  x <- suppressMessages(read_vh_summary(fx$path))
-  b <- select_deployment(x, "SFM1TEST1_20231127")
-
-  expect_s3_class(b, "vh_results")
-  expect_equal(nrow(b), 2 * 72)
-  expect_true(all(b$deployment_id == "SFM1TEST1_20231127"))
-  expect_identical(attr(b, "data_source"), "logger_summary")
-  expect_identical(attr(b, "current_vh_column"), "Vh_cm_hr_raw")
-  expect_equal(nrow(attr(b, "source_records")), 72)
-  expect_identical(summarise_deployments(b)$deployment_id, "SFM1TEST1_20231127")
-  expect_error(select_deployment(x, "nope"), "not found")
-})
-
 # ---- timestamps and time zone -------------------------------------------------
 
 test_that("timezone relabels clock times without shifting them", {
   x <- suppressMessages(read_vh_summary(fx$path, timezone = "Australia/Perth"))
   expect_identical(attr(x$datetime, "tzone"), "Australia/Perth")
   expect_identical(format(x$datetime[1], "%Y-%m-%d %H:%M:%S"), "2023-07-17 13:00:01")
-
-  y <- select_deployment(suppressMessages(read_vh_summary(fx$path)),
-                         "SFM1TEST1_20231127", timezone = "Australia/Sydney")
-  expect_identical(attr(y$datetime, "tzone"), "Australia/Sydney")
-  expect_identical(format(y$datetime[1], "%H:%M:%S"), "17:00:00")
 })
 
 test_that("unpadded day and month values parse", {
@@ -334,13 +297,9 @@ test_that("a non-standard probe spacing recalculates Vh", {
 test_that("differing logger diffusivity between sections is tracked per deployment", {
   f <- make_sfm1_fixture(k2 = 0.0030)$path
   x <- suppressWarnings(suppressMessages(read_vh_summary(f)))
-  s <- summarise_deployments(x)
-  expect_equal(s$logger_k, c(0.0025, 0.0025, 0.0030))
-
-  cc <- select_deployment(x, s$deployment_id[3])
-  expect_equal(attr(cc, "diffusivity"), 0.0030)
-  o <- cc[cc$sensor_position == "outer", ][1, ]
-  expect_equal(o$Vh_cm_hr_raw, vh_ratio(1.10, k = 0.0030))
+  expect_equal(attr(x, "deployments")$k_used, c(0.0025, 0.0025, 0.0030))
+  cc <- x[x$deployment_id == "SFM1TEST1_20240312" & x$sensor_position == "outer", ]
+  expect_equal(cc$Vh_cm_hr_raw[1], vh_ratio(1.10, k = 0.0030))
 })
 
 # ---- end to end --------------------------------------------------------------

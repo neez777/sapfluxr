@@ -28,7 +28,7 @@ test_that("days are defined in the analysis zone, not the label", {
 })
 
 test_that("each source type contributes its own notion of a reading", {
-  vh <- suppressMessages(read_vh_summary(make_sfm1_fixture()$path))
+  vh <- read_velocity(make_sfm1_fixture()$path)
   dep <- select_deployment(vh, "SFM1TEST1_20240312")
   av_vh <- summarise_data_availability(list(sfm = dep), tz = "UTC")
   expect_equal(sum(av_vh$n), 48)
@@ -75,13 +75,14 @@ test_that("trim_to_days keeps whole local days from a data frame and keeps attri
   expect_error(trim_to_days(d, as.Date(character(0))), "at least one")
 })
 
-test_that("trim_to_days handles logger-summary results and their source records", {
-  vh <- suppressMessages(read_vh_summary(make_sfm1_fixture(long_deployment = TRUE)$path))
+test_that("trim_to_days keeps one deployment's days and its reader call", {
+  vh <- read_velocity(make_sfm1_fixture(long_deployment = TRUE)$path)
   dep <- select_deployment(vh, "SFM1TEST1_20240601")
   y <- trim_to_days(dep, as.Date("2024-06-05"), tz = "UTC")
-  expect_s3_class(y, "vh_results")
+  expect_s3_class(y, "tbl_df")
   expect_equal(nrow(y), 48)
-  expect_equal(nrow(attr(y, "source_records")), 24)
+  expect_identical(as.character(attr(y, "sapfluxr_call")[[1]]), "trim_to_days")
+  expect_identical(as.character(attr(y, "sapfluxr_call")[[2]][[1]]), "select_deployment")
 })
 
 test_that("trim_to_days keeps whole pulses of raw heat pulse data", {

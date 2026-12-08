@@ -23,11 +23,15 @@ When \code{NULL} (the default), wound diameters are obtained from
 
 \item{math}{Character string specifying the wound correction equation:
 \code{"linear"} (default, \code{B * vh}) or \code{"polynomial"}
-(\code{(b * vh) + (c * vh)^2 + (d * vh)^3}).}
+(\code{b * vh + c * vh^2 + d * vh^3}, Burgess et al. 2001, Eq. 6, with \code{vh} in
+cm/hr). The polynomial's cubic term grows quickly at high velocities;
+\code{B} is the paper's linear approximation of it.}
 
-\item{coefficients}{Optional character string selecting the Burgess et al.
-(2001) coefficient table: \code{"5mm"} or \code{"6mm"}. When \code{NULL} (the default),
-the table is chosen automatically from the probe needle spacing in \code{x}.}
+\item{coefficients}{Optional character string selecting the coefficient
+table by needle spacing: \code{"5mm"} or \code{"6mm"} (published by Burgess et al.
+2001), or \code{"7mm"}, \code{"7.5mm"} or \code{"8mm"} (made with the package's
+numerical wound model; see Details). When \code{NULL} (the default), the table
+is chosen from the probe needle spacing in \code{x}.}
 
 \item{reinstall_dates}{Optional times the probe was taken out and put in a
 fresh hole (\code{POSIXct}, or text such as \code{"2025-03-14 10:30"} in site
@@ -58,6 +62,14 @@ wound diameter (Swanson & Whitfield 1981, as tabulated by Burgess et al.
 2001 for 5 mm and 6 mm needle spacing).
 }
 \details{
+Burgess et al. (2001) made their tables with a numerical model of a heat
+pulse in wounded sapwood. sapfluxr has its own version of that model: a
+band of zero sap flow along the probe line, stainless steel needles, and
+wood that conducts heat better along the grain than across it. It is
+calibrated so it reproduces both published tables, and it supplies the
+tables for 7 mm, 7.5 mm and 8 mm spacing. \code{x$tree$wound$coefficients_source}
+records which kind of table was used.
+
 The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 converted to cm/s) is calculated here from the reference-method velocity
 immediately before wound correction and stored in \code{peclet} on every row of

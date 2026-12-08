@@ -256,15 +256,18 @@ test_that("the dendrometer test uses the fastest hour, not a straight line", {
   value <- 100 + pmin(10, 15 * cos((hour - 4) / 24 * 2 * pi))
   late <- day == as.Date("2024-10-03")
   value[late] <- value[late] + ifelse(hour[late] < 3, -4 * (3 - hour[late]), 0)
+  # Read in whole sensor steps of 0.25, as a real dendrometer reports.
+  value <- round(value * 4) / 4
   series <- data.frame(datetime = times, series = "d1", variable = "dendrometer",
                        value = value, unit = "um")
   x <- sapflow(velocity = vh, series = series, probe = "symmetrical",
                site = list(tz = "UTC"))
-  expect_identical(config_value(x, "zero_flow.criteria")$dendro, list(rate_rel_max = 0.05))
+  expect_equal(config_value(x, "zero_flow.criteria")$dendro, list(rate_steps_max = 1))
 
   run <- find_zero_flow(x, sources = "dendro", min_segment_days = 1)$zero_flow$runs[[1]]
   d <- run$daily
   late_row <- d$date == as.Date("2024-10-03")
+  expect_gt(d$dendro_rate_steps[late_row], 1)
   expect_gt(d$dendro_rate_rel[late_row], 0.05)
   expect_true(d$dendro_pass[d$date == as.Date("2024-10-04")])
   expect_false(d$dendro_pass[late_row])
@@ -317,4 +320,51 @@ test_that("predawn windows run before dawn and are never empty", {
   # Equal ends used to wrap round to the whole day.
   expect_error(resolve_predawn_hours(c(2, 2), "static"), "empty")
   expect_error(resolve_predawn_hours(c(1, 1), "dynamic", dawn_hour = 6.5), "empty")
+})
+
+test_that("a steady stem passes whatever its water deficit", {
+  vh <- synthetic_vh(days = 6, offset = -0.2)
+  times <- as.POSIXct("2024-10-01", tz = "UTC") + seq(0, 6 * 86400 - 600, by = 600)
+  hour <- as.numeric(format(times, "%H", tz = "UTC")) +
+    as.numeric(format(times, "%M", tz = "UTC")) / 60
+  day <- as.numeric(as.Date(times, tz = "UTC") - as.Date("2024-10-01"))
+  # Drying soil: each day the stem shrinks by 40 steps and refills only 30,
+  # then holds steady from midnight to 07:00, 10 steps lower each night.
+  # Whole sensor steps (resolution 1).
+  shrink <- ifelse(hour >= 7, pmin(40, (hour - 7) * 8), 0)
+  refill <- ifelse(hour >= 15, pmin(30, (hour - 15) * 5), 0)
+  value <- round(1000 - 10 * day - shrink + refill)
+  series <- data.frame(datetime = times, series = "d1", variable = "dendrometer",
+                       value = value, unit = "um")
+  x <- sapflow(velocity = vh, series = series, probe = "symmetrical",
+               site = list(tz = "UTC"))
+  d <- find_zero_flow(x, sources = "dendro", min_segment_days = 1)$zero_flow$runs[[1]]$daily
+  inside <- d$date > as.Date("2024-10-01")
+  expect_true(all(d$dendro_pass[inside]))
+  expect_true(all(d$dendro_rate_steps[inside] == 0))
+  # The stem never returns to the previous night's level.
+  night <- tapply(value[hour >= 2 & hour < 6], day[hour >= 2 & hour < 6], mean)
+  expect_true(all(diff(night) < 0))
+})
+
+test_that("air temperature can be required to hold steady", {
+  vh <- synthetic_vh(days = 6, offset = -0.2)
+  times <- unique(vh$datetime)
+  day <- as.Date(times, tz = "UTC")
+  hour <- as.integer(format(times, "%H", tz = "UTC"))
+  # 2024-10-04: air cools by 1 degree an hour through the night.
+  temp <- ifelse(day == as.Date("2024-10-04"), 15 - hour, 12)
+  weather <- data.frame(datetime = times, air_temp_c = temp, relative_humidity = 90)
+  x <- sapflow(velocity = vh, weather = weather, probe = "symmetrical",
+               site = list(tz = "UTC"))
+  expect_equal(config_value(x, "zero_flow.criteria")$temperature, list(range_max = 2))
+  run <- find_zero_flow(x, sources = "temperature", min_segment_days = 1)$zero_flow$runs[[1]]
+  d <- run$daily
+  expect_false(d$temperature_pass[d$date == as.Date("2024-10-04")])
+  expect_true(all(d$temperature_pass[d$date != as.Date("2024-10-04")]))
+  expect_gt(d$temperature_range[d$date == as.Date("2024-10-04")], 2)
+
+  no_temp <- sapflow(velocity = vh, weather = weather[c("datetime", "relative_humidity")],
+                     probe = "symmetrical", site = list(tz = "UTC"))
+  expect_error(find_zero_flow(no_temp, sources = "temperature"), "air temperature")
 })

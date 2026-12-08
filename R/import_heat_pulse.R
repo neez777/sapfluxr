@@ -54,7 +54,7 @@ show_message <- function(msg, type = "message", duration = NULL) {
 #' \code{progressr::with_progress({})}.
 #'
 #' @param file_path Character string specifying the path to the data file
-#' @param format Character string specifying format. Auto-detected if NULL. Currently ict_current, ict_legacy, csv & sft_csv (Sap Flow Tool export).
+#' @param format Character string specifying format. Auto-detected if NULL. Currently ict_current, ict_legacy, csv, sft_csv (Sap Flow Tool export) & sfm_bin (SFM binary .bin file).
 #' @param validate_data Logical indicating whether to validate imported data (default: TRUE)
 #' @param trim_incomplete_days Logical indicating whether to remove first/last days if incomplete (default: FALSE)
 #' @param chunk_size Integer specifying characters per chunk (default: auto-sized)
@@ -167,8 +167,11 @@ read_heat_pulse_data <- function(file_path,
                    "ict_legacy" = read_ict_legacy(file_path, chunk_size, show_progress, ...),
                    "csv" = read_csv_format(file_path, show_progress, ...),
                    "sft_csv" = read_sft_csv_format(file_path, show_progress, ...),
+                   "sfm_bin" = read_sfm_bin_format(file_path, show_progress, ...),
                    stop("Unsupported format: ", format)
   )
+  device <- result$device
+  result$device <- NULL
 
   # Add metadata
   result$metadata <- list(
@@ -195,6 +198,7 @@ read_heat_pulse_data <- function(file_path,
     package_version = tryCatch(utils::packageVersion("sapFluxR"),
                                error = function(e) "dev")
   )
+  if (!is.null(device)) result$metadata$device <- device
 
   class(result) <- c("heat_pulse_data", "list")
 
@@ -369,6 +373,12 @@ detect_format <- function(file_path) {
 
   # Read as raw bytes first
   raw_bytes <- readBin(con, "raw", n = 3000)
+
+  # SFM binary raw-temperature files (Sap Flow Tool .bin) contain NUL bytes,
+  # so they are recognised by their start token before any text handling.
+  if (is_sfm_bin(raw_bytes)) {
+    return("sfm_bin")
+  }
 
   # Convert to character
   sample_text <- rawToChar(raw_bytes)
@@ -1003,6 +1013,302 @@ read_sft_csv_format <- function(file_path, show_progress, ...) {
     diagnostics = as.data.frame(diagnostics),
     measurements = as.data.frame(measurements)
   ))
+}
+
+#' Start tokens of Sap Flow Tool binary raw-temperature files
+#'
+#' @return Named list of 4-byte raw vectors: `old` (revisions R1-0 to R1-3),
+#'   `new` (R1-4 to R1-6, followed by a revision byte) and `end` (block end).
+#' @keywords internal
+#' @noRd
+sfm_bin_tokens <- function() {
+  list(
+    old = as.raw(c(0xFF, 0xEF, 0xCD, 0xAB)),
+    new = as.raw(c(0xFF, 0xAA, 0xFE, 0xCD)),
+    end = as.raw(c(0xAB, 0xCD, 0xEF, 0xFF))
+  )
+}
+
+#' Is a file a Sap Flow Tool binary raw-temperature file?
+#'
+#' @param bytes Raw vector holding at least the first four bytes of the file.
+#' @return `TRUE` when the bytes begin with an SFM binary start token.
+#' @keywords internal
+#' @noRd
+is_sfm_bin <- function(bytes) {
+  tok <- sfm_bin_tokens()
+  starts <- function(p) length(bytes) >= 4L && all(bytes[1:4] == p)
+  starts(tok$old) || starts(tok$new)
+}
+
+#' Read an SFM binary raw-temperature file
+#'
+#' Decodes the binary `.bin` files that ICT International SFM1 sap flow
+#' meters (firmware revisions R1-0 to R1-6) store and that Sap Flow Tool opens.
+#' The file is a sequence of blocks, one per heat pulse. Each block holds a
+#' header (record count, start time, sample rate, description, serial) and
+#' 17-byte records of four XOR-scrambled 32-bit floats: the raw thermistor
+#' temperatures in degrees C. No ratios are stored.
+#'
+#' The record order is inner downstream, outer downstream, inner upstream,
+#' outer upstream; this was checked against Sap Flow Tool's own CSV export.
+#' See `knowledge_docs/function_reasoning/261207_read_sfm_bin_reasoning.md`.
+#'
+#' @param path Path to the `.bin` file.
+#' @return A list with `values` (data frame of `block`, `datetime`, `do`, `di`,
+#'   `uo`, `ui`, times as logger wall-clock labelled UTC), `blocks` (one row
+#'   per block: offset, start, records, sample rate, description, serial and
+#'   any extra header values as `header_value_<i>`), `revision` and
+#'   `skipped_blocks`.
+#' @keywords internal
+#' @noRd
+read_sfm_bin <- function(path) {
+  b <- readBin(path, "raw", n = file.size(path))
+  n <- length(b)
+  if (n == 0L) stop("No data in the raw temperature file.", call. = FALSE)
+
+  tok <- sfm_bin_tokens()
+  head4 <- function(x, p) length(x) >= 4L && all(x[1:4] == p)
+  if (head4(b, tok$old)) {
+    rev <- "R1-0123"
+  } else if (head4(b, tok$new)) {
+    rev <- switch(as.character(if (n >= 5L) as.integer(b[5]) else NA_integer_),
+                  "14" = "R1-4", "15" = "R1-5", "16" = "R1-6", NA_character_)
+    if (is.na(rev)) {
+      stop("Unknown SFM binary revision byte; this file format is not supported.",
+           call. = FALSE)
+    }
+  } else {
+    stop("Not an SFM binary raw-temperature file (unknown start token).",
+         call. = FALSE)
+  }
+  start_tok <- if (rev == "R1-0123") tok$old else tok$new
+
+  overhead <- c("R1-0123" = 52L, "R1-4" = 58L, "R1-5" = 66L, "R1-6" = 114L)[[rev]]
+  n_extra <- c("R1-0123" = 0L, "R1-4" = 0L, "R1-5" = 2L, "R1-6" = 5L)[[rev]]
+  rec_key <- as.integer(charToRaw("ikfYQCYg8IDGrcUq"))
+
+  find4 <- function(x, p) {
+    m <- length(x) - 3L
+    if (m < 1L) return(integer(0))
+    which(x[1:m] == p[1] & x[2:(m + 1L)] == p[2] &
+            x[3:(m + 2L)] == p[3] & x[4:(m + 3L)] == p[4])
+  }
+
+  # Size of the block starting at `pos`, or NA if no complete, well-formed
+  # block starts there.
+  block_size <- function(pos) {
+    if (pos + 7L > n || !all(b[pos:(pos + 3L)] == start_tok)) return(NA_integer_)
+    count <- if (rev == "R1-0123") {
+      as.integer(b[pos + 4L])
+    } else {
+      as.integer(b[pos + 5L]) * 256L + as.integer(b[pos + 6L])
+    }
+    size <- count * 17L + overhead
+    last <- pos + size - 1L
+    if (count == 0L || last > n || !all(b[(last - 3L):last] == tok$end)) {
+      return(NA_integer_)
+    }
+    size
+  }
+
+  unscramble_text <- function(raw, k0) {
+    d <- bitwXor(as.integer(raw), (k0 + seq_along(raw) - 1L) %% 256L)
+    cut <- match(0L, d, nomatch = length(d) + 1L) - 1L
+    if (cut < 1L) return("")
+    s <- rawToChar(as.raw(d[seq_len(cut)]))
+    Encoding(s) <- "latin1"
+    trimws(gsub("\\s+", " ", enc2utf8(s)))
+  }
+
+  parse_block <- function(blk) {
+    p <- if (rev == "R1-0123") 6L else 8L
+    count <- (length(blk) - overhead) %/% 17L
+    year <- as.integer(blk[p]) * 256L + as.integer(blk[p + 1L])
+    dt <- as.integer(blk[(p + 2L):(p + 6L)])
+    p <- p + 7L
+    start <- as.POSIXct(
+      sprintf("%04d-%02d-%02d %02d:%02d:%02d", year, dt[1], dt[2], dt[3], dt[4], dt[5]),
+      tz = "UTC", format = "%Y-%m-%d %H:%M:%S"
+    )
+    if (is.na(start)) stop("Invalid date in block header.", call. = FALSE)
+
+    f32 <- function(k) {
+      readBin(blk[p:(p + 4L * k - 1L)], "numeric", size = 4, n = k, endian = "little")
+    }
+    extras <- numeric(0)
+    if (n_extra > 0L) {
+      extras <- f32(n_extra)
+      p <- p + 4L * n_extra
+    }
+    rate <- 1
+    if (rev != "R1-0123") {
+      rate <- f32(1L)
+      p <- p + 4L
+      if (!is.finite(rate) || rate <= 0) rate <- 1
+    }
+
+    desc <- unscramble_text(blk[p:(p + 27L)], 0xAA)
+    p <- p + 28L
+    serial <- unscramble_text(blk[p:(p + 7L)], 0xC6)
+    p <- p + 8L
+    desc2 <- serial2 <- NA_character_
+    if (rev == "R1-6") {
+      desc2 <- unscramble_text(blk[p:(p + 27L)], 0xCE)
+      p <- p + 28L
+      serial2 <- unscramble_text(blk[p:(p + 7L)], 0xEA)
+      p <- p + 8L
+    }
+
+    # Each record: one salt byte, then 16 bytes XORed with the fixed key and
+    # the salt. Matrices are row = record, column = byte.
+    m <- matrix(as.integer(blk[p:(p + 17L * count - 1L)]), nrow = count, byrow = TRUE)
+    salt <- m[, 1]
+    keym <- matrix(rec_key, nrow = count, ncol = 16L, byrow = TRUE)
+    # bitwXor() drops dimensions; all three vectors are column-major, and the
+    # salt (one per record) recycles down each byte column.
+    dec <- matrix(
+      bitwXor(bitwXor(as.vector(m[, 2:17, drop = FALSE]), as.vector(keym)),
+              rep(salt, 16L)),
+      nrow = count
+    )
+    vals <- matrix(
+      readBin(as.raw(t(dec)), "numeric", size = 4, n = 4L * count, endian = "little"),
+      ncol = 4L, byrow = TRUE
+    )
+
+    meta <- data.frame(
+      start = start, records = count, sample_rate_hz = rate,
+      description = desc, serial = serial,
+      description2 = desc2, serial2 = serial2,
+      stringsAsFactors = FALSE
+    )
+    # R1-5 and R1-6 headers carry extra floats, kept as header_value_1,
+    # header_value_2, ... For R1-5 these are the battery and external supply
+    # voltages (read_sfm_bin_format() labels them); R1-6's are not known.
+    for (i in seq_along(extras)) meta[[paste0("header_value_", i)]] <- extras[i]
+
+    list(
+      values = data.frame(
+        datetime = start + (seq_len(count) - 1L) / rate,
+        do = vals[, 2],
+        di = vals[, 1],
+        uo = vals[, 4],
+        ui = vals[, 3]
+      ),
+      meta = meta
+    )
+  }
+
+  # Walk the blocks by their stated size; after a damaged block, resume at
+  # the next start token that directly follows an end marker.
+  ends <- find4(b, tok$end)
+  resync <- find4(b, start_tok)
+  resync <- resync[(resync - 4L) %in% ends]
+  out <- list()
+  meta <- list()
+  skipped <- 0L
+  pos <- 1L
+  while (pos <= n) {
+    size <- block_size(pos)
+    if (is.na(size)) {
+      if (pos == 1L) {
+        stop("Could not read the first data block of the SFM binary file.",
+             call. = FALSE)
+      }
+      skipped <- skipped + 1L
+      nxt <- resync[resync > pos]
+      if (length(nxt) == 0L) break
+      pos <- nxt[1]
+      next
+    }
+    res <- parse_block(b[pos:(pos + size - 1L)])
+    blk_id <- length(out) + 1L
+    res$values$block <- blk_id
+    res$meta$block <- blk_id
+    res$meta$offset <- pos - 1L
+    out[[blk_id]] <- res$values
+    meta[[blk_id]] <- res$meta
+    pos <- pos + size
+  }
+
+  values <- do.call(rbind, out)
+  values <- values[, c("block", "datetime", "do", "di", "uo", "ui")]
+  rownames(values) <- NULL
+  blocks <- do.call(rbind, meta)
+  blocks <- blocks[, c("block", "offset", setdiff(names(blocks), c("block", "offset")))]
+  rownames(blocks) <- NULL
+
+  list(values = values, blocks = blocks, revision = rev, skipped_blocks = skipped)
+}
+
+#' Read an SFM binary file into heat pulse data
+#'
+#' Each block of an SFM `.bin` file is one heat pulse, so the block number
+#' becomes `pulse_id`.
+#'
+#' @param file_path Path to the `.bin` file.
+#' @param show_progress Show progress updates.
+#' @param ... Unused.
+#' @return A list with `diagnostics` (one row per pulse, with the block's
+#'   `logger_serial`; for R1-5 files also `batt_volt` and `external_volt`
+#'   from the block header), `measurements` and
+#'   `device` (serial, description, revision, sample rate and the per-block
+#'   header table).
+#' @keywords internal
+#' @noRd
+read_sfm_bin_format <- function(file_path, show_progress, ...) {
+  if (show_progress) show_message("Reading SFM binary raw-temperature file...\n")
+  raw <- read_sfm_bin(file_path)
+
+  if (raw$skipped_blocks > 0L) {
+    warning(sprintf("%d damaged block(s) in '%s' could not be read and were skipped.",
+                    raw$skipped_blocks, basename(file_path)), call. = FALSE)
+  }
+
+  v <- raw$values
+  measurements <- data.frame(
+    pulse_id = v$block, datetime = v$datetime,
+    do = v$do, di = v$di, uo = v$uo, ui = v$ui
+  )
+  blocks <- raw$blocks
+  diagnostics <- data.frame(pulse_id = blocks$block, datetime = blocks$start)
+  # The serial in each block header, so find_deployments() can split a file
+  # that joins downloads from more than one logger.
+  serial <- trimws(as.character(blocks$serial))
+  diagnostics$logger_serial <- ifelse(is.na(serial) | !nzchar(serial), NA_character_, serial)
+  # R1-5 headers carry two supply voltages before the sample rate: the
+  # internal battery (about 4.1 V, a single lithium cell) and the external or
+  # solar supply (about 13.5 V). They match the JSON exports' bv and ev.
+  # R1-6 has five header values whose meaning is not known, so they stay in
+  # device$blocks only.
+  if (identical(raw$revision, "R1-5")) {
+    diagnostics$batt_volt <- blocks$header_value_1
+    diagnostics$external_volt <- blocks$header_value_2
+  }
+
+  first_non_empty <- function(x) {
+    x <- x[!is.na(x) & nzchar(x)]
+    if (length(x) == 0L) NA_character_ else x[1]
+  }
+  device <- list(
+    manufacturer = "ICT International",
+    model = "SFM1",
+    serial = first_non_empty(blocks$serial),
+    description = first_non_empty(blocks$description),
+    file_revision = raw$revision,
+    sample_rate_hz = stats::median(blocks$sample_rate_hz),
+    skipped_blocks = raw$skipped_blocks,
+    blocks = blocks
+  )
+
+  if (show_progress) {
+    show_message(sprintf("  Read %s pulses (revision %s, serial %s)\n",
+                         format(nrow(diagnostics), big.mark = ","),
+                         raw$revision, device$serial))
+  }
+
+  list(diagnostics = diagnostics, measurements = measurements, device = device)
 }
 
 #' Create empty diagnostics data frame

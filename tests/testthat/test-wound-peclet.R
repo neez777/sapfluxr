@@ -57,21 +57,31 @@ test_that("wound settings come from the argument, the wood or an error", {
   t5 <- sapfluxr:::wound_coefficients_5mm
   r <- t5$wound_diameter_cm == 0.2
   v <- vh$vh_raw_cm_hr
+  # Burgess et al. (2001) Eq. 6: powers on Vh only.
   expect_equal(velocity(poly)$vh_wound_cm_hr,
-               t5$b[r] * v + (t5$c[r] * v)^2 + (t5$d[r] * v)^3)
+               t5$b[r] * v + t5$c[r] * v^2 + t5$d[r] * v^3)
+  # The linear B approximates Eq. 6: the two cross near 18 cm/hr for a
+  # 0.20 cm wound, and agree within 3% at 10 and 20 cm/hr.
+  z <- sapflow(velocity = transform(vh, vh_raw_cm_hr = c(10, 20, 10, 20)),
+               probe = "symmetrical", wood = "eucalyptus", site = list(tz = "UTC"))
+  ratio <- velocity(correct_wound(z, wound_diameter = 0.2, math = "polynomial"))$vh_wound_cm_hr /
+    velocity(correct_wound(z, wound_diameter = 0.2))$vh_wound_cm_hr
+  expect_true(all(abs(ratio - 1) < 0.03))
+  expect_true(ratio[1] < 1 && ratio[2] > 1)
 
   six <- correct_wound(x, wound_diameter = 0.2, coefficients = "6mm")
   expect_false(isTRUE(all.equal(velocity(six)$vh_wound_cm_hr,
                                 velocity(y)$vh_wound_cm_hr)))
 
   expect_error(correct_wound(x, wound_diameter = -1), "positive number")
-  expect_error(correct_wound(x, wound_diameter = 0.2, coefficients = "7mm"),
-               "\"5mm\", or \"6mm\"")
+  expect_error(correct_wound(x, wound_diameter = 0.2, coefficients = "9mm"),
+               "one of \"5mm\", \"6mm\"")
+  expect_identical(y$tree$wound$coefficients_source, "Burgess et al. (2001)")
 
   wide <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
                   site = list(tz = "UTC"))
-  wide$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = 0.7)
-  expect_error(correct_wound(wide, wound_diameter = 0.2), "7 mm needle spacing")
+  wide$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = 0.9)
+  expect_error(correct_wound(wide, wound_diameter = 0.2), "9 mm needle spacing")
 
   no_wood <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
   expect_error(correct_wound(no_wood, wound_diameter = 0.2), "Thermal diffusivity")

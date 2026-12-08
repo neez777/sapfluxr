@@ -62,13 +62,18 @@ golden_full <- local({
       x <- find_zero_flow(base, approach = "manual", dates = first_day)
       x <- correct_wound(correct_spacing(x, model = "segment", math = "burgess"))
       bp <- golden_stage("calibration_segmented")$breakpoint
-      x <- apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp))
+      x <- apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp,
+                                        window = legacy_window))
       x <- suppressWarnings(integrate_flux(calc_flux_density(x)))
       cache <<- aggregate_flux(x)
     }
     cache
   }
 })
+
+# Legacy calibrated each method on every reading from zero flow up to the
+# threshold; the parity tests use that window.
+legacy_window <- c(0, "threshold")
 
 # Legacy rows matched to new rows by pulse, method and sensor.
 match_legacy_rows <- function(new, legacy) {

@@ -526,7 +526,8 @@ deparse_atomic <- function(value) {
 #' @keywords internal
 #' @noRd
 input_chain_steps <- function() {
-  c("apply_clock_offset", "fix_clock_drift", "clean_dendro", "trim_to_days")
+  c("select_deployment", "apply_clock_offset", "fix_clock_drift", "clean_dendro",
+    "trim_to_days")
 }
 
 #' Record a preparation step on imported data
