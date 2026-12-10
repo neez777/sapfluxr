@@ -99,10 +99,13 @@ test_that("calc_velocity() takes and records the HRM options", {
 
 test_that("the defaults reproduce Sap Flow Tool's uncorrected HRM velocities", {
   skip_on_cran()
-  bin <- "E:/engineer/SFM0B419.BIN"
-  sft_file <- file.path("E:/R/project/journal_article/data",
-                        "Bleby Home Test 1 (SFM0B419)_UncorrectedVelocities_26-03-2013_29-07-2013.csv")
-  skip_if_not(file.exists(bin) && file.exists(sft_file), "local Sap Flow Tool files not available")
+  # A logger file and Sap Flow Tool's export of it, kept outside the package.
+  bin <- Sys.getenv("SAPFLUXR_SFT_BIN", "E:/engineer/SFM0B419.BIN")
+  sft_dir <- Sys.getenv("SAPFLUXR_SFT_DIR", "E:/R/project/journal_article/data")
+  sft_file <- list.files(sft_dir, "SFM0B419.*UncorrectedVelocities.*\\.csv$",
+                         full.names = TRUE)[1]
+  skip_if_not(file.exists(bin) && isTRUE(file.exists(sft_file)),
+              "local Sap Flow Tool files not available")
 
   sft <- utils::read.csv(sft_file, skip = 5, check.names = FALSE)
   key <- format(as.POSIXct(paste(sft$Date, sft$Time), format = "%d/%m/%Y %H:%M:%S",
