@@ -22,6 +22,29 @@ test_that("every pipeline plot builds on the example run", {
   }
 })
 
+test_that("plot_corrections() and plot_flux() keep the stages, methods and sensors asked for", {
+  x <- golden_full()
+
+  p <- plot_corrections(x, stages = c("Raw", "Spacing corrected"), sensors = "outer")
+  builds_cleanly(p)
+  expect_setequal(as.character(unique(p$data$stage)), c("Raw", "Spacing corrected"))
+  expect_identical(unique(p$data$sensor_position), "outer")
+  expect_error(plot_corrections(x, stages = "Nonsense"), "Stages available")
+  expect_error(plot_corrections(x, stages = 1), "character vector")
+
+  methods <- unique(x$flux$daily$method)
+  p <- plot_flux(x, "daily", methods = methods[1])
+  builds_cleanly(p)
+  expect_identical(unique(p$data$method), methods[1])
+  p <- plot_flux(x, "density", sensors = "inner")
+  builds_cleanly(p)
+  expect_identical(unique(p$data$sensor_position), "inner")
+  # Whole-tree levels have no sensors, so the argument is ignored.
+  expect_identical(nrow(plot_flux(x, "tree", sensors = "inner")$data),
+                   nrow(plot_flux(x, "tree")$data))
+  expect_error(plot_flux(x, "daily", methods = "Nonsense"), "No daily flux rows")
+})
+
 test_that("plot_data() returns the tidy data behind each plot", {
   x <- golden_full()
 
@@ -35,8 +58,8 @@ test_that("plot_data() returns the tidy data behind each plot", {
   p <- plot_data(x, "pulse", pulse_id = 50L)
   expect_identical(attr(p, "pulse_id"), 50L)
   expect_setequal(unique(p$needle), c("do", "uo", "di", "ui"))
-  # t = 0 is the last pre-pulse sample, as in the velocity kernel.
-  expect_equal(mean(p$rise_c[p$time_s <= 0]), 0, tolerance = 1e-8)
+  # t = 0 is the first sample after the pre-pulse period, when the pulse starts.
+  expect_equal(mean(p$rise_c[p$time_s < 0]), 0, tolerance = 1e-8)
 
   z <- plot_data(x, "zero_flow")
   expect_named(z, c("series", "anchors", "breaks"))
@@ -69,9 +92,13 @@ test_that("the pulse trace shows the windows and peaks the calculation used", {
                site = list(tz = "UTC"))
   pid <- hp$diagnostics$pulse_id[!hp$diagnostics$is_missing_pulse][40]
 
-  # Before calc_velocity(): only the pre-pulse baseline window.
+  # Before calc_velocity(): the pre-pulse baseline and the heat pulse, which
+  # lasts the symmetrical probe's 2 s.
   p0 <- plot_data(x, "pulse", pulse_id = pid)
-  expect_identical(unique(attr(p0, "windows")$window), "Pre-pulse baseline")
+  expect_identical(unique(attr(p0, "windows")$window), c("Pre-pulse baseline", "Heat pulse"))
+  pulse <- attr(p0, "windows")[attr(p0, "windows")$window == "Heat pulse", ]
+  expect_equal(unique(pulse$start_s), 0)
+  expect_equal(unique(pulse$end_s), 2)
   expect_equal(nrow(attr(p0, "markers")), 0)
 
   x <- calc_velocity(x, methods = c("HRM", "MHR", "Tmax_Coh"))
@@ -94,12 +121,12 @@ test_that("the pulse trace shows the windows and peaks the calculation used", {
   mhr_down <- m[m$direction == "downstream" & m$sensor_position == "outer", ]
   expect_identical(mhr_down$methods, "MHR, Tmax_Coh")
   expect_identical(m$methods[m$direction == "upstream"], c("MHR", "MHR"))
-  # The kernels' peak times are zero-based (one sample earlier than this axis).
+  # The kernels' peak times and this axis both count from the pulse start.
   expect_equal(mhr_down$time_s,
-               v$mhr_downstream_peak_sec[v$method == "MHR" & v$sensor_position == "outer"] + 1)
+               v$mhr_downstream_peak_sec[v$method == "MHR" & v$sensor_position == "outer"])
   mhr_up <- m[m$direction == "upstream" & m$sensor_position == "outer", ]
   expect_equal(mhr_up$time_s,
-               v$mhr_upstream_peak_sec[v$method == "MHR" & v$sensor_position == "outer"] + 1)
+               v$mhr_upstream_peak_sec[v$method == "MHR" & v$sensor_position == "outer"])
 
   # The MHR downstream peak is where the downstream outer rise is largest.
   tr <- p[p$needle == "do" & p$time_s > 0, ]
@@ -108,15 +135,15 @@ test_that("the pulse trace shows the windows and peaks the calculation used", {
   # Tmax uses the same peak (on the kernels' zero-based times), and the
   # refined time to peak lies within half a sample of it.
   outer_tmax <- v$method == "Tmax_Coh" & v$sensor_position == "outer"
-  expect_equal(v$tmax_peak_time_sec[outer_tmax] + 1, mhr_down$time_s)
-  expect_lte(abs(v$tm_down_sec[outer_tmax] + 1 - mhr_down$time_s), 0.5)
+  expect_equal(v$tmax_peak_time_sec[outer_tmax], mhr_down$time_s)
+  expect_lte(abs(v$tm_down_sec[outer_tmax] - mhr_down$time_s), 0.5)
 
   # The 3 s baseline: the last 3 s before the pulse average to zero rise.
   x3 <- calc_velocity(x, methods = "HRM", baseline = "mean_3s")
   p3 <- plot_data(x3, "pulse", pulse_id = pid)
   expect_identical(attr(p3, "baseline_method"), "mean_3s")
   expect_equal(unique(attr(p3, "windows")$start_s[attr(p3, "windows")$window == "Pre-pulse baseline"]), -3)
-  last3 <- p3[p3$needle == "do" & p3$time_s > -3 & p3$time_s <= 0, ]
+  last3 <- p3[p3$needle == "do" & p3$time_s >= -3 & p3$time_s < 0, ]
   expect_equal(mean(last3$rise_c), 0, tolerance = 1e-8)
   builds_cleanly(plot_pulse(x, pulse_id = pid))
 })
@@ -146,8 +173,8 @@ test_that("with smoothing, the pulse trace also marks the smoothed peaks", {
   # Their times are the between-sample peaks the _SG methods used, on the
   # plot's axis (one sample later than the kernels' zero-based times).
   coh_sg <- v$method == "Tmax_Coh_SG" & v$sensor_position == "outer"
-  expect_equal(down$time_s, v$tm_down_sec[coh_sg] + 1)
-  expect_equal(up$time_s, v$tm_up_sec[v$method == "MHR_SG" & v$sensor_position == "outer"] + 1)
+  expect_equal(down$time_s, v$tm_down_sec[coh_sg])
+  expect_equal(up$time_s, v$tm_up_sec[v$method == "MHR_SG" & v$sensor_position == "outer"])
 
   # The rise at the peak is the top of the smoothed trace: no lower than its
   # highest sample and only a little above it.

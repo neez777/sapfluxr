@@ -149,13 +149,14 @@ test_that("the pulse-window check finds a steady ratio on symmetric needles", {
   d <- plot_data(x, "pulse_window", pulse_id = 2L)
   s <- attr(d, "summary")
   expect_setequal(s$sensor_position, c("outer", "inner"))
-  expect_equal(s$start_s, c(60, 60))
+  # 60 s after the end of the symmetrical probe's 2 s pulse.
+  expect_equal(s$start_s, c(62, 62))
   expect_equal(s$mean_ratio, rep(exp(v * 0.5 / (0.0025 * 3600)), 2), tolerance = 0.01)
   expect_true(all(s$rsd_pct < 1))
   expect_identical(s$quality_flag, c("OK", "OK"))
   # The window the HRM used, as calc_velocity() recorded it.
   expect_equal(unique(s$end_s), unique(velocity(x)$hrm_window_end_sec))
-  expect_true(all(d$in_window == (d$time_s >= 60 & d$time_s <= s$end_s[[1]])))
+  expect_true(all(d$in_window == (d$time_s >= s$start_s[[1]] & d$time_s <= s$end_s[[1]])))
   expect_s3_class(ggplot2::ggplot_build(plot_figure(x, "pulse_window", pulse_id = 2L)),
                   "ggplot_built")
 
@@ -260,4 +261,35 @@ test_that("the radial profile splits water use between the rings as integrated",
   expect_identical(attr(shallow, "sensors")$sensor_position, "outer")
   expect_s3_class(ggplot2::ggplot_build(plot_figure(radial_sapflow(), "radial_profile")),
                   "ggplot_built")
+})
+
+test_that("labels with superscripts become plotmath", {
+  expect_identical(plotmath_text("VPD (kPa)"), "\"VPD (kPa)\"")
+  expect_identical(plotmath_text("Heat velocity (cm hr\u207b\u00b9)"),
+                   "\"Heat velocity (cm hr\"^{-1}*\")\"")
+  expect_identical(plotmath_text("cm\u00b3 cm\u207b\u00b2"), "\"cm\"^{3}*\" cm\"^{-2}")
+  expect_identical(plotmath_label("VPD (kPa)"), "VPD (kPa)")
+  expect_type(plotmath_label("Sap flow (L hr\u207b\u00b9)"), "expression")
+  lab <- label_wrap_plotmath(14)(list(panel = c("VPD (kPa)", "Sap flow (L day\u207b\u00b9)",
+                                                 "Air temperature (\u00b0C)")))
+  expect_identical(lab$panel[[1]], "VPD (kPa)")
+  expect_type(lab$panel[[2]], "expression")
+  # A label that wraps is stacked the same way, superscripts or not.
+  expect_type(lab$panel[[3]], "expression")
+})
+
+test_that("figures with superscript units draw on the pdf() device", {
+  # The superscript minus is outside pdf()'s Latin-1 encoding, so drawing it
+  # as text fails there; plotmath does not.
+  x <- figure_sapflow()
+  f <- withr::local_tempfile(fileext = ".pdf")
+  grDevices::pdf(f)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  for (type in c("diel", "fingerprint", "seasonal", "hysteresis", "dendro_flux")) {
+    expect_no_error(print(plot_figure(x, type)))
+  }
+  y <- sapflow(pulses = synthetic_pulses(rep(10, 3)), probe = "symmetrical",
+               site = list(tz = "UTC"))
+  y <- calc_velocity(y, methods = "HRM", k = 0.0025)
+  expect_no_error(print(plot_figure(y, "pulse_window", pulse_id = 2L)))
 })

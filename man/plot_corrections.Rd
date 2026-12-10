@@ -4,7 +4,7 @@
 \alias{plot_corrections}
 \title{Plot heat velocity across correction stages}
 \usage{
-plot_corrections(x, method = "HRM", sensors = NULL)
+plot_corrections(x, method = "HRM", sensors = NULL, stages = NULL)
 }
 \arguments{
 \item{x}{A \code{sapflow} object.}
@@ -14,6 +14,11 @@ display. Defaults to \code{"HRM"}.}
 
 \item{sensors}{Optional character vector of radial sensor positions
 (\code{"outer"}, \code{"inner"}). \code{NULL} includes all positions.}
+
+\item{stages}{Optional character vector of correction stages to show, by
+their names in the legend (\code{"Raw"}, \code{"Gap-filled"}, \code{"Spacing corrected"},
+\code{"Wound corrected"}, \code{"Calibrated"}, \code{"sDMA"}). \code{NULL} shows every stage
+the object has.}
 }
 \value{
 A ggplot object.
@@ -39,6 +44,7 @@ x <- sapflow(velocity = vh, site = list(tz = "UTC"))
 x <- find_zero_flow(x, sources = "velocity", min_segment_days = 1)
 x <- correct_spacing(x, model = "gradient", math = "linear")
 plot_corrections(x)
+plot_corrections(x, stages = "Spacing corrected", sensors = "outer")
 }
 \seealso{
 \code{\link[=plot_data]{plot_data()}}, \code{\link[=plot_velocity]{plot_velocity()}}, \code{\link[=plot_zero_flow]{plot_zero_flow()}}.

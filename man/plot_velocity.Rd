@@ -22,7 +22,9 @@ plot_velocity(
 plot (cm/hr). Defaults to \code{"vh_cm_hr"}.}
 
 \item{methods}{Optional character vector of heat pulse calculation methods
-to include (e.g. \code{"HRM"}, \code{"MHR"}). \code{NULL} includes all methods.}
+to include (e.g. \code{"HRM"}, \code{"MHR"}). After \code{\link[=apply_sdma]{apply_sdma()}}, \code{"sDMA"} is a
+method of its own, and \code{"HRM"} shows HRM's own velocity rather than the
+combined one. \code{NULL} includes all methods.}
 
 \item{sensors}{Optional character vector of radial sensor positions
 (\code{"outer"}, \code{"inner"}). \code{NULL} includes all positions.}

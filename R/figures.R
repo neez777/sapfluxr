@@ -8,17 +8,27 @@
 
 utils::globalVariables(c(
   "day_total",
+  "depth_from_mm",
+  "depth_mm",
+  "depth_to_mm",
   "driver_value",
   "flow",
   "group",
+  "jv",
+  "jv_mean",
+  "level",
+  "line",
   "mean_ratio",
   "mean_value",
+  "mid_mm",
   "night_total",
   "panel",
   "period",
   "ratio",
+  "ring",
   "se",
   "series",
+  "share_label",
   "time_of_day"
 ))
 
@@ -359,6 +369,78 @@ tolower_first <- function(s) paste0(tolower(substr(s, 1, 1)), substring(s, 2))
 #' @noRd
 dendro_unit <- function(unit) if (identical(unit, "um")) "\u00b5m" else unit
 
+#' Superscript characters used in labels
+#' @keywords internal
+#' @noRd
+superscript_pattern <- "[\u207b\u00b9\u00b2\u00b3\u2070\u2074-\u2079]+"
+
+#' A label as plotmath source text
+#'
+#' Labels are written with Unicode superscripts (cm hr^-1 as "cm hr\u207b\u00b9"),
+#' but the superscript minus is not in the Latin-1 set that the `pdf()` and
+#' `postscript()` devices use, so drawing it there fails. Plotmath draws the
+#' same superscripts in every device.
+#'
+#' @param s A single string.
+#' @return Plotmath source: a quoted string when `s` has no superscripts,
+#'   otherwise text segments joined with `*` and superscripts as `^{-1}`.
+#' @keywords internal
+#' @noRd
+plotmath_text <- function(s) {
+  if (!grepl(superscript_pattern, s)) return(deparse(s))
+  m <- gregexpr(superscript_pattern, s)
+  sups <- regmatches(s, m)[[1]]
+  texts <- regmatches(s, m, invert = TRUE)[[1]]
+  plain <- chartr("\u207b\u00b9\u00b2\u00b3\u2070\u2074\u2075\u2076\u2077\u2078\u2079",
+                  "-1230456789", sups)
+  sup_expr <- ifelse(grepl("^-?[0-9]+$", plain), plain, vapply(plain, deparse, ""))
+  out <- deparse(texts[1])
+  for (i in seq_along(sups)) {
+    out <- paste0(out, "^{", sup_expr[i], "}")
+    if (nzchar(texts[i + 1])) out <- paste0(out, "*", deparse(texts[i + 1]))
+  }
+  out
+}
+
+#' A label ready to draw
+#'
+#' @param s A label, usually a single string.
+#' @return `s` unchanged when it has no superscripts, otherwise an expression.
+#' @keywords internal
+#' @noRd
+plotmath_label <- function(s) {
+  if (!is.character(s) || length(s) != 1L || is.na(s) ||
+      !grepl(superscript_pattern, s)) {
+    return(s)
+  }
+  parse(text = plotmath_text(s), keep.source = FALSE)
+}
+
+#' Facet labeller that wraps labels and draws their superscripts
+#'
+#' Like [ggplot2::label_wrap_gen()]. A label that wraps, or has superscripts,
+#' becomes plotmath, one line per wrapped line, each kept at full size.
+#' Plotmath centres stacked lines, so every wrapped label is drawn this way
+#' and the strips stay alike.
+#'
+#' @param width Line width in characters.
+#' @return A labeller function.
+#' @keywords internal
+#' @noRd
+label_wrap_plotmath <- function(width = 25) {
+  function(labels) {
+    lapply(labels, function(values) {
+      lapply(as.character(values), function(s) {
+        lines <- strwrap(s, width)
+        if (length(lines) < 2L && !grepl(superscript_pattern, s)) return(s)
+        lines <- sprintf("displaystyle(%s)", vapply(lines, plotmath_text, ""))
+        txt <- Reduce(function(a, b) sprintf("atop(%s, %s)", a, b), lines, right = TRUE)
+        parse(text = txt, keep.source = FALSE)
+      })
+    })
+  }
+}
+
 #' A panel label with its unit in brackets, or without when there is none
 #' @keywords internal
 #' @noRd
@@ -519,9 +601,9 @@ pulse_window_figure_data <- function(x, pulse_id = NULL) {
                     down$rise_c / u, NA_real_)
     w <- hrm[hrm$sensor_position == s, , drop = FALSE]
     start <- if (nrow(w) > 0L) w$start_s[[1]] else
-      config_value(x, "hrm.start_seconds", default = 60)
+      config_value(x, "hrm.start_seconds", default = 60) + hrm_window_offset(x)
     end <- if (nrow(w) > 0L) w$end_s[[1]] else
-      config_value(x, "hrm.end_seconds", default = 100)
+      config_value(x, "hrm.end_seconds", default = 100) + hrm_window_offset(x)
     inside <- down$time_s >= start & down$time_s <= end
     pieces[[s]] <- tibble::tibble(time_s = down$time_s, sensor_position = s,
                                   ratio = ratio, in_window = inside)
@@ -979,7 +1061,7 @@ plot_diel_figure <- function(d) {
     method_sensor_facets(d) +
     ggplot2::labs(title = "Mean diel course",
                   subtitle = "Mean \u00b1 standard error at each time of day; night shaded",
-                  x = "Time of day (h)", y = attr(d, "label"),
+                  x = "Time of day (h)", y = plotmath_label(attr(d, "label")),
                   colour = NULL, fill = NULL) +
     ggplot2::theme_classic()
   if (length(unique(d$group)) == 1L) p <- p + ggplot2::theme(legend.position = "none")
@@ -996,7 +1078,7 @@ plot_fingerprint_figure <- function(d) {
     method_sensor_facets(d, ncol = 1) +
     ggplot2::labs(title = "Sap flow fingerprint",
                   subtitle = "Mean sap flow by date and time of day",
-                  x = NULL, y = "Time of day (h)", fill = attr(d, "label")) +
+                  x = NULL, y = "Time of day (h)", fill = plotmath_label(attr(d, "label"))) +
     ggplot2::theme_classic() +
     ggplot2::theme(legend.position = "bottom")
 }
@@ -1005,7 +1087,7 @@ plot_seasonal_figure <- function(d) {
   ggplot2::ggplot(d, ggplot2::aes(x = date, y = value, colour = series)) +
     ggplot2::geom_line(na.rm = TRUE) +
     ggplot2::facet_grid(panel ~ ., scales = "free_y",
-                        labeller = ggplot2::label_wrap_gen(width = 14)) +
+                        labeller = label_wrap_plotmath(width = 14)) +
     ggplot2::labs(title = "Seasonal course",
                   subtitle = "Daily sap flow with daily weather and soil conditions",
                   x = NULL, y = NULL, colour = NULL) +
@@ -1037,14 +1119,16 @@ plot_hysteresis_figure <- function(d) {
     ggplot2::facet_grid(rows = rows, cols = ggplot2::vars(date), scales = "free_y") +
     ggplot2::labs(title = "Sap flow hysteresis",
                   subtitle = "Hourly sap flow against the driver through each day",
-                  x = attr(d, "driver_label"), y = attr(d, "label"), colour = NULL) +
+                  x = plotmath_label(attr(d, "driver_label")),
+                  y = plotmath_label(attr(d, "label")), colour = NULL) +
     ggplot2::theme_classic()
 }
 
 plot_pulse_window_figure <- function(d) {
   s <- attr(d, "summary")
-  s$label <- sprintf("RSD %.1f%%, slope %.4f s\u207b\u00b9 (%s)", s$rsd_pct,
-                     s$slope_per_s, s$quality_flag)
+  # Drawn with parse = TRUE, so the superscript works in every device.
+  s$label <- vapply(sprintf("RSD %.1f%%, slope %.4f s\u207b\u00b9 (%s)", s$rsd_pct,
+                            s$slope_per_s, s$quality_flag), plotmath_text, "")
   when <- attr(d, "datetime")
   ggplot2::ggplot(d, ggplot2::aes(x = time_s, y = ratio)) +
     ggplot2::geom_rect(data = s, ggplot2::aes(xmin = start_s, xmax = end_s,
@@ -1054,7 +1138,8 @@ plot_pulse_window_figure <- function(d) {
                         linetype = "dashed", colour = "grey40", na.rm = TRUE) +
     ggplot2::geom_line(na.rm = TRUE) +
     ggplot2::geom_text(data = s, ggplot2::aes(x = Inf, y = Inf, label = label),
-                       inherit.aes = FALSE, hjust = 1.05, vjust = 1.5, size = 3) +
+                       inherit.aes = FALSE, hjust = 1.05, vjust = 1.5, size = 3,
+                       parse = TRUE) +
     ggplot2::facet_wrap(~ sensor_position, scales = "free_y") +
     ggplot2::labs(title = "HRM window check",
                   subtitle = paste0("Downstream / upstream rise ratio; HRM window shaded",
@@ -1067,7 +1152,7 @@ plot_dendro_flux_figure <- function(d) {
   ggplot2::ggplot(d, ggplot2::aes(x = datetime, y = value, colour = series)) +
     ggplot2::geom_line(na.rm = TRUE) +
     ggplot2::facet_grid(panel ~ ., scales = "free_y",
-                        labeller = ggplot2::label_wrap_gen(width = 14)) +
+                        labeller = label_wrap_plotmath(width = 14)) +
     ggplot2::labs(title = "Sap flow and stem water",
                   subtitle = "Sap flow, stem radius change and tree water deficit",
                   x = NULL, y = NULL, colour = NULL) +
@@ -1166,7 +1251,7 @@ plot_radial_profile_figure <- function(d) {
       title = "Radial sap flux profile",
       subtitle = "Mean sap flux density by depth; labels give each ring's share of water use",
       x = "Depth from cambium (mm)",
-      y = attr(d, "label"),
+      y = plotmath_label(attr(d, "label")),
       fill = NULL, colour = NULL, linetype = NULL
     ) +
     ggplot2::guides(fill = ggplot2::guide_legend(order = 1),

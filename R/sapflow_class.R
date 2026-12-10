@@ -497,9 +497,16 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   # Per-section logger settings are only needed to choose a deployment.
   device$sections <- NULL
 
-  if (!is.null(pulses)) pulses <- as_pulses(pulses)
+  if (!is.null(pulses)) {
+    pulses <- as_pulses(pulses)
+    # A heat pulse duration recorded by the logger file (SFM1 R1-6 .bin).
+    device$heat_pulse_duration <- device$heat_pulse_duration %||%
+      pulses$metadata$device$heat_pulse_duration
+  }
   if (!is.null(velocity)) velocity <- as_velocity(velocity)
-  probe_obj <- as_probe(probe %||% device$probe)
+  probe_arg <- probe %||% device$probe
+  probe_obj <- apply_logger_pulse_duration(as_probe(probe_arg), probe_arg,
+                                           device$heat_pulse_duration)
   wood_obj <- as_wood(wood)
 
   datetimes <- if (is.null(velocity)) pulses$measurements$datetime else velocity$datetime
@@ -539,6 +546,56 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
                                tree_id = tree_id, config = config),
                    inputs = inputs)
   validate_sapflow(x)
+}
+
+#' Apply a logger-recorded heat pulse duration to a probe configuration
+#'
+#' When the probe came from a bundled preset, its `heat_pulse_duration` is
+#' updated to match the logger file (with a message if the two differ). When
+#' the user supplied a custom YAML file or `ProbeConfiguration` object, its
+#' value is kept unchanged and a message notes any mismatch.
+#'
+#' @param probe_obj A `ProbeConfiguration` object, or `NULL`.
+#' @param probe_arg The original `probe` argument (or `device$probe` when
+#'   `probe` was `NULL`).
+#' @param duration Heat pulse duration recorded by the logger (s), or `NULL`.
+#' @return `probe_obj`, updated only when `probe_arg` is `NULL` or names a
+#'   bundled probe preset.
+#' @keywords internal
+#' @noRd
+apply_logger_pulse_duration <- function(probe_obj, probe_arg, duration) {
+  if (is.null(duration) || is.null(probe_obj) ||
+      length(duration) != 1L || !is.finite(duration)) {
+    return(probe_obj)
+  }
+
+  is_preset <- is.null(probe_arg) ||
+    (is.character(probe_arg) && length(probe_arg) == 1L &&
+       probe_arg %in% list_presets("probe")$name)
+  old <- probe_obj$heat_pulse_duration
+
+  if (is_preset) {
+    probe_obj$heat_pulse_duration <- duration
+    if (is.list(probe_obj$required_parameters)) {
+      probe_obj$required_parameters$heat_pulse_duration <- duration
+    }
+    if (is.null(old) || !is.numeric(old) || length(old) != 1L || !is.finite(old)) {
+      message(sprintf("Heat pulse duration %g s, from the logger file.", duration))
+    } else if (abs(old - duration) > 1e-6) {
+      message(sprintf(
+        "Heat pulse duration %g s, from the logger file (the probe preset says %g s).",
+        duration, old
+      ))
+    }
+  } else if (is.numeric(old) && length(old) == 1L && is.finite(old) &&
+             abs(old - duration) > 1e-6) {
+    message(sprintf(
+      "The logger file records a %g s heat pulse; the probe settings give %g s, which is used.",
+      duration, old
+    ))
+  }
+
+  probe_obj
 }
 
 #' Standardise raw pulse input

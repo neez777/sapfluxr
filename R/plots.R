@@ -8,25 +8,27 @@ utils::globalVariables(c(
   "date",
   "datetime",
   "direction",
+  "end_s",
   "hour",
   "jv_cm3_cm2_hr",
+  "label",
   "method",
+  "peak",
   "primary",
+  "q_cumulative_l",
   "q_total_l",
   "q_total_l_hr",
   "quality_flag",
   "rise_c",
   "secondary",
   "sensor_position",
-  "start_s",
-  "end_s",
-  "window",
-  "label",
   "stage",
+  "start_s",
   "time_s",
   "timestamp",
   "value",
-  "vh_value"
+  "vh_value",
+  "window"
 ))
 
 #' Extract tidy plotting data from a sapflow object
@@ -215,6 +217,8 @@ velocity_plot_data <- function(
     )
   }
 
+  vel <- velocity_with_sdma_rows(vel)
+
   keep <- rep(TRUE, nrow(vel))
   if (!is.null(methods)) {
     keep <- keep & vel$method %in% methods
@@ -245,10 +249,38 @@ velocity_plot_data <- function(
   )
 }
 
+#' The velocity table with sDMA as a method of its own
+#'
+#' [apply_sdma()] writes the combined velocity on the HRM rows
+#' (`vh_sdma_cm_hr`), where it also becomes their current velocity. For
+#' plotting, those values become rows of method `"sDMA"`, and the HRM rows go
+#' back to HRM's own current velocity.
+#'
+#' @param vel Velocity table.
+#' @return `vel`, with `"sDMA"` rows added when sDMA has been applied.
+#' @keywords internal
+#' @noRd
+velocity_with_sdma_rows <- function(vel) {
+  if (!"vh_sdma_cm_hr" %in% names(vel) || !any(!is.na(vel$vh_sdma_cm_hr))) {
+    return(vel)
+  }
+  has_sdma <- !is.na(vel$vh_sdma_cm_hr)
+  sdma <- vel[has_sdma, , drop = FALSE]
+  sdma$method <- "sDMA"
+  stages <- intersect(setdiff(velocity_chain(), "vh_sdma_cm_hr"), names(sdma))
+  sdma[stages] <- NA_real_
+  sdma$vh_cm_hr <- sdma$vh_sdma_cm_hr
+
+  own <- vel
+  own$vh_sdma_cm_hr <- NA_real_
+  own <- refresh_vh_current(own)
+  rbind(own, sdma)
+}
+
 #' Prepare single heat-pulse trace plot data
 #'
 #' Times and the pre-pulse baseline follow the velocity calculation exactly:
-#' t = 0 is the last pre-pulse sample, and each needle's rise is measured from
+#' t = 0 is the first sample at the heat pulse, and each needle's rise is measured from
 #' the baseline method the analysis used. The calculation windows and peak
 #' times recorded by `calc_velocity()` are attached as attributes.
 #'
@@ -289,7 +321,8 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
   n <- nrow(sub)
 
   # As in the velocity kernel: sampling interval from the time steps, the
-  # pre-pulse period as a row count, and t = 0 at the last pre-pulse row.
+  # pre-pulse period as a row count, and t = 0 at the first sample after the
+  # pre-pulse period, when the heat pulse starts.
   steps <- diff(as.numeric(sub$datetime))
   interval <- if (length(steps) > 0L && any(steps > 0, na.rm = TRUE)) {
     stats::median(steps[steps > 0], na.rm = TRUE)
@@ -298,7 +331,7 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
   }
   pre_pulse <- config_value(x, "pulse.pre_pulse_seconds", default = 30)
   pre_pulse_rows <- max(1L, round(pre_pulse / interval))
-  time_s <- (seq_len(n) - pre_pulse_rows) * interval
+  time_s <- (seq_len(n) - 1L - pre_pulse_rows) * interval
 
   baseline_method <- x$tree$velocity_parameters$baseline %||%
     config_value(x, "baseline.method", default = "mean_30s")
@@ -341,10 +374,10 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
     pre_pulse
   }
   windows <- tibble::tibble(
-    sensor_position = sensors,
-    window = "Pre-pulse baseline",
-    start_s = -baseline_s,
-    end_s = 0
+    sensor_position = rep(sensors, 2),
+    window = rep(c("Pre-pulse baseline", "Heat pulse"), each = length(sensors)),
+    start_s = rep(c(-baseline_s, 0), each = length(sensors)),
+    end_s = rep(c(0, heat_pulse_duration_s(x)), each = length(sensors))
   )
   markers <- tibble::tibble(
     sensor_position = character(), direction = character(),
@@ -370,10 +403,8 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
     # trace, and MHR also takes the upstream peak, so each sensor has one
     # peak per direction. The smoothed (_SG) variants have their own peaks,
     # added below.
-    # The C++ kernels count peak times from a zero-based row index, so the
-    # first sample after the pulse is 0 s there but `interval` s on this axis
-    # (and in the HRM window). Shift the peaks onto this axis so each marker
-    # sits on the sample the kernel picked.
+    # Peak times and this axis both count from the start of the heat pulse,
+    # so each marker sits on the sample the kernel picked.
     is_sg <- grepl("_SG$", v$method)
     raw <- !is_sg
     peak_times <- list(
@@ -387,7 +418,7 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
       for (d in names(peak_times)) {
         rows <- raw & v$sensor_position == s & !is.na(peak_times[[d]])
         if (!any(rows)) next
-        t_peak <- peak_times[[d]][rows][[1L]] + interval
+        t_peak <- peak_times[[d]][rows][[1L]]
         on_trace <- out$sensor_position == s & out$direction == d
         at <- which(on_trace & abs(out$time_s - t_peak) < interval / 2)
         markers <- rbind(markers, tibble::tibble(
@@ -421,7 +452,7 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
         for (d in names(sg_times)) {
           rows <- is_sg & v$sensor_position == s & !is.na(sg_times[[d]])
           if (!any(rows)) next
-          t_peak <- sg_times[[d]][rows][[1L]] + interval
+          t_peak <- sg_times[[d]][rows][[1L]]
           nd <- names(sensor_map)[sensor_map == s & dir_map == d]
           y <- if (nd %in% present) smoothed[[nd]] else NULL
           markers <- rbind(markers, tibble::tibble(
@@ -429,7 +460,7 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
             direction = d,
             time_s = t_peak,
             rise_c = if (is.null(y)) NA_real_ else
-              value_between_samples(y, t_peak / interval + pre_pulse_rows),
+              value_between_samples(y, t_peak / interval + pre_pulse_rows + 1),
             methods = paste(sort(unique(v$method[rows])), collapse = ", "),
             smoothing = "sg",
             label = if (d == "downstream") "Downstream peak (SG)" else
@@ -720,7 +751,9 @@ cumulative_flux <- function(daily) {
 #' @param column Character string naming the velocity column in `x$velocity` to
 #'   plot (cm/hr). Defaults to `"vh_cm_hr"`.
 #' @param methods Optional character vector of heat pulse calculation methods
-#'   to include (e.g. `"HRM"`, `"MHR"`). `NULL` includes all methods.
+#'   to include (e.g. `"HRM"`, `"MHR"`). After [apply_sdma()], `"sDMA"` is a
+#'   method of its own, and `"HRM"` shows HRM's own velocity rather than the
+#'   combined one. `NULL` includes all methods.
 #' @param sensors Optional character vector of radial sensor positions
 #'   (`"outer"`, `"inner"`). `NULL` includes all positions.
 #' @param show_flags Logical; if `TRUE` (default), observations whose
@@ -812,8 +845,9 @@ plot.sapflow <- function(x, ...) {
 #'
 #' Displays the temperature rise (degrees C) above the pre-pulse baseline for
 #' the downstream and upstream thermistors at the outer and inner radial
-#' positions. The heat pulse is marked at 0 s and the pre-pulse baseline
-#' period is shaded. After [calc_velocity()] the Heat Ratio Method (HRM)
+#' positions. The pre-pulse baseline period is shaded grey and the heat pulse
+#' light red, from 0 s for the pulse duration (the probe's, or the one the
+#' logger file recorded). After [calc_velocity()] the Heat Ratio Method (HRM)
 #' averaging window is shaded too, and the peak rise on each thermistor is
 #' marked: the downstream peak, used by MHR and Tmax, and the upstream peak,
 #' used by MHR. With Savitzky-Golay smoothing, the peaks of the smoothed
@@ -893,7 +927,9 @@ plot_pulse <- function(x, pulse_id = NULL) {
     ggplot2::facet_grid(sensor_position ~ .) +
     ggplot2::scale_colour_brewer(palette = "Dark2") +
     ggplot2::scale_fill_manual(
-      values = c("Pre-pulse baseline" = "grey50", "HRM" = "#1F78B4")
+      values = c("Pre-pulse baseline" = "grey50", "Heat pulse" = "#E31A1C",
+                 "HRM" = "#1F78B4"),
+      breaks = c("Pre-pulse baseline", "Heat pulse", "HRM")
     ) +
     ggplot2::labs(
       title = sprintf("Heat pulse %s", as.character(pid)),
@@ -901,7 +937,7 @@ plot_pulse <- function(x, pulse_id = NULL) {
       x = "Time since heat pulse (s)",
       y = "Temperature rise (\u00b0C)",
       colour = "Direction",
-      fill = "Window",
+      fill = NULL,
       shape = "Peak"
     ) +
     ggplot2::theme_classic()
@@ -1023,6 +1059,10 @@ plot_zero_flow <- function(x) {
 #'   display. Defaults to `"HRM"`.
 #' @param sensors Optional character vector of radial sensor positions
 #'   (`"outer"`, `"inner"`). `NULL` includes all positions.
+#' @param stages Optional character vector of correction stages to show, by
+#'   their names in the legend (`"Raw"`, `"Gap-filled"`, `"Spacing corrected"`,
+#'   `"Wound corrected"`, `"Calibrated"`, `"sDMA"`). `NULL` shows every stage
+#'   the object has.
 #'
 #' @return A ggplot object.
 #'
@@ -1045,8 +1085,22 @@ plot_zero_flow <- function(x) {
 #' x <- find_zero_flow(x, sources = "velocity", min_segment_days = 1)
 #' x <- correct_spacing(x, model = "gradient", math = "linear")
 #' plot_corrections(x)
-plot_corrections <- function(x, method = "HRM", sensors = NULL) {
+#' plot_corrections(x, stages = "Spacing corrected", sensors = "outer")
+plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
   df <- corrections_plot_data(x, method = method, sensors = sensors)
+  if (!is.null(stages)) {
+    if (!is.character(stages) || length(stages) == 0L || anyNA(stages)) {
+      stop("'stages' must be a character vector of stage names.", call. = FALSE)
+    }
+    present <- unique(as.character(df$stage))
+    if (!any(stages %in% present)) {
+      stop("None of the stages ", paste0("\"", stages, "\"", collapse = ", "),
+           " are in the object. Stages available: ",
+           paste(present, collapse = ", "), ".", call. = FALSE)
+    }
+    df <- df[as.character(df$stage) %in% stages, , drop = FALSE]
+    if (is.factor(df$stage)) df$stage <- droplevels(df$stage)
+  }
 
   ggplot2::ggplot(
     df,
@@ -1089,7 +1143,8 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL) {
 #'   method = rep(c("HRM", "MHR"), each = n), sensor_position = "outer",
 #'   vh_raw_cm_hr = c(0.2 + 0.9 * mhr + stats::rnorm(n, sd = 0.2), mhr)
 #' )
-#' x <- sapflow(velocity = vh, site = list(tz = "UTC"))
+#' x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+#'              site = list(tz = "UTC"))
 #' x <- calibrate_methods(x, threshold = 20, min_points = 20)
 #' plot_calibration(x)
 plot_calibration <- function(x) {
@@ -1194,6 +1249,11 @@ plot_calibration <- function(x) {
 #'   `"daily"` (default), `"hourly"`, `"tree"`, `"density"`, or
 #'   `"cumulative"` (running total of the daily totals, in litres; a day with
 #'   no total adds nothing).
+#' @param methods Optional character vector of velocity methods to include
+#'   (for example `"HRM"`, `"sDMA"`). `NULL` includes all methods.
+#' @param sensors For `level = "density"`, an optional character vector of
+#'   radial sensor positions (`"outer"`, `"inner"`). `NULL` includes all
+#'   positions. The other levels are whole-tree totals and ignore it.
 #'
 #' @return A ggplot object.
 #'
@@ -1216,9 +1276,26 @@ plot_calibration <- function(x) {
 #' plot_flux(x, level = "daily")
 #' plot_flux(x, level = "tree")
 #' plot_flux(x, level = "cumulative")
-plot_flux <- function(x, level = c("daily", "hourly", "tree", "density", "cumulative")) {
+#' plot_flux(x, level = "density", sensors = "outer")
+plot_flux <- function(x, level = c("daily", "hourly", "tree", "density", "cumulative"),
+                      methods = NULL, sensors = NULL) {
   level <- match.arg(level)
   df <- flux_plot_data(x, level = level)
+  if (!is.null(methods)) {
+    if (!is.character(methods) || length(methods) == 0L || anyNA(methods)) {
+      stop("'methods' must be a character vector of method names.", call. = FALSE)
+    }
+    df <- df[as.character(df$method) %in% methods, , drop = FALSE]
+  }
+  if (!is.null(sensors) && level == "density") {
+    if (!is.character(sensors) || length(sensors) == 0L || anyNA(sensors)) {
+      stop("'sensors' must be a character vector of sensor positions.", call. = FALSE)
+    }
+    df <- df[as.character(df$sensor_position) %in% sensors, , drop = FALSE]
+  }
+  if (nrow(df) == 0L) {
+    stop("No ", level, " flux rows match the methods and sensors chosen.", call. = FALSE)
+  }
 
   if (level == "cumulative") {
     return(
@@ -1308,7 +1385,7 @@ plot_flux <- function(x, level = c("daily", "hourly", "tree", "density", "cumula
       title = "Sap flux density",
       subtitle = "Sap flux density by sensor position per method",
       x = NULL,
-      y = y_lab,
+      y = plotmath_label(y_lab),
       colour = "Method"
     ) +
     ggplot2::theme_classic()

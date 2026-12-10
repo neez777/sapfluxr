@@ -33,7 +33,7 @@ x <- sapflow(pulses = pulses, probe = "symmetrical",
 
 | Method | Uses | Best for |
 |---|---|---|
-| `HRM` | ratio of the downstream to upstream rise, 60 to 100 s after the pulse (Burgess et al. 2001) | low and reverse flow, up to about 10 to 15 cm hr^-1^ |
+| `HRM` | ratio of the downstream to upstream rise over a 40 s window, by default 60 to 100 s after the pulse ends (Burgess et al. 2001) | low and reverse flow, up to about 10 to 15 cm hr^-1^ |
 | `MHR` | ratio of the maximum downstream and upstream rises (Lopez-Bernal et al. 2010) | moderate to high flow |
 | `Tmax_Coh` | time to the downstream peak, for an instantaneous pulse (Cohen et al. 1981) | high flow |
 | `Tmax_Klu` | time to the downstream peak, allowing for the pulse length (Kluitenberg & Ham 2004) | high flow |
@@ -55,6 +55,71 @@ plot_velocity(x, column = "vh_raw_cm_hr")
 HRM and MHR follow each other at low flow and part as flow rises: HRM loses
 resolution as the upstream needle cools. `vignette("several-methods")` shows
 how to combine them.
+
+### Two HRM conventions
+
+HRM was published by Burgess et al. (2001) and later built into ICT
+International's loggers and Sap Flow Tool. The two differ in two details. Both
+are offered so that results can be matched to either source, and so that the
+choice is written down rather than hidden in software.
+
+* **Averaging** (`hrm_averaging`). `"ratio_of_means"` (the default) averages
+  the downstream and upstream rises over the window and then takes one ratio,
+  as ICT International and Sap Flow Tool do. `"mean_of_ratios"` takes the
+  ratio at each sample and averages those, as Burgess et al. (2001) described:
+  they averaged the ratios logged between 60 and 100 s to reduce the effect of
+  noise. They did not compare the two ways of averaging.
+* **Timing** (`hrm_timing`). `"pulse_end"` (the default) counts the 60 to
+  100 s window from the end of the heat pulse, as ICT International does, so
+  the window starts the probe's `heat_pulse_duration` later. `"pulse_start"`
+  counts from the start of the pulse, the window as Burgess et al. (2001)
+  wrote it.
+
+The two averages agree only if the ratio of the rises stays constant across
+the window, and it rarely does. If the ratio climbs across the window, the
+mean of the ratios is the higher of the two; if it falls, the lower. Which way
+it goes depends on the probe and the wood. On a real record from ICT
+International probes, the ratio climbed and the mean of the ratios gave
+velocities 1 to 2 % higher, and several cm hr^-1^ higher on single pulses with
+a weak upstream rise. In the synthetic example data used here, where the
+needles are exactly placed, the ratio falls slightly and the sign is
+reversed. The upstream rise falls through the window as that needle cools, so
+the late samples give the noisiest ratios, and a mean of the ratios weights
+them as heavily as the early ones. Averaging the rises first cannot be
+dominated by a few noisy samples, which is why it is the default.
+
+Counting the window from the start of the pulse moves it earlier. That shifts
+the velocity the opposite way to the mean of the ratios, so the two Burgess
+choices partly cancel, and their net effect depends on the record and the
+pulse duration.
+
+Which to use:
+
+* the defaults, for new work and to compare with Sap Flow Tool or other ICT
+  International software (they reproduce Sap Flow Tool's uncorrected
+  velocities);
+* both Burgess options, to reproduce results from software or spreadsheets
+  that follow Burgess et al. (2001) as written.
+
+```{r hrm-conventions}
+hrm_vh <- function(obj) {
+  v <- velocity(obj)
+  v$vh_raw_cm_hr[v$method == "HRM"]
+}
+ict <- hrm_vh(x)
+averaging_only <- hrm_vh(calc_velocity(x, methods = "HRM",
+                                       hrm_averaging = "mean_of_ratios"))
+burgess <- hrm_vh(calc_velocity(x, methods = "HRM", hrm_averaging = "mean_of_ratios",
+                                hrm_timing = "pulse_start"))
+moving <- abs(ict) > 0.5
+data.frame(
+  change = c("mean of ratios", "mean of ratios, from the pulse start"),
+  median_difference_pct = c(
+    stats::median(100 * (averaging_only - ict)[moving] / abs(ict[moving]), na.rm = TRUE),
+    stats::median(100 * (burgess - ict)[moving] / abs(ict[moving]), na.rm = TRUE)
+  )
+)
+```
 
 ## Looking at one pulse
 
@@ -104,6 +169,13 @@ table(velocity(s)$method)
 Every method needs the sapwood's thermal diffusivity, k (cm^2^ s^-1^), and the
 distance from the heater to each needle. They come from the wood properties
 and the probe, or you can give them to `calc_velocity(k = , probe_spacing = )`.
+
+Check that the probe matches the installed one. The `"symmetrical"` preset has
+needles 0.5 cm from the heater and `"symmetrical_6mm"` has them 0.6 cm away
+(`list_presets()` lists them all). HRM and MHR velocities scale with the
+spacing, so 0.6 cm needles analysed as 0.5 cm give every velocity 1.2 times
+too high, and `correct_wound()` then uses the coefficients for the wrong
+spacing.
 
 At zero flow, heat spreads by conduction alone. The time to the peak rise then
 depends only on k and the needle distance, so knowing one gives the other.

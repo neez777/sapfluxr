@@ -232,3 +232,57 @@ test_that("a .bin file joining two loggers' downloads splits into deployments", 
   expect_equal(b$metadata$device$blocks$block, 4:5)
   expect_identical(as.character(attr(b, "sapfluxr_call")[[1]]), "select_deployment")
 })
+
+test_that("R1-6 header values become diagnostics and the pulse duration", {
+  # battery V, external V, pulse duration s, battery deg C, external mA
+  extras <- function(i) c(4.1, 12.5 + i, 3.35, 18 + i, 40 * i)
+  blocks <- lapply(1:3, function(i) {
+    sfm_block("R1-6", t0 + (i - 1) * 1800, sfm_temps(5), extras = extras(i))
+  })
+  hp <- read_heat_pulse(write_sfm_file(blocks))
+  d <- hp$diagnostics
+  expect_equal(d$batt_volt, rep(4.1, 3))
+  expect_equal(d$external_volt, 12.5 + 1:3)
+  expect_equal(d$heat_pulse_duration_s, rep(3.35, 3))
+  expect_equal(d$battery_temp_c, 18 + 1:3)
+  expect_equal(d$external_current_ma, 40 * 1:3)
+  expect_identical(hp$metadata$device$heat_pulse_duration, 3.35)
+
+  # R1-5 files do not record it.
+  r15 <- read_heat_pulse(write_sfm_file(list(sfm_block("R1-5", t0, sfm_temps(5)))))
+  expect_null(r15$metadata$device$heat_pulse_duration)
+  expect_false("heat_pulse_duration_s" %in% names(r15$diagnostics))
+
+  # A duration that changes within a file: the median, with a warning.
+  mixed <- lapply(1:3, function(i) {
+    sfm_block("R1-6", t0 + (i - 1) * 1800, sfm_temps(5),
+              extras = c(4.1, 12, c(3, 3.35, 3.35)[i], 18, 0))
+  })
+  expect_warning(hm <- read_heat_pulse(write_sfm_file(mixed)), "varies")
+  expect_equal(hm$metadata$device$heat_pulse_duration, 3.35)
+})
+
+test_that("sapflow() takes the pulse duration from the logger file over a preset", {
+  blocks <- lapply(1:2, function(i) {
+    sfm_block("R1-6", t0 + (i - 1) * 1800, sfm_temps(5), extras = c(4.1, 12, 3.35, 18, 0))
+  })
+  hp <- read_heat_pulse(write_sfm_file(blocks))
+
+  expect_message(x <- sapflow(pulses = hp, probe = "symmetrical", site = list(tz = "UTC")),
+                 "3.35 s, from the logger file")
+  expect_equal(x$tree$probe$heat_pulse_duration, 3.35)
+  expect_equal(x$tree$device$heat_pulse_duration, 3.35)
+  expect_equal(velocity_parameters(x, k = 0.0025)$heat_pulse_duration, 3.35)
+
+  # A probe settings file is the user's choice: kept, with a note.
+  yml <- system.file("configurations", "probe_symmetrical.yaml", package = "sapfluxr")
+  expect_message(y <- sapflow(pulses = hp, probe = yml, site = list(tz = "UTC")),
+                 "which is used")
+  expect_equal(y$tree$probe$heat_pulse_duration, 2)
+
+  # A probe object built by the user is not modified.
+  own <- load_probe_config("symmetrical", custom_params = list(heat_pulse_duration = 3))
+  z <- suppressMessages(sapflow(pulses = hp, probe = own, site = list(tz = "UTC")))
+  expect_equal(z$tree$probe$heat_pulse_duration, 3)
+  expect_equal(own$heat_pulse_duration, 3)
+})

@@ -81,18 +81,21 @@ BEGIN_RCPP
 END_RCPP
 }
 // calc_hrm_cpp
-List calc_hrm_cpp(NumericVector dTratio_douo, NumericVector dTratio_diui, LogicalVector HRM_period, NumericVector tp, double diffusivity, double probe_spacing);
-RcppExport SEXP _sapfluxr_calc_hrm_cpp(SEXP dTratio_douoSEXP, SEXP dTratio_diuiSEXP, SEXP HRM_periodSEXP, SEXP tpSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP) {
+List calc_hrm_cpp(NumericVector deltaT_do, NumericVector deltaT_di, NumericVector deltaT_uo, NumericVector deltaT_ui, LogicalVector HRM_period, NumericVector tp, double diffusivity, double probe_spacing, bool ratio_of_means);
+RcppExport SEXP _sapfluxr_calc_hrm_cpp(SEXP deltaT_doSEXP, SEXP deltaT_diSEXP, SEXP deltaT_uoSEXP, SEXP deltaT_uiSEXP, SEXP HRM_periodSEXP, SEXP tpSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP, SEXP ratio_of_meansSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type dTratio_douo(dTratio_douoSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type dTratio_diui(dTratio_diuiSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type deltaT_do(deltaT_doSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type deltaT_di(deltaT_diSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type deltaT_uo(deltaT_uoSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type deltaT_ui(deltaT_uiSEXP);
     Rcpp::traits::input_parameter< LogicalVector >::type HRM_period(HRM_periodSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type tp(tpSEXP);
     Rcpp::traits::input_parameter< double >::type diffusivity(diffusivitySEXP);
     Rcpp::traits::input_parameter< double >::type probe_spacing(probe_spacingSEXP);
-    rcpp_result_gen = Rcpp::wrap(calc_hrm_cpp(dTratio_douo, dTratio_diui, HRM_period, tp, diffusivity, probe_spacing));
+    Rcpp::traits::input_parameter< bool >::type ratio_of_means(ratio_of_meansSEXP);
+    rcpp_result_gen = Rcpp::wrap(calc_hrm_cpp(deltaT_do, deltaT_di, deltaT_uo, deltaT_ui, HRM_period, tp, diffusivity, probe_spacing, ratio_of_means));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -199,7 +202,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sapfluxr_parse_ict_records_cpp", (DL_FUNC) &_sapfluxr_parse_ict_records_cpp, 4},
     {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
     {"_sapfluxr_detect_rate_of_change_outliers_cpp", (DL_FUNC) &_sapfluxr_detect_rate_of_change_outliers_cpp, 2},
-    {"_sapfluxr_calc_hrm_cpp", (DL_FUNC) &_sapfluxr_calc_hrm_cpp, 6},
+    {"_sapfluxr_calc_hrm_cpp", (DL_FUNC) &_sapfluxr_calc_hrm_cpp, 9},
     {"_sapfluxr_calc_mhr_cpp", (DL_FUNC) &_sapfluxr_calc_mhr_cpp, 8},
     {"_sapfluxr_preprocess_pulse_data_cpp", (DL_FUNC) &_sapfluxr_preprocess_pulse_data_cpp, 7},
     {"_sapfluxr_calc_tmax_coh_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_coh_cpp, 6},

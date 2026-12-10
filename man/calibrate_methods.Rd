@@ -169,7 +169,9 @@ vh <- tibble::tibble(
   vh_raw_cm_hr = c(hrm, mhr)
 )
 
-x <- sapflow(velocity = vh, site = list(tz = "UTC"))
+# The probe and wood give the spacing and k for the Peclet number.
+x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+             site = list(tz = "UTC"))
 x <- calibrate_methods(x, threshold = 20, min_points = 20)
 x$calibration$fits
 

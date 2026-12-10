@@ -96,6 +96,20 @@ test_that("sDMA picks HRM below Pe 1 and the calibrated secondary above", {
   expect_equal(m$new$vh_sdma_cm_hr[same], m$legacy$Vh_sdma[same], tolerance = 1e-10)
   # Pe is now taken before wound correction, so fewer pulses switch than in legacy.
   expect_lte(sum(m$new$sdma_source == "MHR"), sum(m$legacy$selected_method == "MHR"))
+
+  # Plotted, sDMA is a method of its own and HRM keeps its own velocity.
+  d <- plot_data(x, "velocity", methods = c("HRM", "sDMA"), sensors = "outer")
+  expect_setequal(unique(d$method), c("HRM", "sDMA"))
+  h <- hrm[hrm$sensor_position == "outer", ]
+  expect_equal(d$value[d$method == "HRM"], h$vh_wound_cm_hr)
+  expect_equal(d$value[d$method == "sDMA"], h$vh_sdma_cm_hr[!is.na(h$vh_sdma_cm_hr)])
+  # The sDMA column shows only the sDMA rows; other stages have none.
+  d <- plot_data(x, "velocity", column = "vh_sdma_cm_hr", sensors = "outer")
+  expect_true(all(is.na(d$value[d$method != "sDMA"])))
+  expect_true(all(is.na(plot_data(x, "velocity", column = "vh_raw_cm_hr",
+                                  methods = "sDMA")$value)))
+  # The velocity table itself is unchanged.
+  expect_false("sDMA" %in% velocity(x)$method)
 })
 
 test_that("sDMA checks its inputs", {

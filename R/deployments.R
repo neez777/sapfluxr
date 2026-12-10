@@ -352,7 +352,7 @@ pulse_deployments <- function(x, gap_hours, breaks) {
 #'
 #' @examples
 #' t1 <- as.POSIXct("2024-03-01 00:00", tz = "UTC") + 3600 * (0:11)
-#' t2 <- max(t1) + 72 * 3600 + 3600 * (0:11)
+#' t2 <- max(t1) + 10 * 86400 + 3600 * (0:11)  # a 10-day gap
 #' times <- c(t1, t2)
 #' vh <- data.frame(
 #'   datetime = rep(times, each = 2),
@@ -473,7 +473,7 @@ find_deployments <- function(x, gap_hours = NULL, breaks = NULL) {
 #'
 #' @examples
 #' t1 <- as.POSIXct("2024-03-01 00:00", tz = "UTC") + 3600 * (0:11)
-#' t2 <- max(t1) + 72 * 3600 + 3600 * (0:11)
+#' t2 <- max(t1) + 10 * 86400 + 3600 * (0:11)  # a 10-day gap
 #' times <- c(t1, t2)
 #' vh <- data.frame(
 #'   datetime = rep(times, each = 2),

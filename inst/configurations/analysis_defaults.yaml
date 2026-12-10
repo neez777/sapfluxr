@@ -28,10 +28,12 @@ smoothing:
   sg_window_s: 11               # smoothing window, seconds
   sg_order: 3                   # polynomial order
 
-# HRM calculation window
+# HRM calculation window (40 s of samples, end excluded)
 hrm:
   start_seconds: 60
   end_seconds: 100
+  timing: pulse_end             # pulse_end (ICT / Sap Flow Tool) or pulse_start
+  averaging: ratio_of_means     # ratio_of_means (ICT / Sap Flow Tool) or mean_of_ratios (Burgess et al. 2001)
 
 # Numerical wound model (Swanson & Whitfield 1981; Burgess et al. 2001), used
 # to derive wound coefficient tables for spacings with no published table.

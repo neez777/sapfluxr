@@ -29,12 +29,20 @@ golden_wood <- function() {
   ))
 }
 
+# Legacy HRM: the mean of the per-sample ratios over 60-100 s on a time axis
+# that put 0 s on the last pre-pulse sample. On today's axis (0 s when the
+# pulse starts) at 1 Hz that is 59-99 s from the start of the pulse.
+golden_hrm_config <- list(hrm = list(start_seconds = 59, end_seconds = 99,
+                                     timing = "pulse_start",
+                                     averaging = "mean_of_ratios"))
+
 golden_sapflow <- function(weather = FALSE) {
   sapflow(pulses = golden_stage("trim_heat_pulse"), probe = "symmetrical",
           wood = golden_wood(), tree_id = "example",
           weather = if (weather) golden_stage("vpd"),
           site = list(latitude = -31.95077, longitude = 115.85103,
-                      tz = "Australia/Perth"))
+                      tz = "Australia/Perth"),
+          config = golden_hrm_config)
 }
 
 # The legacy chain up to quality flags: four methods, then flag_quality().

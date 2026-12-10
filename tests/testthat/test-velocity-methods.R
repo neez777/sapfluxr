@@ -14,10 +14,13 @@ test_that("calc_velocity() reproduces legacy velocities for every baseline", {
     m <- match_legacy_rows(v, legacy)
     expect_false(anyNA(m$index))
     expect_equal(m$new$vh_raw_cm_hr, m$legacy$Vh_cm_hr_raw, tolerance = 1e-10)
-    for (col in c("temp_ratio", "prepulse_temp_c", "hrm_window_start_sec",
-                  "hrm_window_end_sec", "mhr_upstream_peak_sec",
+    for (col in c("temp_ratio", "prepulse_temp_c", "mhr_upstream_peak_sec",
                   "mhr_downstream_peak_sec", "tmax_peak_time_sec")) {
       expect_equal(m$new[[col]], m$legacy[[col]], tolerance = 1e-10, label = col)
+    }
+    # Same samples; the legacy axis labelled them one second later.
+    for (col in c("hrm_window_start_sec", "hrm_window_end_sec")) {
+      expect_equal(m$new[[col]] + 1, m$legacy[[col]], tolerance = 1e-10, label = col)
     }
     expect_true(all(v$baseline_method == baseline))
   }

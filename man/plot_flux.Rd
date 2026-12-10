@@ -4,7 +4,12 @@
 \alias{plot_flux}
 \title{Plot sap flux density or scaled tree sap flow}
 \usage{
-plot_flux(x, level = c("daily", "hourly", "tree", "density", "cumulative"))
+plot_flux(
+  x,
+  level = c("daily", "hourly", "tree", "density", "cumulative"),
+  methods = NULL,
+  sensors = NULL
+)
 }
 \arguments{
 \item{x}{A \code{sapflow} object with flux outputs computed via
@@ -14,6 +19,13 @@ plot_flux(x, level = c("daily", "hourly", "tree", "density", "cumulative"))
 \code{"daily"} (default), \code{"hourly"}, \code{"tree"}, \code{"density"}, or
 \code{"cumulative"} (running total of the daily totals, in litres; a day with
 no total adds nothing).}
+
+\item{methods}{Optional character vector of velocity methods to include
+(for example \code{"HRM"}, \code{"sDMA"}). \code{NULL} includes all methods.}
+
+\item{sensors}{For \code{level = "density"}, an optional character vector of
+radial sensor positions (\code{"outer"}, \code{"inner"}). \code{NULL} includes all
+positions. The other levels are whole-tree totals and ignore it.}
 }
 \value{
 A ggplot object.
@@ -39,6 +51,7 @@ x <- aggregate_flux(integrate_flux(calc_flux_density(x)))
 plot_flux(x, level = "daily")
 plot_flux(x, level = "tree")
 plot_flux(x, level = "cumulative")
+plot_flux(x, level = "density", sensors = "outer")
 }
 \seealso{
 \code{\link[=plot_data]{plot_data()}}, \code{\link[=plot_velocity]{plot_velocity()}}.

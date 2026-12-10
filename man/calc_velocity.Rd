@@ -8,6 +8,8 @@ calc_velocity(
   x,
   methods = c("HRM", "MHR"),
   baseline = NULL,
+  hrm_averaging = NULL,
+  hrm_timing = NULL,
   smoothing = NULL,
   sg_window = NULL,
   sg_order = NULL,
@@ -24,6 +26,19 @@ calc_velocity(
 \item{baseline}{Pre-pulse baseline: \code{"mean_30s"} (mean of the 30 s before
 the pulse), \code{"mean_3s"} (last 3 s) or \code{"slope_intercept"} (linear trend
 projected to the pulse). Default from the \code{baseline.method} setting.}
+
+\item{hrm_averaging}{How the HRM ratio is formed over the window:
+\code{"ratio_of_means"} (mean downstream rise over mean upstream rise, the ICT
+International / Sap Flow Tool convention) or \code{"mean_of_ratios"} (the
+ratio at each sample, averaged; Burgess et al. 2001). Default from the
+\code{hrm.averaging} setting (\code{"ratio_of_means"}). Raw traces only.}
+
+\item{hrm_timing}{Where the HRM window (\code{hrm.start_seconds} to
+\code{hrm.end_seconds}, 60 to 100 s) is counted from: \code{"pulse_end"}, the end of
+the heat pulse (ICT International / Sap Flow Tool), so it starts the
+probe's \code{heat_pulse_duration} later; or \code{"pulse_start"}, the start of the
+pulse. Default from the \code{hrm.timing} setting (\code{"pulse_end"}). Raw traces
+only.}
 
 \item{smoothing}{\code{"none"} or \code{"sg"} (Savitzky-Golay). Default from
 \code{smoothing.method}. Raw traces only.}

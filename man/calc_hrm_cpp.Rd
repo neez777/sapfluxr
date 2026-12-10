@@ -5,18 +5,25 @@
 \title{Calculate HRM (Heat Ratio Method) - C++ Implementation}
 \usage{
 calc_hrm_cpp(
-  dTratio_douo,
-  dTratio_diui,
+  deltaT_do,
+  deltaT_di,
+  deltaT_uo,
+  deltaT_ui,
   HRM_period,
   tp,
   diffusivity,
-  probe_spacing
+  probe_spacing,
+  ratio_of_means
 )
 }
 \arguments{
-\item{dTratio_douo}{Numeric vector of downstream/upstream temperature ratios (outer)}
+\item{deltaT_do}{Numeric vector of delta temperatures (downstream outer)}
 
-\item{dTratio_diui}{Numeric vector of downstream/upstream temperature ratios (inner)}
+\item{deltaT_di}{Numeric vector of delta temperatures (downstream inner)}
+
+\item{deltaT_uo}{Numeric vector of delta temperatures (upstream outer)}
+
+\item{deltaT_ui}{Numeric vector of delta temperatures (upstream inner)}
 
 \item{HRM_period}{Logical vector indicating HRM sampling window}
 
@@ -25,6 +32,10 @@ calc_hrm_cpp(
 \item{diffusivity}{Thermal diffusivity (cm2/s)}
 
 \item{probe_spacing}{Probe spacing (cm)}
+
+\item{ratio_of_means}{Logical; if TRUE, compute the ratio of mean downstream
+to mean upstream delta temperatures (ICT / Sap Flow Tool); if FALSE,
+compute the mean of per-sample ratios (Burgess et al. 2001)}
 }
 \value{
 List containing HRM results for outer and inner sensors

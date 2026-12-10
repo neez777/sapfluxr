@@ -69,6 +69,17 @@ velocity_methods <- function() {
 #' @param baseline Pre-pulse baseline: `"mean_30s"` (mean of the 30 s before
 #'   the pulse), `"mean_3s"` (last 3 s) or `"slope_intercept"` (linear trend
 #'   projected to the pulse). Default from the `baseline.method` setting.
+#' @param hrm_averaging How the HRM ratio is formed over the window:
+#'   `"ratio_of_means"` (mean downstream rise over mean upstream rise, the ICT
+#'   International / Sap Flow Tool convention) or `"mean_of_ratios"` (the
+#'   ratio at each sample, averaged; Burgess et al. 2001). Default from the
+#'   `hrm.averaging` setting (`"ratio_of_means"`). Raw traces only.
+#' @param hrm_timing Where the HRM window (`hrm.start_seconds` to
+#'   `hrm.end_seconds`, 60 to 100 s) is counted from: `"pulse_end"`, the end of
+#'   the heat pulse (ICT International / Sap Flow Tool), so it starts the
+#'   probe's `heat_pulse_duration` later; or `"pulse_start"`, the start of the
+#'   pulse. Default from the `hrm.timing` setting (`"pulse_end"`). Raw traces
+#'   only.
 #' @param smoothing `"none"` or `"sg"` (Savitzky-Golay). Default from
 #'   `smoothing.method`. Raw traces only.
 #' @param sg_window Smoothing window, s; converted to an odd number of samples
@@ -126,16 +137,30 @@ velocity_methods <- function() {
 #' x <- calc_velocity(x, k = 0.0027)
 #' velocity(x)$vh_cm_hr
 calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
+                          hrm_averaging = NULL, hrm_timing = NULL,
                           smoothing = NULL, sg_window = NULL, sg_order = NULL,
                           k = NULL, probe_spacing = NULL, fill_missing = TRUE) {
   x <- begin_step(x, "calc_velocity")
-  args <- list(methods = methods, baseline = baseline, smoothing = smoothing,
+  args <- list(methods = methods, baseline = baseline,
+               hrm_averaging = hrm_averaging, hrm_timing = hrm_timing,
+               smoothing = smoothing,
                sg_window = sg_window, sg_order = sg_order, k = k,
                probe_spacing = probe_spacing, fill_missing = fill_missing)
 
   if (identical(x$capabilities$input_type, "velocity")) {
     x <- recalc_velocity_from_ratio(x, k = k, probe_spacing = probe_spacing)
   } else {
+    hrm_averaging <- resolve_arg(hrm_averaging, x, "hrm.averaging")
+    if (!is.character(hrm_averaging) || length(hrm_averaging) != 1L ||
+        !hrm_averaging %in% c("ratio_of_means", "mean_of_ratios")) {
+      stop("`hrm_averaging` must be \"ratio_of_means\" or \"mean_of_ratios\".",
+           call. = FALSE)
+    }
+    hrm_timing <- resolve_arg(hrm_timing, x, "hrm.timing")
+    if (!is.character(hrm_timing) || length(hrm_timing) != 1L ||
+        !hrm_timing %in% c("pulse_end", "pulse_start")) {
+      stop("`hrm_timing` must be \"pulse_end\" or \"pulse_start\".", call. = FALSE)
+    }
     smoothing <- resolve_arg(smoothing, x, "smoothing.method")
     if (!smoothing %in% c("none", "sg")) {
       stop("`smoothing` must be \"none\" or \"sg\".", call. = FALSE)
@@ -146,7 +171,9 @@ calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
     }
     x <- calc_velocity_from_pulses(x, methods = methods, baseline = baseline,
                                    k = k, probe_spacing = probe_spacing,
-                                   fill_missing = fill_missing, sg = sg)
+                                   fill_missing = fill_missing, sg = sg,
+                                   hrm_averaging = hrm_averaging,
+                                   hrm_timing = hrm_timing)
   }
 
   x <- record_step(x, "calc_velocity", args = args)
@@ -189,7 +216,37 @@ velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
   }
 
   list(k = k, probe_spacing = probe_spacing,
-       heat_pulse_duration = (if (!is.null(probe)) probe$heat_pulse_duration) %||% 2)
+       heat_pulse_duration = (if (!is.null(probe)) probe$heat_pulse_duration) %||%
+         x$tree$device$heat_pulse_duration %||% 2)
+}
+
+#' Shift of the HRM window from the start of the heat pulse
+#'
+#' @param x A `sapflow` object.
+#' @return Seconds: the heat pulse duration when the window is counted from
+#'   the end of the pulse, otherwise 0.
+#' @keywords internal
+#' @noRd
+hrm_window_offset <- function(x) {
+  vp <- x$tree$velocity_parameters
+  timing <- vp$hrm_timing %||% config_value(x, "hrm.timing", default = "pulse_end")
+  if (!identical(timing, "pulse_end")) return(0)
+  heat_pulse_duration_s(x)
+}
+
+#' Heat pulse duration of an analysis
+#'
+#' The duration `calc_velocity()` used, else the probe's, else the one the
+#' logger file recorded, else 2 s, as in `velocity_parameters()`.
+#'
+#' @param x A `sapflow` object.
+#' @return Duration in seconds.
+#' @keywords internal
+#' @noRd
+heat_pulse_duration_s <- function(x) {
+  x$tree$velocity_parameters$heat_pulse_duration %||%
+    x$tree$probe$heat_pulse_duration %||%
+    x$tree$device$heat_pulse_duration %||% 2
 }
 
 #' Calculate velocities from raw temperature traces
@@ -199,7 +256,9 @@ velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
 #' @keywords internal
 #' @noRd
 calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
-                                      fill_missing, sg = NULL) {
+                                      fill_missing, sg = NULL,
+                                      hrm_averaging = "ratio_of_means",
+                                      hrm_timing = "pulse_end") {
   bad <- setdiff(methods, velocity_methods())
   if (length(bad) > 0 || length(methods) == 0) {
     stop("Unknown or unsupported method(s): ", paste(bad, collapse = ", "),
@@ -220,6 +279,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
     tp_1 = vp$heat_pulse_duration, L = 0.5, H = 0.8,
     HRM_start = config_value(x, "hrm.start_seconds"),
     HRM_end = config_value(x, "hrm.end_seconds"),
+    HRM_averaging = hrm_averaging, HRM_timing = hrm_timing,
     pre_pulse = config_value(x, "pulse.pre_pulse_seconds")
   )
 
@@ -329,7 +389,9 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
   x <- refresh_flags(x)
   x <- set_vh_raw_signature(x)
   x$capabilities$methods <- methods
-  x$tree$velocity_parameters <- c(vp, list(baseline = baseline, sg = sg))
+  x$tree$velocity_parameters <- c(vp, list(baseline = baseline, sg = sg,
+                                           hrm_averaging = hrm_averaging,
+                                           hrm_timing = hrm_timing))
   x$tree$pulse_gaps <- gap_report
 
   x <- flag_velocity_calculation(x, missing_keys = placeholder)

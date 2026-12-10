@@ -116,18 +116,23 @@ detect_rate_of_change_outliers_cpp <- function(vh_values, max_change = 4.0) {
 
 #' Calculate HRM (Heat Ratio Method) - C++ Implementation
 #'
-#' @param dTratio_douo Numeric vector of downstream/upstream temperature ratios (outer)
-#' @param dTratio_diui Numeric vector of downstream/upstream temperature ratios (inner)
+#' @param deltaT_do Numeric vector of delta temperatures (downstream outer)
+#' @param deltaT_di Numeric vector of delta temperatures (downstream inner)
+#' @param deltaT_uo Numeric vector of delta temperatures (upstream outer)
+#' @param deltaT_ui Numeric vector of delta temperatures (upstream inner)
 #' @param HRM_period Logical vector indicating HRM sampling window
 #' @param tp Numeric vector of time after pulse (seconds)
 #' @param diffusivity Thermal diffusivity (cm2/s)
 #' @param probe_spacing Probe spacing (cm)
+#' @param ratio_of_means Logical; if TRUE, compute the ratio of mean downstream
+#'   to mean upstream delta temperatures (ICT / Sap Flow Tool); if FALSE,
+#'   compute the mean of per-sample ratios (Burgess et al. 2001)
 #'
 #' @return List containing HRM results for outer and inner sensors
 #'
 #' @keywords internal
-calc_hrm_cpp <- function(dTratio_douo, dTratio_diui, HRM_period, tp, diffusivity, probe_spacing) {
-    .Call(`_sapfluxr_calc_hrm_cpp`, dTratio_douo, dTratio_diui, HRM_period, tp, diffusivity, probe_spacing)
+calc_hrm_cpp <- function(deltaT_do, deltaT_di, deltaT_uo, deltaT_ui, HRM_period, tp, diffusivity, probe_spacing, ratio_of_means) {
+    .Call(`_sapfluxr_calc_hrm_cpp`, deltaT_do, deltaT_di, deltaT_uo, deltaT_ui, HRM_period, tp, diffusivity, probe_spacing, ratio_of_means)
 }
 
 #' Calculate MHR (Maximum Heat Ratio) - C++ Implementation

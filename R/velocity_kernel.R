@@ -3,7 +3,9 @@
 #'
 #' @param pulse_data Pre-filtered data frame for this pulse
 #' @param pulse_id ID of pulse to process
-#' @param parameters List of parameters
+#' @param parameters List of parameters (`diffusivity`, `probe_spacing`, `L`,
+#'   `H`, `tp_1`, `HRM_start`, `HRM_end`, `pre_pulse`, and optionally
+#'   `HRM_averaging` and `HRM_timing`)
 #' @param methods Character vector of methods
 #' @param baseline_method Pre-pulse baseline method.
 #' @return Data frame with results for this pulse
@@ -33,6 +35,8 @@ calc_vh_single_pulse <- function(pulse_data, pulse_id, parameters, methods,
   HRM_start <- parameters$HRM_start
   HRM_end <- parameters$HRM_end
   pre_pulse <- parameters$pre_pulse
+  HRM_averaging <- parameters$HRM_averaging %||% "ratio_of_means"
+  HRM_timing <- parameters$HRM_timing %||% "pulse_end"
 
   # Detect sampling interval from timestamps
   sampling_interval <- 1.0
@@ -73,21 +77,26 @@ calc_vh_single_pulse <- function(pulse_data, pulse_id, parameters, methods,
   deltaT_di <- preprocessed$deltaT_di
   deltaT_uo <- preprocessed$deltaT_uo
   deltaT_ui <- preprocessed$deltaT_ui
-  dTratio_douo <- preprocessed$dTratio_douo
-  dTratio_diui <- preprocessed$dTratio_diui
   peak_info <- preprocessed$peak_info
 
-  # Calculate time after heat pulse in seconds (row index * sampling_interval)
-  tp <- pmax((1:nrow(pulse_data) - pre_pulse_rows) * sampling_interval, 0)
-  HRM_period <- tp >= HRM_start & tp < HRM_end
+  # Time since the heat pulse started, s: pre-pulse samples are negative and
+  # the first sample after the pre-pulse period is 0, as in the C++ peak
+  # times. The HRM window is counted from the end of the pulse ("pulse_end",
+  # ICT International / Sap Flow Tool) or its start ("pulse_start"). Half a
+  # sample of slack picks the nearest samples when the interval is inexact.
+  tp <- (seq_len(nrow(pulse_data)) - 1L - pre_pulse_rows) * sampling_interval
+  offset <- if (identical(HRM_timing, "pulse_end")) tp_1 else 0
+  HRM_period <- tp >= HRM_start + offset - sampling_interval / 2 &
+    tp < HRM_end + offset - sampling_interval / 2
 
   # Initialize results
   method_results <- list()
 
   # Heat Ratio Method (HRM) - Use C++ implementation
   if ("HRM" %in% methods) {
-    hrm_results <- calc_hrm_cpp(dTratio_douo, dTratio_diui, HRM_period, tp,
-                                diffusivity, probe_spacing)
+    hrm_results <- calc_hrm_cpp(deltaT_do, deltaT_di, deltaT_uo, deltaT_ui,
+                                HRM_period, tp, diffusivity, probe_spacing,
+                                identical(HRM_averaging, "ratio_of_means"))
     method_results[["HRM"]] <- hrm_results
   }
 

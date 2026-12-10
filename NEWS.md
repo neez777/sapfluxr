@@ -49,7 +49,14 @@ for scripts written against it. The table at the end of this entry maps every
   any CSV of temperatures once you map its columns with `col_map`. It also
   reads the binary `.bin` files that SFM1 loggers store and Sap Flow Tool
   opens (`format = "sfm_bin"`, found automatically), keeping each pulse's
-  logger serial.
+  logger serial. Each pulse's block header goes into the diagnostics: the
+  battery and external supply voltages (R1-5 and R1-6 files) and, for R1-6,
+  the heat pulse duration, battery temperature and external supply current.
+* A heat pulse duration recorded by the logger (SFM1 R1-6 `.bin` files) is
+  used in place of a probe preset's value, with a message when they differ.
+  It sets the start of the HRM window and the Tmax (Kluitenberg) and Tmax
+  spacing calculations. A probe settings file or `ProbeConfiguration` you
+  supply keeps its own value.
 * `read_velocity()` reads velocities a logger has already calculated:
   * ICT SFM1 exports, read whole with each row's logger serial;
   * Implexx and Edaphic Campbell TOA5 files, with one table per probe. HRM
@@ -114,6 +121,8 @@ for scripts written against it. The table at the end of this entry maps every
   profile that rises from zero at the cambium and falls to zero at the
   heartwood, holding the same area as the ring levels.
   `plot_data()` returns the data behind each.
+* `plot_corrections()` takes `stages`, to show only some correction stages,
+  and `plot_flux()` takes `methods`, and `sensors` for sap flux density.
 * `correct_spacing(math = "tmax_geometry")` estimates needle positions from
   zero-flow peak times and an independent k (Forster 2020).
 * `estimate_from_tmax()` gives thermal diffusivity for a known spacing, or the
@@ -137,6 +146,25 @@ for scripts written against it. The table at the end of this entry maps every
 
 ## Results that differ from the previous release
 
+* **HRM now follows ICT International and Sap Flow Tool by default.** Two
+  new `calc_velocity()` arguments (settings `hrm.averaging` and `hrm.timing`)
+  choose the convention:
+  * `hrm_averaging = "ratio_of_means"` (default) takes the ratio of the mean
+    downstream and upstream rises over the window. `"mean_of_ratios"` is the
+    0.9.3 behaviour (Burgess et al. 2001): the ratio at each sample, averaged.
+  * `hrm_timing = "pulse_end"` (default) counts the 60-100 s window from the
+    end of the heat pulse, so it starts the probe's `heat_pulse_duration`
+    later. `"pulse_start"` counts it from the start.
+
+  The default reproduces Sap Flow Tool 1.6.0's uncorrected velocities on an
+  SFM1 record to rounding error, given the logger's 3 s pulse. 0.9.3 velocities
+  were 1-2% higher there, with occasional larger errors on single pulses where
+  the upstream rise was small.
+* **The HRM window and pulse-trace time axis are one sample later.** 0.9.3
+  labelled the last pre-pulse sample 0 s. Time is now counted from the first
+  sample after the pre-pulse period, when the pulse starts, as the MHR and Tmax
+  peak times always were. `hrm_window_start_sec` and the pulse plots shift by
+  one sampling interval.
 * **sDMA switching.** Because the Peclet number now comes from the velocity
   before wound correction, sDMA switches far less often. On the bundled
   example no pulse switches; in 0.9.3, 21% of rows switched to the

@@ -18,8 +18,9 @@ A ggplot object.
 \description{
 Displays the temperature rise (degrees C) above the pre-pulse baseline for
 the downstream and upstream thermistors at the outer and inner radial
-positions. The heat pulse is marked at 0 s and the pre-pulse baseline
-period is shaded. After \code{\link[=calc_velocity]{calc_velocity()}} the Heat Ratio Method (HRM)
+positions. The pre-pulse baseline period is shaded grey and the heat pulse
+light red, from 0 s for the pulse duration (the probe's, or the one the
+logger file recorded). After \code{\link[=calc_velocity]{calc_velocity()}} the Heat Ratio Method (HRM)
 averaging window is shaded too, and the peak rise on each thermistor is
 marked: the downstream peak, used by MHR and Tmax, and the upstream peak,
 used by MHR. With Savitzky-Golay smoothing, the peaks of the smoothed

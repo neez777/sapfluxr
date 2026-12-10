@@ -27,50 +27,129 @@ inline void find_max_and_idx(const NumericVector& vec, double& max_val, int& max
   }
 }
 
+// Helper function to compute HRM velocity and temperature ratio for one sensor pair
+static void calc_hrm_pair(const NumericVector& deltaT_down,
+                          const NumericVector& deltaT_up,
+                          const std::vector<int>& hrm_indices,
+                          double diffusivity,
+                          double probe_spacing,
+                          bool ratio_of_means,
+                          double& vh_out,
+                          double& ratio_out) {
+  vh_out = NA_REAL;
+  ratio_out = NA_REAL;
+  double ratio = NA_REAL;
+
+  if (ratio_of_means) {
+    double sum_down = 0.0;
+    double sum_up = 0.0;
+    int count = 0;
+
+    for (int idx : hrm_indices) {
+      double d = deltaT_down[idx];
+      double u = deltaT_up[idx];
+      if (!NumericVector::is_na(d) && std::isfinite(d) &&
+          !NumericVector::is_na(u) && std::isfinite(u)) {
+        sum_down += d;
+        sum_up += u;
+        count++;
+      }
+    }
+
+    if (count > 0) {
+      double mean_down = sum_down / count;
+      double mean_up = sum_up / count;
+      if (mean_up != 0.0) {
+        double r = mean_down / mean_up;
+        if (std::isfinite(r)) {
+          ratio = r;
+        }
+      }
+    }
+  } else {
+    double sum_ratio = 0.0;
+    int count = 0;
+
+    for (int idx : hrm_indices) {
+      double d = deltaT_down[idx];
+      double u = deltaT_up[idx];
+      if (!NumericVector::is_na(d) && std::isfinite(d) &&
+          !NumericVector::is_na(u) && std::isfinite(u) &&
+          u != 0.0) {
+        double r = d / u;
+        if (std::isfinite(r) && r > 0.0) {
+          sum_ratio += r;
+          count++;
+        }
+      }
+    }
+
+    if (count > 0) {
+      double r = sum_ratio / count;
+      if (std::isfinite(r)) {
+        ratio = r;
+      }
+    }
+  }
+
+  ratio_out = ratio;
+  if (!NumericVector::is_na(ratio) && std::isfinite(ratio) && ratio > 0.0) {
+    vh_out = diffusivity / probe_spacing * std::log(ratio) * 3600.0;
+  }
+}
+
 //' Calculate HRM (Heat Ratio Method) - C++ Implementation
 //'
-//' @param dTratio_douo Numeric vector of downstream/upstream temperature ratios (outer)
-//' @param dTratio_diui Numeric vector of downstream/upstream temperature ratios (inner)
+//' @param deltaT_do Numeric vector of delta temperatures (downstream outer)
+//' @param deltaT_di Numeric vector of delta temperatures (downstream inner)
+//' @param deltaT_uo Numeric vector of delta temperatures (upstream outer)
+//' @param deltaT_ui Numeric vector of delta temperatures (upstream inner)
 //' @param HRM_period Logical vector indicating HRM sampling window
 //' @param tp Numeric vector of time after pulse (seconds)
 //' @param diffusivity Thermal diffusivity (cm2/s)
 //' @param probe_spacing Probe spacing (cm)
+//' @param ratio_of_means Logical; if TRUE, compute the ratio of mean downstream
+//'   to mean upstream delta temperatures (ICT / Sap Flow Tool); if FALSE,
+//'   compute the mean of per-sample ratios (Burgess et al. 2001)
 //'
 //' @return List containing HRM results for outer and inner sensors
 //'
 //' @keywords internal
 // [[Rcpp::export]]
-List calc_hrm_cpp(NumericVector dTratio_douo,
-                  NumericVector dTratio_diui,
+List calc_hrm_cpp(NumericVector deltaT_do,
+                  NumericVector deltaT_di,
+                  NumericVector deltaT_uo,
+                  NumericVector deltaT_ui,
                   LogicalVector HRM_period,
                   NumericVector tp,
                   double diffusivity,
-                  double probe_spacing) {
+                  double probe_spacing,
+                  bool ratio_of_means) {
 
-  int n = dTratio_douo.size();
+  int n = deltaT_do.size();
 
   // Find HRM period indices
   std::vector<int> hrm_indices;
   for (int i = 0; i < n; i++) {
-    if (HRM_period[i]) {
+    if (!LogicalVector::is_na(HRM_period[i]) && HRM_period[i]) {
       hrm_indices.push_back(i);
     }
   }
 
-  // Initialize return values
+  // Initialise return values
   double Vho_HRM = NA_REAL;
   double Vhi_HRM = NA_REAL;
-  double dTratio_HRM_douo_mean = NA_REAL;
-  double dTratio_HRM_diui_mean = NA_REAL;
+  double temp_ratio_outer = NA_REAL;
+  double temp_ratio_inner = NA_REAL;
   double window_start = NA_REAL;
   double window_end = NA_REAL;
 
-  if (hrm_indices.size() == 0) {
+  if (hrm_indices.empty()) {
     return List::create(
       Named("outer") = Vho_HRM,
       Named("inner") = Vhi_HRM,
-      Named("temp_ratio_outer") = dTratio_HRM_douo_mean,
-      Named("temp_ratio_inner") = dTratio_HRM_diui_mean,
+      Named("temp_ratio_outer") = temp_ratio_outer,
+      Named("temp_ratio_inner") = temp_ratio_inner,
       Named("window_start_outer") = window_start,
       Named("window_end_outer") = window_end,
       Named("window_start_inner") = window_start,
@@ -81,57 +160,20 @@ List calc_hrm_cpp(NumericVector dTratio_douo,
   }
 
   // Get window boundaries in seconds
-  int window_start_idx = hrm_indices[0];
-  int window_end_idx = hrm_indices[hrm_indices.size() - 1];
-  window_start = tp[window_start_idx];
-  window_end = tp[window_end_idx];
+  window_start = tp[hrm_indices.front()];
+  window_end = tp[hrm_indices.back()];
 
-  // Calculate means for outer sensors
-  double sum_outer = 0.0;
-  int count_outer = 0;
-  for (int idx : hrm_indices) {
-    if (!NumericVector::is_na(dTratio_douo[idx]) &&
-        std::isfinite(dTratio_douo[idx]) &&
-        dTratio_douo[idx] > 0) {
-      sum_outer += dTratio_douo[idx];
-      count_outer++;
-    }
-  }
-
-  if (count_outer > 0) {
-    dTratio_HRM_douo_mean = sum_outer / count_outer;
-  }
-
-  // Calculate means for inner sensors
-  double sum_inner = 0.0;
-  int count_inner = 0;
-  for (int idx : hrm_indices) {
-    if (!NumericVector::is_na(dTratio_diui[idx]) &&
-        std::isfinite(dTratio_diui[idx]) &&
-        dTratio_diui[idx] > 0) {
-      sum_inner += dTratio_diui[idx];
-      count_inner++;
-    }
-  }
-
-  if (count_inner > 0) {
-    dTratio_HRM_diui_mean = sum_inner / count_inner;
-  }
-
-  // Calculate velocities
-  if (!NumericVector::is_na(dTratio_HRM_douo_mean) && dTratio_HRM_douo_mean > 0) {
-    Vho_HRM = diffusivity / probe_spacing * std::log(dTratio_HRM_douo_mean) * 3600.0;
-  }
-
-  if (!NumericVector::is_na(dTratio_HRM_diui_mean) && dTratio_HRM_diui_mean > 0) {
-    Vhi_HRM = diffusivity / probe_spacing * std::log(dTratio_HRM_diui_mean) * 3600.0;
-  }
+  // Calculate HRM for outer and inner sensor pairs
+  calc_hrm_pair(deltaT_do, deltaT_uo, hrm_indices, diffusivity, probe_spacing,
+                ratio_of_means, Vho_HRM, temp_ratio_outer);
+  calc_hrm_pair(deltaT_di, deltaT_ui, hrm_indices, diffusivity, probe_spacing,
+                ratio_of_means, Vhi_HRM, temp_ratio_inner);
 
   return List::create(
     Named("outer") = Vho_HRM,
     Named("inner") = Vhi_HRM,
-    Named("temp_ratio_outer") = dTratio_HRM_douo_mean,
-    Named("temp_ratio_inner") = dTratio_HRM_diui_mean,
+    Named("temp_ratio_outer") = temp_ratio_outer,
+    Named("temp_ratio_inner") = temp_ratio_inner,
     Named("window_start_outer") = window_start,
     Named("window_end_outer") = window_end,
     Named("window_start_inner") = window_start,

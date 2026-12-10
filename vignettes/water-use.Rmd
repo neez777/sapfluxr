@@ -59,10 +59,24 @@ flux(x, "density")
 ## Tree water use
 
 The wood file holds the stem measurements: diameter, bark and sapwood depth.
-`integrate_flux()` divides the sapwood into rings, one per sensor depth, and
-assumes flow falls off linearly towards the heartwood beyond the inner sensor
-(`method = "linear_decay"`). Use `"constant_velocity"` to assume the inner
-sensor's velocity continues to the heartwood.
+`integrate_flux()` divides the sapwood into rings, one per sensor depth in the
+sapwood. Neighbouring rings meet halfway between their sensors. A sensor only
+measures the wood close to it, so the deepest ring ends 0.5 cm beyond the
+deepest sensor in the sapwood. Sapwood deeper than that is not measured, and an
+assumption has to fill it:
+
+* `method = "linear_decay"` (the default) assumes flow falls off linearly
+  towards the heartwood, from the deepest sensor's velocity to zero. Sap
+  velocity usually declines with depth, so this avoids crediting unmeasured
+  wood with the full velocity.
+* `method = "constant_velocity"` assumes the deepest sensor's velocity
+  continues to the heartwood. Sap Flow Tool does this, so use it to compare totals with
+  Sap Flow Tool.
+
+The two give the same flow where the sensors reach the whole sapwood. Where
+they do not, `"constant_velocity"` gives more, by an amount that grows with
+the share of sapwood beyond the sensors' reach. Choose the one that suits the
+species, and report it.
 
 ```{r integrate}
 x <- integrate_flux(x)

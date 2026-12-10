@@ -1183,9 +1183,10 @@ read_sfm_bin <- function(path) {
       description2 = desc2, serial2 = serial2,
       stringsAsFactors = FALSE
     )
-    # R1-5 and R1-6 headers carry extra floats, kept as header_value_1,
-    # header_value_2, ... For R1-5 these are the battery and external supply
-    # voltages (read_sfm_bin_format() labels them); R1-6's are not known.
+    # R1-5 and R1-6 headers carry extra floats, kept as header_value_1, ...
+    # R1-5: battery and external supply voltages. R1-6: battery and external
+    # supply voltages, heat pulse duration (s), battery temperature (deg C)
+    # and external supply current (mA). read_sfm_bin_format() labels them.
     for (i in seq_along(extras)) meta[[paste0("header_value_", i)]] <- extras[i]
 
     list(
@@ -1251,10 +1252,11 @@ read_sfm_bin <- function(path) {
 #' @param show_progress Show progress updates.
 #' @param ... Unused.
 #' @return A list with `diagnostics` (one row per pulse, with the block's
-#'   `logger_serial`; for R1-5 files also `batt_volt` and `external_volt`
-#'   from the block header), `measurements` and
-#'   `device` (serial, description, revision, sample rate and the per-block
-#'   header table).
+#'   `logger_serial`; for R1-5 files also `batt_volt` and `external_volt`;
+#'   for R1-6 files also `batt_volt`, `external_volt`,
+#'   `heat_pulse_duration_s`, `battery_temp_c` and `external_current_ma`),
+#'   `measurements` and `device` (serial, description, revision, sample rate,
+#'   `heat_pulse_duration` when recorded, and the per-block header table).
 #' @keywords internal
 #' @noRd
 read_sfm_bin_format <- function(file_path, show_progress, ...) {
@@ -1279,12 +1281,34 @@ read_sfm_bin_format <- function(file_path, show_progress, ...) {
   diagnostics$logger_serial <- ifelse(is.na(serial) | !nzchar(serial), NA_character_, serial)
   # R1-5 headers carry two supply voltages before the sample rate: the
   # internal battery (about 4.1 V, a single lithium cell) and the external or
-  # solar supply (about 13.5 V). They match the JSON exports' bv and ev.
-  # R1-6 has five header values whose meaning is not known, so they stay in
-  # device$blocks only.
+  # solar supply (about 13.5 V). R1-6 headers carry five 32-bit floats: those
+  # two voltages, the heat pulse duration (s), battery temperature (deg C) and
+  # external supply current (mA).
+  heat_pulse_duration <- NULL
   if (identical(raw$revision, "R1-5")) {
     diagnostics$batt_volt <- blocks$header_value_1
     diagnostics$external_volt <- blocks$header_value_2
+  } else if (identical(raw$revision, "R1-6")) {
+    diagnostics$batt_volt <- signif(blocks$header_value_1, 6)
+    diagnostics$external_volt <- signif(blocks$header_value_2, 6)
+    diagnostics$heat_pulse_duration_s <- signif(blocks$header_value_3, 6)
+    diagnostics$battery_temp_c <- signif(blocks$header_value_4, 6)
+    diagnostics$external_current_ma <- signif(blocks$header_value_5, 6)
+
+    dur <- diagnostics$heat_pulse_duration_s
+    dur <- dur[is.finite(dur)]
+    if (length(dur) > 0L) {
+      dur_range <- range(dur)
+      if (dur_range[2] - dur_range[1] <= 1e-6) {
+        heat_pulse_duration <- dur[1]
+      } else {
+        heat_pulse_duration <- stats::median(dur)
+        warning(sprintf(
+          "Heat pulse duration in '%s' varies across blocks (%g to %g s); using the median (%g s).",
+          basename(file_path), dur_range[1], dur_range[2], heat_pulse_duration
+        ), call. = FALSE)
+      }
+    }
   }
 
   first_non_empty <- function(x) {
@@ -1301,6 +1325,9 @@ read_sfm_bin_format <- function(file_path, show_progress, ...) {
     skipped_blocks = raw$skipped_blocks,
     blocks = blocks
   )
+  if (!is.null(heat_pulse_duration)) {
+    device$heat_pulse_duration <- heat_pulse_duration
+  }
 
   if (show_progress) {
     show_message(sprintf("  Read %s pulses (revision %s, serial %s)\n",
