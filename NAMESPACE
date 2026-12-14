@@ -61,62 +61,76 @@ export(velocity)
 export(write_script)
 importFrom(R6,R6Class)
 importFrom(Rcpp,sourceCpp)
-importFrom(dplyr,"%>%")
-importFrom(dplyr,bind_rows)
-importFrom(dplyr,case_when)
-importFrom(dplyr,filter)
-importFrom(dplyr,group_by)
-importFrom(dplyr,left_join)
-importFrom(dplyr,mutate)
-importFrom(dplyr,select)
-importFrom(dplyr,slice)
-importFrom(dplyr,summarise)
-importFrom(dplyr,ungroup)
-importFrom(grDevices,adjustcolor)
-importFrom(grDevices,col2rgb)
-importFrom(grDevices,dev.off)
-importFrom(grDevices,hcl)
-importFrom(grDevices,pdf)
-importFrom(grDevices,png)
-importFrom(grDevices,rgb)
-importFrom(graphics,abline)
-importFrom(graphics,axis)
-importFrom(graphics,axis.POSIXct)
-importFrom(graphics,box)
-importFrom(graphics,grid)
-importFrom(graphics,legend)
-importFrom(graphics,lines)
-importFrom(graphics,mtext)
-importFrom(graphics,par)
-importFrom(graphics,plot)
-importFrom(graphics,points)
-importFrom(graphics,polygon)
-importFrom(graphics,rect)
-importFrom(graphics,text)
-importFrom(graphics,title)
-importFrom(methods,is)
-importFrom(methods,new)
+importFrom(dplyr,
+  "%>%",
+  bind_rows,
+  case_when,
+  filter,
+  group_by,
+  left_join,
+  mutate,
+  select,
+  slice,
+  summarise,
+  ungroup
+)
+importFrom(grDevices,
+  adjustcolor,
+  col2rgb,
+  dev.off,
+  hcl,
+  pdf,
+  png,
+  rgb
+)
+importFrom(graphics,
+  abline,
+  axis,
+  axis.POSIXct,
+  box,
+  grid,
+  legend,
+  lines,
+  mtext,
+  par,
+  plot,
+  points,
+  polygon,
+  rect,
+  text,
+  title
+)
+importFrom(methods,
+  is,
+  new
+)
 importFrom(progressr,progressor)
-importFrom(stats,approx)
-importFrom(stats,as.formula)
-importFrom(stats,ave)
-importFrom(stats,coef)
-importFrom(stats,complete.cases)
-importFrom(stats,cor)
-importFrom(stats,fitted)
-importFrom(stats,lm)
-importFrom(stats,median)
-importFrom(stats,predict)
-importFrom(stats,quantile)
-importFrom(stats,residuals)
-importFrom(stats,runif)
-importFrom(stats,sd)
-importFrom(stats,setNames)
-importFrom(tools,file_path_sans_ext)
-importFrom(tools,showNonASCIIfile)
-importFrom(utils,head)
-importFrom(utils,modifyList)
-importFrom(utils,packageVersion)
-importFrom(utils,read.csv)
-importFrom(utils,write.csv)
+importFrom(stats,
+  approx,
+  as.formula,
+  ave,
+  coef,
+  complete.cases,
+  cor,
+  fitted,
+  lm,
+  median,
+  predict,
+  quantile,
+  residuals,
+  runif,
+  sd,
+  setNames
+)
+importFrom(tools,
+  file_path_sans_ext,
+  showNonASCIIfile
+)
+importFrom(utils,
+  head,
+  modifyList,
+  packageVersion,
+  read.csv,
+  write.csv
+)
 useDynLib(sapfluxr, .registration = TRUE)

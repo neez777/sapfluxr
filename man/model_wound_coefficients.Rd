@@ -67,7 +67,7 @@ The model is slow. At the default settings one run takes about 12 s on one
 core, and a table takes (number of wound widths) x 9 runs: about 50
 minutes on one core for the default 28 wound widths with 1.3 mm needles.
 Use \code{cores} to run in parallel, and save the result (for example with
-\code{\link[utils:write.table]{utils::write.csv()}}) so it only has to be made once.
+\code{\link[utils:write.csv]{utils::write.csv()}}) so it only has to be made once.
 }
 \examples{
 \donttest{

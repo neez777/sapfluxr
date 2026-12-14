@@ -8,60 +8,61 @@ R6 class for representing probe configurations with validation
 and method compatibility checking.
 }
 \section{Public fields}{
-\if{html}{\out{<div class="r6-fields">}}
-\describe{
-\item{\code{config_name}}{Configuration name}
+  \if{html}{\out{<div class="r6-fields">}}
+  \describe{
+    \item{\code{config_name}}{Configuration name}
 
-\item{\code{config_type}}{Type of configuration}
+    \item{\code{config_type}}{Type of configuration}
 
-\item{\code{heater_position}}{Position of heater element (typically 0)}
+    \item{\code{heater_position}}{Position of heater element (typically 0)}
 
-\item{\code{sensor_positions}}{Named list of sensor positions relative to heater}
+    \item{\code{sensor_positions}}{Named list of sensor positions relative to heater}
 
-\item{\code{probe_diameter}}{Probe diameter in mm}
+    \item{\code{probe_diameter}}{Probe diameter in mm}
 
-\item{\code{heat_pulse_duration}}{Heat pulse duration in seconds}
+    \item{\code{heat_pulse_duration}}{Heat pulse duration in seconds}
 
-\item{\code{thermal_diffusivity}}{Thermal diffusivity (cm^2/s), NULL if estimated}
+    \item{\code{thermal_diffusivity}}{Thermal diffusivity (cm^2/s), NULL if estimated}
 
-\item{\code{compatible_methods}}{List of compatible calculation methods}
+    \item{\code{compatible_methods}}{List of compatible calculation methods}
 
-\item{\code{method_priorities}}{Priority ranking of methods for this configuration}
+    \item{\code{method_priorities}}{Priority ranking of methods for this configuration}
 
-\item{\code{required_parameters}}{List of required parameters for each method}
+    \item{\code{required_parameters}}{List of required parameters for each method}
 
-\item{\code{yaml_source}}{Path to source YAML file (if loaded from file)}
+    \item{\code{yaml_source}}{Path to source YAML file (if loaded from file)}
 
-\item{\code{yaml_data}}{Raw YAML data (if loaded from file)}
-}
-\if{html}{\out{</div>}}
+    \item{\code{yaml_data}}{Raw YAML data (if loaded from file)}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Active bindings}{
-\if{html}{\out{<div class="r6-active-bindings">}}
-\describe{
-\item{\code{probe_spacing}}{Probe spacing in cm (distance from heater to thermistor)}
-}
-\if{html}{\out{</div>}}
+  \if{html}{\out{<div class="r6-active-bindings">}}
+  \describe{
+    \item{\code{probe_spacing}}{Probe spacing in cm (distance from heater to thermistor)}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
-\itemize{
-\item \href{#method-ProbeConfiguration-new}{\code{ProbeConfiguration$new()}}
-\item \href{#method-ProbeConfiguration-validate}{\code{ProbeConfiguration$validate()}}
-\item \href{#method-ProbeConfiguration-is_method_compatible}{\code{ProbeConfiguration$is_method_compatible()}}
-\item \href{#method-ProbeConfiguration-get_recommended_methods}{\code{ProbeConfiguration$get_recommended_methods()}}
-\item \href{#method-ProbeConfiguration-get_method_parameters}{\code{ProbeConfiguration$get_method_parameters()}}
-\item \href{#method-ProbeConfiguration-print}{\code{ProbeConfiguration$print()}}
-\item \href{#method-ProbeConfiguration-clone}{\code{ProbeConfiguration$clone()}}
-}
+  \itemize{
+    \item \href{#method-ProbeConfiguration-initialize}{\code{ProbeConfiguration$new()}}
+    \item \href{#method-ProbeConfiguration-validate}{\code{ProbeConfiguration$validate()}}
+    \item \href{#method-ProbeConfiguration-is_method_compatible}{\code{ProbeConfiguration$is_method_compatible()}}
+    \item \href{#method-ProbeConfiguration-get_recommended_methods}{\code{ProbeConfiguration$get_recommended_methods()}}
+    \item \href{#method-ProbeConfiguration-get_method_parameters}{\code{ProbeConfiguration$get_method_parameters()}}
+    \item \href{#method-ProbeConfiguration-print}{\code{ProbeConfiguration$print()}}
+    \item \href{#method-ProbeConfiguration-clone}{\code{ProbeConfiguration$clone()}}
+  }
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-ProbeConfiguration-new"></a>}}
-\if{latex}{\out{\hypertarget{method-ProbeConfiguration-new}{}}}
-\subsection{Method \code{new()}}{
-Initialize a new ProbeConfiguration
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$new(
+\if{html}{\out{<a id="method-ProbeConfiguration-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-ProbeConfiguration-initialize}{}}}
+\subsection{\code{ProbeConfiguration$new()}}{
+  Initialize a new ProbeConfiguration
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$new(
   config_name,
   config_type,
   heater_position = 0,
@@ -74,137 +75,139 @@ Initialize a new ProbeConfiguration
   required_parameters = list(),
   yaml_source = NULL,
   yaml_data = NULL
-)}\if{html}{\out{</div>}}
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{config_name}}{Name of the configuration}
+      \item{\code{config_type}}{Type of configuration}
+      \item{\code{heater_position}}{Position of heater (typically 0)}
+      \item{\code{sensor_positions}}{Named list of sensor positions}
+      \item{\code{probe_diameter}}{Probe diameter in mm}
+      \item{\code{heat_pulse_duration}}{Heat pulse duration in seconds}
+      \item{\code{thermal_diffusivity}}{Thermal diffusivity (cm^2/s)}
+      \item{\code{compatible_methods}}{Compatible calculation methods}
+      \item{\code{method_priorities}}{Priority ranking of methods (optional)}
+      \item{\code{required_parameters}}{Required parameters for each method (optional)}
+      \item{\code{yaml_source}}{Path to source YAML file (optional)}
+      \item{\code{yaml_data}}{Raw YAML data (optional)}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{config_name}}{Name of the configuration}
-
-\item{\code{config_type}}{Type of configuration}
-
-\item{\code{heater_position}}{Position of heater (typically 0)}
-
-\item{\code{sensor_positions}}{Named list of sensor positions}
-
-\item{\code{probe_diameter}}{Probe diameter in mm}
-
-\item{\code{heat_pulse_duration}}{Heat pulse duration in seconds}
-
-\item{\code{thermal_diffusivity}}{Thermal diffusivity (cm^2/s)}
-
-\item{\code{compatible_methods}}{Compatible calculation methods}
-
-\item{\code{method_priorities}}{Priority ranking of methods (optional)}
-
-\item{\code{required_parameters}}{Required parameters for each method (optional)}
-
-\item{\code{yaml_source}}{Path to source YAML file (optional)}
-
-\item{\code{yaml_data}}{Raw YAML data (optional)}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-validate"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-validate}{}}}
-\subsection{Method \code{validate()}}{
-Validate the probe configuration
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$validate()}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$validate()}}{
+  Validate the probe configuration
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$validate()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    List with validation results
+  }
 }
 
-\subsection{Returns}{
-List with validation results
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-is_method_compatible"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-is_method_compatible}{}}}
-\subsection{Method \code{is_method_compatible()}}{
-Check if a method is compatible with this configuration
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$is_method_compatible(method_name)}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$is_method_compatible()}}{
+  Check if a method is compatible with this configuration
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$is_method_compatible(method_name)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{method_name}}{Name of the calculation method}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Logical indicating compatibility
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{method_name}}{Name of the calculation method}
-}
-\if{html}{\out{</div>}}
-}
-\subsection{Returns}{
-Logical indicating compatibility
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-get_recommended_methods"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-get_recommended_methods}{}}}
-\subsection{Method \code{get_recommended_methods()}}{
-Get recommended methods in priority order
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$get_recommended_methods(n = 3)}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$get_recommended_methods()}}{
+  Get recommended methods in priority order
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$get_recommended_methods(n = 3)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{n}}{Maximum number of methods to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    Character vector of method names
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{n}}{Maximum number of methods to return}
-}
-\if{html}{\out{</div>}}
-}
-\subsection{Returns}{
-Character vector of method names
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-get_method_parameters"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-get_method_parameters}{}}}
-\subsection{Method \code{get_method_parameters()}}{
-Get required parameters for a specific method
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$get_method_parameters(method_name)}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$get_method_parameters()}}{
+  Get required parameters for a specific method
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$get_method_parameters(method_name)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{method_name}}{Name of the calculation method}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    List of required parameters
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{method_name}}{Name of the calculation method}
-}
-\if{html}{\out{</div>}}
-}
-\subsection{Returns}{
-List of required parameters
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-print"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-print}{}}}
-\subsection{Method \code{print()}}{
-Print configuration summary
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$print()}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$print()}}{
+  Print configuration summary
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$print()}
+    \if{html}{\out{</div>}}
+  }
 }
 
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ProbeConfiguration-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-ProbeConfiguration-clone}{}}}
-\subsection{Method \code{clone()}}{
-The objects of this class are cloneable with this method.
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{ProbeConfiguration$clone(deep = FALSE)}\if{html}{\out{</div>}}
+\subsection{\code{ProbeConfiguration$clone()}}{
+  The objects of this class are cloneable with this method.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ProbeConfiguration$clone(deep = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{deep}}{Whether to make a deep clone.}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{deep}}{Whether to make a deep clone.}
-}
-\if{html}{\out{</div>}}
-}
-}
 }

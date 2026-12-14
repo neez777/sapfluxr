@@ -57,7 +57,7 @@ A ggplot object.
 }
 \description{
 Draws one of the figures common in sap flow papers, on
-\code{\link[ggplot2:ggtheme]{ggplot2::theme_classic()}}. The data behind each comes from
+\code{\link[ggplot2:theme_classic]{ggplot2::theme_classic()}}. The data behind each comes from
 \code{\link[=plot_data]{plot_data()}} with the same name.
 }
 \details{
