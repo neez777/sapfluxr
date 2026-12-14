@@ -127,15 +127,97 @@ which method to trust (`vignette("several-methods")`).
 ## Wound correction
 
 Drilling kills the wood around the needles, and the wound widens over the
-deployment. `correct_wound()` scales velocities up using the Burgess et al.
-(2001) coefficients for the probe spacing and the wound diameter. The diameter
-comes from the wood file, or give it in cm:
+deployment. Heat crosses the dead wood by conduction only, so HRM reads low,
+and more so the wider the wound. `correct_wound()` scales HRM up to the
+velocity in undamaged sapwood. It corrects the reference method (HRM) only;
+the other methods take the wound correction from HRM when they are
+calibrated against it (`vignette("several-methods")`).
 
 ```{r wound}
 x <- correct_wound(x)
 x$tree$wound
 plot_corrections(x)
 ```
+
+**The equation.** `math = "linear"` (the default) multiplies by one factor,
+`Vc = B * Vh`. `math = "polynomial"` uses Burgess et al. (2001) Eq. 6,
+`Vc = b * Vh + c * Vh^2 + d * Vh^3`, with `Vh` in cm/hr. The two agree within
+a few per cent up to about 20 cm/hr. The cubic was fitted over that range and
+climbs quickly beyond it, so the linear factor is the safer choice for fast
+flow and for reverse flow.
+
+**The coefficients.** Each coefficient table gives `B`, `b`, `c` and `d` for
+a range of wound widths, and sapfluxr interpolates between widths. A width
+outside a table is held at the table's end, with a warning. The coefficients
+are chosen by the probe's needle spacing and needle diameter, or set with
+`coefficients`:
+
+| Needle spacing | Source | Needles | Wounds (cm) |
+|---|---|---|---|
+| 5 and 6 mm (`"5mm"`, `"6mm"`) | Burgess et al. (2001) Table 1 | 1.3 mm | 0.17 to 0.30 |
+| 6.5 to 10 mm (`"6.5mm"` to `"10mm"`) | sapfluxr's wound model, 2 s pulse | 1.0 to 2.0 mm | the needle diameter to 0.40 |
+
+The modelled coefficients come from a grid of spacings (0.5 mm steps) and
+needle diameters (0.1 mm steps), and sapfluxr interpolates between them, so
+a 7.2 mm probe with 1.27 mm needles gets coefficients for exactly that. The
+needle diameter comes from the probe configuration (`needle_diameter`), or
+set it with `correct_wound(needle_diameter = )`. Thicker needles raise `B`
+slightly: about 4% from 1.0 to 2.0 mm at 6.5 mm spacing, and 1% at 10 mm.
+The modelled coefficients start at a wound as wide as the drilled hole, so a
+wound given as the drill or needle size is covered; the published 5 and 6 mm
+tables start at 0.17 cm, as Burgess et al. published them.
+
+Burgess et al. made their tables with a numerical model of a heat pulse
+around a wound. sapfluxr's model is a version of it: a band of zero flow along
+the probe line, stainless steel needles, and wood that conducts heat 1.61
+times better along the grain than across it. That one setting was fitted so
+the model reproduces both published tables, to within about 2%. All the tables
+are for HRM over 60 to 100 s with k = 0.0025 cm^2/s, and they were made with
+the mean of the per-sample ratios from the start of the pulse (Burgess et al.
+2001). Velocities calculated with the default ratio of the mean rises from
+the end of the pulse (`vignette("velocity-methods")`) use the same
+coefficients; running the model both ways, the difference is under 1% (at
+most about 0.7%, with a 3 s pulse). `x$tree$wound` records which
+coefficients were used (`coefficients_source`), with the spacing and needle
+diameter.
+
+**Other probes.** For a spacing or needle diameter outside these ranges,
+`model_wound_coefficients()` runs the same model for your probe and returns a
+table to give to `correct_wound()`. It is slow (about 12 s per model run on
+one core, 9 runs per wound width, so about 50 minutes for a full table on
+one core), so use `cores` and save the result:
+
+```{r wound-own-model, eval = FALSE}
+own <- model_wound_coefficients(spacing = 12, needle_diameter = 2.4,
+                                pulse_duration = 3, cores = 8)
+write.csv(own, "wound_coefficients_12mm.csv", row.names = FALSE)
+
+x <- correct_wound(x, coefficients = own)
+```
+
+**The wound width.** Give a fixed width in cm with `wound_diameter`, or let
+the wood properties set it. There the wound starts at the drill bit plus
+`wound_addition_mm` on each side (2.0 mm + 2 x 0.3 mm = 0.26 cm for the
+shipped woods) and, when `initial_date`, `final_date` and `final_diameter_mm`
+are set, grows in a straight line to the diameter measured at the end.
+
+**Reinstallations.** A probe moved to a fresh hole starts a fresh wound.
+`reinstall_dates` resets the wound to its starting size at each date, and
+`reinstall_diameters` gives the wound measured when the probe was taken out
+(mm, `NA` if not measured). Each measured diameter sets how fast the wound grew
+during that installation; an installation without one grows at the rate of
+the last installation:
+
+```{r wound-reinstall, eval = FALSE}
+x <- correct_wound(x, reinstall_dates = c("2025-01-14 10:30", "2025-04-02 09:00"),
+                   reinstall_diameters = c(3.1, NA))
+plot_data(x, "wound")   # wound diameter over time
+```
+
+The same settings can sit in the wood YAML file (`reinstall_dates`,
+`reinstall_measured_diameters`). If the wood file instead gives
+`wound_at_reinstall_mm`, one diameter per installation, each installation
+keeps that diameter throughout and the growth settings are not used.
 
 ## Reading the audit columns
 

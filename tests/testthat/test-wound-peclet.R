@@ -74,14 +74,14 @@ test_that("wound settings come from the argument, the wood or an error", {
                                 velocity(y)$vh_wound_cm_hr)))
 
   expect_error(correct_wound(x, wound_diameter = -1), "positive number")
-  expect_error(correct_wound(x, wound_diameter = 0.2, coefficients = "9mm"),
-               "one of \"5mm\", \"6mm\"")
+  expect_error(correct_wound(x, wound_diameter = 0.2, coefficients = "9.25mm"),
+               "one of \"5mm\", \"6mm\", \"6.5mm\"")
   expect_identical(y$tree$wound$coefficients_source, "Burgess et al. (2001)")
 
   wide <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
                   site = list(tz = "UTC"))
-  wide$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = 0.9)
-  expect_error(correct_wound(wide, wound_diameter = 0.2), "9 mm needle spacing")
+  wide$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = 1.2)
+  expect_error(correct_wound(wide, wound_diameter = 0.2), "12 mm needle spacing")
 
   no_wood <- sapflow(velocity = vh, probe = "symmetrical", site = list(tz = "UTC"))
   expect_error(correct_wound(no_wood, wound_diameter = 0.2), "Thermal diffusivity")

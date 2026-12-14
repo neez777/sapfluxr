@@ -16,9 +16,11 @@
 #' pulse in wounded sapwood. sapfluxr has its own version of that model: a
 #' band of zero sap flow along the probe line, stainless steel needles, and
 #' wood that conducts heat better along the grain than across it. It is
-#' calibrated so it reproduces both published tables, and it supplies the
-#' tables for 7 mm, 7.5 mm and 8 mm spacing. `x$tree$wound$coefficients_source`
-#' records which kind of table was used.
+#' calibrated so it reproduces both published tables, and it supplies
+#' coefficients for needle spacings of 6.5 to 10 mm and needle diameters of
+#' 1.0 to 2.0 mm (2 s pulse). Between the modelled spacings and diameters the
+#' coefficients are interpolated. `x$tree$wound` records the table or model
+#' used (`coefficients_source`), the spacing and the needle diameter.
 #'
 #' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 #' converted to cm/s) is calculated here from the reference-method velocity
@@ -39,11 +41,19 @@
 #'   (`b * vh + c * vh^2 + d * vh^3`, Burgess et al. 2001, Eq. 6, with `vh` in
 #'   cm/hr). The polynomial's cubic term grows quickly at high velocities;
 #'   `B` is the paper's linear approximation of it.
-#' @param coefficients Optional character string selecting the coefficient
-#'   table by needle spacing: `"5mm"` or `"6mm"` (published by Burgess et al.
-#'   2001), or `"7mm"`, `"7.5mm"` or `"8mm"` (made with the package's
-#'   numerical wound model; see Details). When `NULL` (the default), the table
-#'   is chosen from the probe needle spacing in `x`.
+#' @param coefficients Optional character string choosing the coefficients
+#'   by needle spacing: `"5mm"` or `"6mm"` (published by Burgess et al.
+#'   2001), or `"6.5mm"` to `"10mm"` in 0.5 mm steps (the package's numerical
+#'   wound model; see Details). When `NULL` (the default), they are chosen
+#'   from the probe needle spacing in `x`: the published table at 5 or 6 mm,
+#'   otherwise the model at that spacing. For other probes, give a table made
+#'   with [model_wound_coefficients()] (or any data frame with the columns
+#'   `wound_diameter_cm`, `b`, `c`, `d` and `B_linear`).
+#' @param needle_diameter Optional needle diameter (mm) for the modelled
+#'   coefficients. When `NULL` (the default), the probe configuration's
+#'   needle diameter is used, or 1.3 mm when it has none. Diameters outside
+#'   1.0 to 2.0 mm use the nearest end of that range, with a warning. Not used
+#'   by the published 5 and 6 mm tables, which are for 1.3 mm needles.
 #' @param reinstall_dates Optional times the probe was taken out and put in a
 #'   fresh hole (`POSIXct`, or text such as `"2025-03-14 10:30"` in site
 #'   standard time). The wound goes back to its starting size (drill bit plus
@@ -81,7 +91,7 @@
 #'   velocity theory and practice. *Journal of Experimental Botany* 32, 221-239.
 #'   \doi{10.1093/jxb/32.1.221}
 #'
-#' @seealso [correct_spacing()]
+#' @seealso [correct_spacing()], [model_wound_coefficients()]
 #'
 #' @examples
 #' vh <- data.frame(
@@ -103,14 +113,21 @@ correct_wound <- function(x,
                           wound_diameter = NULL,
                           math = c("linear", "polynomial"),
                           coefficients = NULL,
+                          needle_diameter = NULL,
                           reinstall_dates = NULL,
                           reinstall_diameters = NULL) {
   math <- match.arg(math)
+  if (!is.null(needle_diameter) &&
+      (!is.numeric(needle_diameter) || length(needle_diameter) != 1L ||
+       !is.finite(needle_diameter) || needle_diameter <= 0)) {
+    stop("`needle_diameter` must be a single positive number (in mm).", call. = FALSE)
+  }
   x <- begin_step(x, "correct_wound")
   args <- list(
     wound_diameter = wound_diameter,
     math = math,
     coefficients = coefficients,
+    needle_diameter = needle_diameter,
     reinstall_dates = reinstall_dates,
     reinstall_diameters = reinstall_diameters
   )
@@ -134,29 +151,8 @@ correct_wound <- function(x,
   diameter <- wound_diameters(x, v$datetime[is_ref], wound_diameter,
                               reinstall_dates, reinstall_diameters)
 
-  tables <- wound_coefficient_tables()
-  choices <- paste0("\"", names(tables), "\"", collapse = ", ")
-  if (is.null(coefficients)) {
-    table <- wound_table_name(vp$probe_spacing)
-    if (!table %in% names(tables)) {
-      stop(
-        "No wound coefficients for ", sub("mm$", "", table),
-        " mm needle spacing: give `coefficients` (one of ", choices,
-        ") to choose the nearest table.",
-        call. = FALSE
-      )
-    }
-  } else {
-    if (!is.character(coefficients) ||
-        length(coefficients) != 1L ||
-        is.na(coefficients) ||
-        !(coefficients %in% names(tables))) {
-      stop("`coefficients` must be NULL or one of ", choices, ".", call. = FALSE)
-    }
-    table <- coefficients
-  }
-
-  coefs <- get_wound_correction_coefficient(diameter, table)
+  needle_mm <- needle_diameter %||% probe_needle_diameter(x$tree$probe) %||% 1.3
+  coefs <- wound_coefficients_for(diameter, vp$probe_spacing, needle_mm, coefficients)
   if (math == "linear") {
     corrected <- coefs$B * ref_vh
     wound_b_val <- coefs$B
@@ -185,14 +181,28 @@ correct_wound <- function(x,
 
   x$tree$wound <- list(
     math = math,
-    coefficients = table,
-    coefficients_source = attr(tables[[table]], "source"),
+    coefficients = coefs$info$coefficients,
+    coefficients_source = coefs$info$source,
+    spacing_mm = coefs$info$spacing_mm,
+    needle_diameter_mm = coefs$info$needle_diameter_mm,
     k = vp$k,
     probe_spacing = vp$probe_spacing
   )
 
   x <- record_step(x, "correct_wound", args = args)
   validate_sapflow(x)
+}
+
+#' Needle diameter of a probe configuration
+#'
+#' @param probe A `ProbeConfiguration`, or `NULL`.
+#' @return Needle diameter (mm), or `NULL` when the configuration has none.
+#' @keywords internal
+#' @noRd
+probe_needle_diameter <- function(probe) {
+  if (is.null(probe)) return(NULL)
+  d <- probe$yaml_data$probe$needle_diameter %||% probe$probe_diameter
+  if (is.numeric(d) && length(d) == 1L && is.finite(d) && d > 0) as.numeric(d) else NULL
 }
 
 #' Wound diameter at given times

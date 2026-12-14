@@ -332,10 +332,10 @@ test_that("calc_wound_diameter still supports legacy temporal mode", {
 })
 
 # ============================================================================
-# Test 11: Integration with apply_wound_correction()
+# Test 11: Segmented wound diameters from wood properties
 # ============================================================================
 
-test_that("apply_wound_correction works with segmented wound diameters", {
+test_that("calc_wound_diameter works with segmented wound diameters", {
   # Test direct use of calc_wound_diameter with wood properties
   timestamps <- seq(
     as.POSIXct("2024-01-01", tz = "UTC"),
@@ -500,4 +500,33 @@ test_that("calc_wound_diameter transitions correctly between segments", {
   transition_date <- timestamps[transitions[1]]
   expect_true(transition_date >= as.POSIXct("2024-02-14", tz = "UTC"))
   expect_true(transition_date <= as.POSIXct("2024-02-16", tz = "UTC"))
+})
+
+# ============================================================================
+# Growth rates when only some removal diameters were measured
+# ============================================================================
+
+test_that("a period without a removal diameter grows at the last period's rate", {
+  ts <- function(x) as.POSIXct(x, tz = "UTC")
+  cfg <- list(
+    drill_bit_diameter_mm = 2.0, wound_addition_mm = 0.3,   # base 2.6 mm
+    initial_date = ts("2024-01-01"),
+    reinstall_dates = ts(c("2024-01-11", "2024-01-21")),
+    final_date = ts("2024-01-31"), final_diameter_mm = 3.6  # last period: 0.1 mm/day
+  )
+  at <- ts(c("2024-01-06", "2024-01-16", "2024-01-26"))     # 5 days into each period
+
+  # First removal measured (3.1 mm after 10 days: 0.05 mm/day), second missing.
+  cfg$reinstall_measured_diameters <- c(3.1, NA)
+  expect_equal(calc_wound_diameter(at, cfg), c(2.85, 3.1, 3.1) / 10)
+
+  # Fewer diameters than reinstallations: the rest use the last rate too.
+  cfg$reinstall_measured_diameters <- 3.1
+  expect_equal(calc_wound_diameter(at, cfg), c(2.85, 3.1, 3.1) / 10)
+
+  # None measured: every period grows at the last period's rate.
+  cfg$reinstall_measured_diameters <- c(NA, NA)
+  expect_equal(calc_wound_diameter(at, cfg), rep(3.1, 3) / 10)
+  cfg$reinstall_measured_diameters <- NULL
+  expect_equal(calc_wound_diameter(at, cfg), rep(3.1, 3) / 10)
 })

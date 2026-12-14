@@ -107,11 +107,18 @@ for scripts written against it. The table at the end of this entry maps every
   in Peclet numbers. By default MHR is fitted from Pe 0.3 and the Tmax
   methods from Pe 0.7 to 1, where they respond to flow as HRM does; the
   windows are in the `calibration.window` settings.
-* `correct_wound()` has wound coefficient tables for 7, 7.5 and 8 mm needle
-  spacing as well as the published 5 and 6 mm tables (Burgess et al. 2001).
-  The new tables come from a numerical model of the heat pulse in wounded
-  sapwood, calibrated to reproduce the published tables, and the table for
-  the probe's spacing is chosen automatically (`coefficients = ` overrides).
+* `correct_wound()` has wound coefficients for needle spacings of 6.5 to
+  10 mm and needle diameters of 1.0 to 2.0 mm as well as the published 5 and
+  6 mm tables (Burgess et al. 2001). The new coefficients come from a
+  numerical model of the heat pulse in wounded sapwood, calibrated to
+  reproduce the published tables. They cover wounds from the needle diameter
+  (a wound no wider than the drilled hole) to 0.40 cm, and are interpolated
+  at the probe's spacing and needle diameter (`coefficients = ` and
+  `needle_diameter = ` override them).
+* `model_wound_coefficients()` runs the same wound model for any symmetrical
+  probe, for spacings and needles outside those ranges, and returns a table
+  that `correct_wound(coefficients = )` accepts. `correct_wound()` points to
+  it when it has no coefficients for a probe.
 * `plot_figure()` draws figures common in sap flow papers: the mean diel
   course, a date by time-of-day fingerprint, seasonal sap flow with its
   drivers, night over day flow, hysteresis against VPD, the HRM window of one
@@ -169,6 +176,16 @@ for scripts written against it. The table at the end of this entry maps every
   before wound correction, sDMA switches far less often. On the bundled
   example no pulse switches; in 0.9.3, 21% of rows switched to the
   secondary method. Daily totals change wherever 0.9.3 switched.
+* **Polynomial wound correction.** `correct_wound(math = "polynomial")` now
+  uses Burgess et al. (2001) Eq. 6, `b * Vh + c * Vh^2 + d * Vh^3`. 0.9.3
+  squared and cubed the products (`(c * Vh)^2 + (d * Vh)^3`), which made those
+  terms vanishingly small, so the correction was close to `b * Vh`. The
+  default linear correction is unchanged.
+* **Wound growth with some removal diameters missing.** When some
+  reinstallations had a measured wound and others did not, 0.9.3 gave the
+  installations without one no growth at all. They now grow at the last
+  installation's rate, as they always did when no removal diameters were
+  given.
 * **Zero-flow dates.** 0.9.3 labelled predawn windows by their UTC date, so in
   time zones east of UTC each dual-stable night was reported one day early.
   Dates are now local site dates.

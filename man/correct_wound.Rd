@@ -9,6 +9,7 @@ correct_wound(
   wound_diameter = NULL,
   math = c("linear", "polynomial"),
   coefficients = NULL,
+  needle_diameter = NULL,
   reinstall_dates = NULL,
   reinstall_diameters = NULL
 )
@@ -27,11 +28,20 @@ When \code{NULL} (the default), wound diameters are obtained from
 cm/hr). The polynomial's cubic term grows quickly at high velocities;
 \code{B} is the paper's linear approximation of it.}
 
-\item{coefficients}{Optional character string selecting the coefficient
-table by needle spacing: \code{"5mm"} or \code{"6mm"} (published by Burgess et al.
-2001), or \code{"7mm"}, \code{"7.5mm"} or \code{"8mm"} (made with the package's
-numerical wound model; see Details). When \code{NULL} (the default), the table
-is chosen from the probe needle spacing in \code{x}.}
+\item{coefficients}{Optional character string choosing the coefficients
+by needle spacing: \code{"5mm"} or \code{"6mm"} (published by Burgess et al.
+2001), or \code{"6.5mm"} to \code{"10mm"} in 0.5 mm steps (the package's numerical
+wound model; see Details). When \code{NULL} (the default), they are chosen
+from the probe needle spacing in \code{x}: the published table at 5 or 6 mm,
+otherwise the model at that spacing. For other probes, give a table made
+with \code{\link[=model_wound_coefficients]{model_wound_coefficients()}} (or any data frame with the columns
+\code{wound_diameter_cm}, \code{b}, \code{c}, \code{d} and \code{B_linear}).}
+
+\item{needle_diameter}{Optional needle diameter (mm) for the modelled
+coefficients. When \code{NULL} (the default), the probe configuration's
+needle diameter is used, or 1.3 mm when it has none. Diameters outside
+1.0 to 2.0 mm use the nearest end of that range, with a warning. Not used
+by the published 5 and 6 mm tables, which are for 1.3 mm needles.}
 
 \item{reinstall_dates}{Optional times the probe was taken out and put in a
 fresh hole (\code{POSIXct}, or text such as \code{"2025-03-14 10:30"} in site
@@ -66,9 +76,11 @@ Burgess et al. (2001) made their tables with a numerical model of a heat
 pulse in wounded sapwood. sapfluxr has its own version of that model: a
 band of zero sap flow along the probe line, stainless steel needles, and
 wood that conducts heat better along the grain than across it. It is
-calibrated so it reproduces both published tables, and it supplies the
-tables for 7 mm, 7.5 mm and 8 mm spacing. \code{x$tree$wound$coefficients_source}
-records which kind of table was used.
+calibrated so it reproduces both published tables, and it supplies
+coefficients for needle spacings of 6.5 to 10 mm and needle diameters of
+1.0 to 2.0 mm (2 s pulse). Between the modelled spacings and diameters the
+coefficients are interpolated. \code{x$tree$wound} records the table or model
+used (\code{coefficients_source}), the spacing and the needle diameter.
 
 The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 converted to cm/s) is calculated here from the reference-method velocity
@@ -116,5 +128,5 @@ velocity theory and practice. \emph{Journal of Experimental Botany} 32, 221-239.
 \doi{10.1093/jxb/32.1.221}
 }
 \seealso{
-\code{\link[=correct_spacing]{correct_spacing()}}
+\code{\link[=correct_spacing]{correct_spacing()}}, \code{\link[=model_wound_coefficients]{model_wound_coefficients()}}
 }
