@@ -106,12 +106,35 @@ test_that("daily totals reproduce legacy", {
   expect_false(anyNA(i))
   expect_equal(daily$q_total_l[i], legacy$Q_total_L_day, tolerance = 1e-10)
   expect_equal(daily$q_outer_l[i], legacy$Q_outer_L_day, tolerance = 1e-10)
-  expect_equal(daily$n_measurements[i], legacy$n_measurements)
-  expect_equal(daily$completeness[i], legacy$data_completeness)
+  # Legacy counted every row; empty readings no longer count.
+  q <- flux(x, "tree")
+  empty <- tapply(q$flux_missing, paste(as.Date(q$datetime, tz = "Australia/Perth"),
+                                        q$method), sum)
+  n_empty <- as.vector(empty[paste(legacy$date, legacy$method)])
+  expect_true(any(n_empty > 0))
+  expect_equal(daily$n_measurements[i], legacy$n_measurements - n_empty)
+  expect_equal(daily$completeness[i], (legacy$n_measurements - n_empty) / 48)
 
   hourly <- flux(x, "hourly")
   expect_equal(sum(hourly$q_total_l[hourly$method == "HRM"]),
                sum(daily$q_total_l[daily$method == "HRM"]), tolerance = 1e-8)
+})
+
+test_that("completeness counts only readings with flux density", {
+  x <- suppressWarnings(integrate_flux(calc_flux_density(golden_through_sdma())))
+  q <- x$flux$tree
+  expect_type(q$flux_missing, "logical")
+  hrm <- which(q$method == "HRM")
+  day <- as.Date(q$datetime[hrm[1]], tz = "Australia/Perth")
+  on_day <- hrm[as.Date(q$datetime[hrm], tz = "Australia/Perth") == day]
+  before <- flux(aggregate_flux(x, periods = "daily"), "daily")
+  before <- before[before$method == "HRM" & before$date == day, ]
+
+  x$flux$tree$flux_missing[on_day[1:3]] <- TRUE
+  after <- flux(aggregate_flux(x, periods = "daily"), "daily")
+  after <- after[after$method == "HRM" & after$date == day, ]
+  expect_identical(after$n_measurements, before$n_measurements - 3L)
+  expect_lt(after$completeness, before$completeness)
 })
 
 test_that("aggregation options and reruns behave", {

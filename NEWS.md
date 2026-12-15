@@ -207,6 +207,37 @@ for scripts written against it. The table at the end of this entry maps every
 * **Time.** Every timestamp is held in local standard time for the site
   (`site_standard_tz()`, no daylight saving). Readers label the logger's
   clock with `tz`, and `apply_clock_offset()` sets the offset once.
+* **Gap filling counts readings, not hours.** `fill_gaps()` fills a reading
+  only when it is the only one missing or chosen in a row and the readings
+  either side are both flagged `OK`, with a straight line between them. It
+  works the same whether readings are 10 minutes or 2 hours apart.
+  `max_gap_readings` (setting `gap_filling.max_gap_readings`, default 1)
+  replaces `max_gap_hours`. 0.9.3 filled gaps up to 1 hour, measured from the
+  reading before to the reading after: one reading of 30 minute data, up to
+  five readings of 10 minute data, none of hourly data, and its readings
+  either side needed only a value. Readings are counted by time, so a
+  timestamp missing from the table counts as a missing reading, a stray
+  pulse seconds after another does not, and a logger clock a second out
+  changes nothing. Unfilled readings are flagged `gap_too_long` or, when a
+  reading either side is not `OK`, `flagged_neighbour`. The `method`
+  argument and the moving-average fill are gone. On the 0.9.3 test data the
+  same readings are filled with the same values, plus two single readings
+  0.9.3 missed by a second of clock drift.
+* **Choosing empty readings.** Rows with no velocity are filled only when
+  `"missing_value"` is one of `fill_gaps(reasons = )`, as it is by default;
+  0.9.3 always filled them. `"missing_pulse"` is read as `"missing_value"`.
+  `negative_velocity` and `cross_sensor` can be chosen too. The preview
+  (`dry_run = TRUE`) and `x$tree$filled_gaps` list only gaps holding readings
+  chosen for filling, with the number of readings in each and its `outcome`:
+  `"filled"`, `"too_long"`, `"flagged_neighbour"` or `"series_end"` (a gap at
+  the start or end of a record, with a reading on one side only).
+* **Water-use completeness.** `aggregate_flux()` counts only readings with
+  flux density. `integrate_flux()` counts missing flux density as zero flow
+  and now marks those timestamps (`flux_missing` in `flux(x, "tree")`), so a
+  day with unfilled gaps shows a completeness below 1 and can be dropped with
+  `min_completeness`. 0.9.3 counted every row.
+* `plot_velocity(column = "vh_filled_cm_hr")` shows the uncorrected
+  velocities with the filled values in place.
 
 ## Removed
 

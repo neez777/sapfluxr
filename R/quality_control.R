@@ -169,32 +169,49 @@ cross_sensor_outliers <- function(datetime, vh, eligible, threshold) {
   result
 }
 
-#' Fill short gaps in velocity series
+#' Fill single missing or unreliable readings
 #'
-#' Interpolates velocities that are missing or flagged as unreliable, within
-#' each method and sensor, across gaps up to `max_gap_hours` long. Filled
-#' values go in `vh_filled_cm_hr` (and so become the current `vh_cm_hr`),
-#' flagged `WARNING` (`interpolated`); the original values stay in
-#' `vh_raw_cm_hr`. Values in longer gaps are not filled and are flagged
-#' `WARNING` (`gap_too_long`) in addition to their existing flag.
+#' Replaces a missing or flagged velocity with a straight line between the
+#' readings either side of it, within each method and sensor, when both of
+#' those readings are flagged `OK`. Only one reading is filled at a time by
+#' default (`max_gap_readings`): the rule counts readings, not hours, so it
+#' works the same whether readings are 10 minutes or 2 hours apart.
 #'
-#' Negative velocities flagged by [flag_quality()] are kept: reverse flow can
-#' be real.
+#' Filled values go in `vh_filled_cm_hr` (and so become the current
+#' `vh_cm_hr`), flagged `WARNING` (`interpolated`); the original values stay
+#' in `vh_raw_cm_hr`. Readings that are chosen but not filled keep their
+#' existing flag, with `gap_too_long` added when more readings are missing in
+#' a row than `max_gap_readings`, or `flagged_neighbour` when a reading either
+#' side is not `OK`. A gap at the start or end of a series has a reading on
+#' one side only, so it stays empty.
+#'
+#' Readings are counted by time, not by rows: a timestamp missing from the
+#' table counts as a missing reading, and a stray extra pulse a few seconds
+#' after another does not count as one. The number of readings in a gap is
+#' the time between the readings either side divided by the usual reading
+#' interval (the median), less one, rounded so that a logger clock a few
+#' seconds out does not change the count.
+#'
+#' Negative velocities flagged by [flag_quality()] are kept unless
+#' `"negative_velocity"` is one of the `reasons`: reverse flow can be real.
 #'
 #' @param x A `sapflow` object with velocities.
-#' @param reasons Flag reasons whose values are replaced. Rows with no
-#'   velocity (missing pulses, failed calculations) are always filled.
-#' @param max_gap_hours Longest gap to fill, hours. Default from
-#'   `gap_filling.max_gap_hours`.
-#' @param method `"linear"` (straight line between the values either side) or
-#'   `"moving_average"` (inverse-distance weighted mean of nearby values).
-#'   Default from `gap_filling.method`.
+#' @param reasons What to replace: flag reasons from [flag_quality()]
+#'   (`"outlier"`, `"rapid_change"`, `"illogical_value"`,
+#'   `"negative_velocity"`, `"cross_sensor"`), and `"missing_value"` for rows
+#'   with no velocity (missing pulses, failed calculations, empty logger
+#'   values). `"missing_pulse"` is read as `"missing_value"`.
+#' @param max_gap_readings Most readings in a row to fill. Default from
+#'   `gap_filling.max_gap_readings` (1).
 #' @param dry_run When `TRUE`, report what would be filled without changing
 #'   `x`.
 #'
 #' @return `x` with `vh_filled_cm_hr` added, or, for `dry_run = TRUE`, a
-#'   tibble with one row per gap: method, sensor, start, end, length in pulses
-#'   and hours, and whether it would be filled.
+#'   tibble with one row per gap that holds a chosen reading: method, sensor,
+#'   start, end, rows in the gap (`n_rows`), readings missing (`n_readings`,
+#'   counted by time), whether it would be filled, and the `outcome`:
+#'   `"filled"`, `"too_long"`, `"flagged_neighbour"` or `"series_end"`. The same table is kept in
+#'   `x$tree$filled_gaps`.
 #' @section Prerequisites: [flag_quality()] is usually run first.
 #' @seealso [flag_quality()]
 #' @export
@@ -208,59 +225,78 @@ cross_sensor_outliers <- function(datetime, vh, eligible, threshold) {
 #' x <- flag_quality(sapflow(velocity = vh))
 #' fill_gaps(x, dry_run = TRUE)
 #' velocity(fill_gaps(x))$vh_cm_hr[11]
-fill_gaps <- function(x, reasons = c("missing_pulse", "outlier", "rapid_change",
+fill_gaps <- function(x, reasons = c("missing_value", "outlier", "rapid_change",
                                      "illogical_value"),
-                      max_gap_hours = NULL, method = NULL, dry_run = FALSE) {
+                      max_gap_readings = NULL, dry_run = FALSE) {
   if (dry_run) {
     check_sapflow(x)
   } else {
     x <- begin_step(x, "fill_gaps")
   }
-  args <- list(reasons = reasons, max_gap_hours = max_gap_hours, method = method)
-  max_gap_hours <- resolve_arg(max_gap_hours, x, "gap_filling.max_gap_hours")
-  method <- resolve_arg(method, x, "gap_filling.method")
-  if (!method %in% c("linear", "moving_average")) {
-    stop("`method` must be \"linear\" or \"moving_average\".", call. = FALSE)
+  args <- list(reasons = reasons, max_gap_readings = max_gap_readings)
+  # Analyses saved before this setting existed use the package default.
+  max_gap_readings <- max_gap_readings %||%
+    config_value(x, "gap_filling.max_gap_readings",
+                 default = get_analysis_param("gap_filling.max_gap_readings"))
+  if (!is.numeric(max_gap_readings) || length(max_gap_readings) != 1 ||
+      is.na(max_gap_readings) || max_gap_readings < 1) {
+    stop("`max_gap_readings` must be a number, 1 or more.", call. = FALSE)
   }
+  reasons <- as.character(reasons)
+  fill_missing <- any(c("missing_value", "missing_pulse") %in% reasons)
 
   v <- x$velocity
   row_reasons <- strsplit(v$flag_reason, ";", fixed = TRUE)
   replace <- vapply(row_reasons, function(r) any(r %in% reasons), logical(1))
+  empty <- is.na(v$vh_cm_hr)
   vh <- v$vh_cm_hr
   vh[replace] <- NA_real_
+  # Rows to be given a value: flagged rows chosen, and empty rows if chosen.
+  target <- replace | (empty & fill_missing)
+  anchor_ok <- v$quality_flag == "OK"
 
   order_time <- order(v$datetime, method = "radix")
   groups <- split(order_time, paste(v$method[order_time], v$sensor_position[order_time],
                                     sep = "\r"))
 
   filled <- rep(NA_real_, nrow(v))
-  too_long <- rep(FALSE, nrow(v))
+  unfilled <- rep(NA_character_, nrow(v))
   report <- list()
   for (rows in groups) {
-    if (length(rows) < 2 || !anyNA(vh[rows])) next
-    gaps <- identify_gaps_cpp(as.numeric(v$datetime[rows]), vh[rows], is.na(vh[rows]))
-    if (length(gaps$start_idx) == 0) next
+    if (!any(target[rows])) next
+    runs <- fill_gap_runs(as.numeric(v$datetime[rows]), vh[rows], anchor_ok[rows],
+                          max_gap_readings)
+    if (nrow(runs$gaps) == 0) next
+    value <- runs$value
+    value[!target[rows]] <- NA_real_
 
+    gaps <- runs$gaps
+    in_gap <- lapply(seq_len(nrow(gaps)), function(g) seq(gaps$start[g], gaps$end[g]))
+    chosen <- vapply(in_gap, function(i) any(target[rows[i]]), logical(1))
+    for (g in which(gaps$outcome %in% c("too_long", "flagged_neighbour"))) {
+      i <- rows[in_gap[[g]]]
+      unfilled[i[target[i]]] <- gaps$outcome[g]
+    }
     report[[length(report) + 1]] <- tibble::tibble(
       method = v$method[rows[1]], sensor_position = v$sensor_position[rows[1]],
-      start = v$datetime[rows[gaps$start_idx]], end = v$datetime[rows[gaps$end_idx]],
-      n_pulses = gaps$n_missing, duration_hours = gaps$duration_hours,
-      filled = gaps$duration_hours <= max_gap_hours
-    )
-    if (dry_run) next
+      start = v$datetime[rows[gaps$start]], end = v$datetime[rows[gaps$end]],
+      n_rows = gaps$end - gaps$start + 1L, n_readings = gaps$n_readings,
+      filled = gaps$outcome == "filled",
+      outcome = gaps$outcome
+    )[chosen, ]
 
-    result <- interpolate_all_gaps_cpp(
-      vh_values = vh[rows], datetimes = as.numeric(v$datetime[rows]),
-      gap_starts = gaps$start_idx, gap_ends = gaps$end_idx,
-      gap_durations = gaps$duration_hours, max_gap_hours = max_gap_hours,
-      method = if (method == "linear") "linear" else "weighted", window_size = 5
-    )
-    done <- rows[result$interpolated_indices]
-    filled[done] <- result$vh_values[result$interpolated_indices]
-    too_long[rows[result$large_gap_indices]] <- TRUE
+    filled[rows] <- value
   }
 
   report <- dplyr::bind_rows(report)
+  if (nrow(report) == 0) {
+    report <- tibble::tibble(
+      method = character(), sensor_position = character(),
+      start = v$datetime[0], end = v$datetime[0], n_rows = integer(),
+      n_readings = numeric(),
+      filled = logical(), outcome = character()
+    )
+  }
   if (dry_run) return(report)
 
   v$vh_filled_cm_hr <- filled
@@ -269,10 +305,62 @@ fill_gaps <- function(x, reasons = c("missing_pulse", "outlier", "rapid_change",
   keys <- function(rows) v[rows, c("pulse_id", "method", "sensor_position")]
   x <- add_flags(x, keys(!is.na(filled)), "WARNING", "interpolated", "fill_gaps",
                  supersedes = TRUE)
-  x <- add_flags(x, keys(too_long & is.na(filled)), "WARNING", "gap_too_long",
-                 "fill_gaps")
+  for (why in c("too_long", "flagged_neighbour")) {
+    reason <- if (why == "too_long") "gap_too_long" else why
+    x <- add_flags(x, keys(unfilled %in% why), "WARNING", reason, "fill_gaps")
+  }
   x$tree$filled_gaps <- report
 
   x <- record_step(x, "fill_gaps", args = args)
   validate_sapflow(x)
+}
+
+#' Find and fill gaps in one time-ordered series
+#'
+#' @param t Times, seconds, in order.
+#' @param vh Velocities, `NA` where a reading is missing or to be replaced.
+#' @param anchor_ok Whether each reading is flagged `OK`.
+#' @param max_readings Most readings in a row to fill.
+#' @return A list: `value`, the filled values (`NA` elsewhere), and `gaps`, a
+#'   data frame with each gap's first and last row, `n_readings` and
+#'   `outcome`.
+#' @noRd
+fill_gap_runs <- function(t, vh, anchor_ok, max_readings) {
+  n <- length(vh)
+  value <- rep(NA_real_, n)
+  runs <- rle(is.na(vh))
+  ends <- cumsum(runs$lengths)[runs$values]
+  starts <- ends - runs$lengths[runs$values] + 1L
+  if (length(starts) == 0) {
+    return(list(value = value, gaps = data.frame(
+      start = integer(), end = integer(), n_readings = numeric(), outcome = character()
+    )))
+  }
+
+  steps <- diff(t)
+  steps <- steps[steps > 0]
+  interval <- if (length(steps) > 0) stats::median(steps) else NA_real_
+  before <- starts - 1L
+  after <- ends + 1L
+  inside <- before >= 1L & after <= n
+  n_readings <- as.numeric(ends - starts + 1L)
+  if (is.finite(interval)) {
+    span <- t[after[inside]] - t[before[inside]]
+    n_readings[inside] <- pmax(1, round(span / interval) - 1)
+  }
+  neighbours_ok <- rep(FALSE, length(starts))
+  neighbours_ok[inside] <- anchor_ok[before[inside]] & anchor_ok[after[inside]]
+
+  outcome <- ifelse(n_readings > max_readings, "too_long",
+                    ifelse(!inside, "series_end",
+                           ifelse(!neighbours_ok, "flagged_neighbour", "filled")))
+  for (g in which(outcome == "filled")) {
+    i <- seq(starts[g], ends[g])
+    b <- before[g]
+    a <- after[g]
+    w <- if (t[a] > t[b]) (t[i] - t[b]) / (t[a] - t[b]) else 0.5
+    value[i] <- vh[b] + (vh[a] - vh[b]) * w
+  }
+  list(value = value, gaps = data.frame(start = starts, end = ends,
+                                        n_readings = n_readings, outcome = outcome))
 }

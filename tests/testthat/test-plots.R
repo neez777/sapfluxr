@@ -78,6 +78,9 @@ test_that("plot_data() returns the tidy data behind each plot", {
   expect_identical(levels(corr$stage), c("Raw", "Gap-filled"))
   expect_equal(corr$value[corr$stage == "Gap-filled"], rep(2, 20))
   expect_equal(corr$value[corr$stage == "Raw"], vh$vh_raw_cm_hr)
+  filled <- plot_data(g, "velocity", column = "vh_filled_cm_hr")
+  expect_equal(filled$value, rep(2, 20))
+  expect_identical(filled$flag_reason[11], "outlier;interpolated")
 
   cal <- plot_data(x, "calibration")
   expect_setequal(unique(cal$method), "MHR")

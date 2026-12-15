@@ -144,8 +144,7 @@ sdma:
 
 # Gap filling (fill_gaps)
 gap_filling:
-  max_gap_hours: 1              # longest gap interpolated
-  method: linear                # linear or moving_average
+  max_gap_readings: 1           # most readings in a row filled (fill_gaps)
 
 # Burgess spacing correction
 burgess:

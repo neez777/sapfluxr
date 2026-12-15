@@ -555,6 +555,9 @@ calc_sap_flux <- function(flux_data,
             "sensor only, e.g. integrate_flux(sensors = \"outer\").", call. = FALSE)
   }
 
+  # Timestamps where a sensor that carries sapwood area had no flux density.
+  jv_missing <- (needs[["outer"]] & is.na(Jv_outer)) |
+    (needs[["inner"]] & is.na(Jv_inner))
   Jv_outer[is.na(Jv_outer)] <- 0
   Jv_inner[is.na(Jv_inner)] <- 0
 
@@ -572,6 +575,7 @@ calc_sap_flux <- function(flux_data,
   results$Q_total_cm3_hr      <- Q_total
   results$Q_total_L_hr        <- Q_total / 1000
   results$Q_total_L_day       <- results$Q_total_L_hr * 24
+  results$jv_missing          <- jv_missing
 
   # Deterministic ordering by group key (datetime ascending), matching the
   # previous group_by()-based output order.

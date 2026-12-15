@@ -243,10 +243,28 @@ velocity_plot_data <- function(
     pulse_id = sub$pulse_id,
     method = sub$method,
     sensor_position = sub$sensor_position,
-    value = sub[[column]],
+    value = column_or_filled(sub, column),
     quality_flag = qflag,
     flag_reason = reason
   )
+}
+
+#' Values of a velocity column, with gaps filled over the raw velocities
+#'
+#' `vh_filled_cm_hr` holds only the filled values, so it is shown over
+#' `vh_raw_cm_hr`.
+#'
+#' @param vel Velocity table.
+#' @param column Column name.
+#' @return Numeric vector.
+#' @keywords internal
+#' @noRd
+column_or_filled <- function(vel, column) {
+  value <- vel[[column]]
+  if (identical(column, "vh_filled_cm_hr") && "vh_raw_cm_hr" %in% names(vel)) {
+    value <- ifelse(is.na(value), vel$vh_raw_cm_hr, value)
+  }
+  value
 }
 
 #' The velocity table with sDMA as a method of its own
@@ -749,7 +767,8 @@ cumulative_flux <- function(daily) {
 #'
 #' @param x A `sapflow` object.
 #' @param column Character string naming the velocity column in `x$velocity` to
-#'   plot (cm/hr). Defaults to `"vh_cm_hr"`.
+#'   plot (cm/hr). Defaults to `"vh_cm_hr"`. `"vh_filled_cm_hr"` shows the
+#'   uncorrected velocities with the values [fill_gaps()] filled in.
 #' @param methods Optional character vector of heat pulse calculation methods
 #'   to include (e.g. `"HRM"`, `"MHR"`). After [apply_sdma()], `"sDMA"` is a
 #'   method of its own, and `"HRM"` shows HRM's own velocity rather than the

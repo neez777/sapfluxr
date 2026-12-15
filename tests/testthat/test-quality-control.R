@@ -41,7 +41,17 @@ test_that("fill_gaps() interpolates the same values as legacy", {
   m <- match_legacy_rows(v, legacy)
 
   interpolated <- m$legacy$quality_flag == "INTERPOLATED"
-  expect_identical(!is.na(m$new$vh_filled_cm_hr), interpolated)
+  filled <- !is.na(m$new$vh_filled_cm_hr)
+  expect_true(all(filled[interpolated]))
+  # Legacy also left single readings whose neighbours were a second more than
+  # an hour apart; readings are now counted, so those are filled too.
+  gaps <- x$tree$filled_gaps
+  singles <- gaps[gaps$filled & gaps$n_readings == 1, ]
+  extra <- m$new[filled & !interpolated, ]
+  expect_true(all(m$legacy$quality_flag[filled & !interpolated] == "LARGE_GAP"))
+  expect_true(all(paste(extra$datetime, extra$method, extra$sensor_position) %in%
+                    paste(singles$start, singles$method, singles$sensor_position)))
+  expect_true(all(gaps$n_readings[gaps$filled] == 1))
   expect_equal(m$new$vh_filled_cm_hr[interpolated], m$legacy$Vh_cm_hr[interpolated],
                tolerance = 1e-10)
   expect_equal(m$new$vh_cm_hr[interpolated], m$legacy$Vh_cm_hr[interpolated],
@@ -49,7 +59,7 @@ test_that("fill_gaps() interpolates the same values as legacy", {
   expect_true(all(m$new$quality_flag[interpolated] == "WARNING"))
   expect_true(all(grepl("interpolated", m$new$flag_reason[interpolated])))
 
-  large <- m$legacy$quality_flag == "LARGE_GAP"
+  large <- m$legacy$quality_flag == "LARGE_GAP" & !filled
   expect_true(all(grepl("gap_too_long", m$new$flag_reason[large])))
 
   # The original values are untouched.
@@ -70,12 +80,108 @@ test_that("interpolation replaces an outlier's level but keeps its reason", {
   expect_equal(v$vh_raw_cm_hr[11], 40)
 })
 
+velocity_every <- function(values, seconds) {
+  data.frame(
+    datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + (seq_along(values) - 1) * seconds,
+    pulse_id = seq_along(values), method = "HRM", sensor_position = "outer",
+    vh_raw_cm_hr = values
+  )
+}
+hourly_velocity <- function(values) velocity_every(values, 3600)
+
+test_that("one reading is filled, whatever the interval", {
+  values <- c(rep(2, 10), NA, rep(4, 5), NA, NA, rep(2, 6))
+  for (seconds in c(600, 1800, 3600, 7200)) {
+    x <- sapflow(velocity = velocity_every(values, seconds))
+    preview <- fill_gaps(x, dry_run = TRUE)
+    expect_equal(preview$n_readings, c(1, 2))
+    expect_identical(preview$filled, c(TRUE, FALSE))
+    expect_identical(preview$outcome, c("filled", "too_long"))
+
+    v <- velocity(fill_gaps(x))
+    expect_equal(v$vh_cm_hr[11], 3)
+    expect_identical(v$flag_reason[11], "interpolated")
+    expect_true(all(is.na(v$vh_cm_hr[17:18])))
+    expect_true(all(grepl("gap_too_long", v$flag_reason[17:18])))
+  }
+  v <- velocity(fill_gaps(x, max_gap_readings = 2))
+  expect_equal(v$vh_cm_hr[17:18], c(10 / 3, 8 / 3))
+  expect_error(fill_gaps(x, max_gap_readings = 0), "max_gap_readings")
+})
+
+test_that("a reading is filled only between two OK readings", {
+  vh <- hourly_velocity(c(rep(2, 10), NA, -1, rep(2, 8)))
+  x <- flag_quality(sapflow(velocity = vh), check_position = FALSE)
+  expect_identical(velocity(x)$flag_reason[12], "negative_velocity")
+
+  # The negative reading is kept, so it cannot anchor the gap before it.
+  preview <- fill_gaps(x, dry_run = TRUE)
+  expect_identical(preview$outcome, "flagged_neighbour")
+  v <- velocity(fill_gaps(x))
+  expect_true(is.na(v$vh_cm_hr[11]))
+  expect_identical(v$flag_reason[11], "flagged_neighbour")
+  expect_identical(v$quality_flag[11], "WARNING")
+
+  # Replacing the negative reading too makes a gap of two.
+  preview <- fill_gaps(x, reasons = c("missing_value", "negative_velocity"), dry_run = TRUE)
+  expect_identical(preview$outcome, "too_long")
+})
+
+test_that("readings are counted by time, not rows", {
+  # A stray pulse 30 s after a reading, then one missing reading: a gap of one.
+  vh <- hourly_velocity(c(rep(2, 10), NA, NA, rep(4, 8)))
+  vh$datetime[11] <- vh$datetime[10] + 30
+  vh$datetime[12:20] <- vh$datetime[12:20] - 3600
+  v <- velocity(fill_gaps(sapflow(velocity = vh)))
+  expect_equal(v$vh_cm_hr[11:12], c(2 + 2 * 30 / 7200, 3))
+
+  # A timestamp absent from the table counts as a missing reading.
+  vh <- hourly_velocity(c(rep(2, 10), NA, NA, rep(4, 8)))[-12, ]
+  preview <- fill_gaps(sapflow(velocity = vh), dry_run = TRUE)
+  expect_equal(preview$n_readings, 2)
+  expect_false(preview$filled)
+})
+
+test_that("one suspect hourly reading is filled", {
+  vh <- hourly_velocity(c(rep(2, 10), 40, rep(2, 9)))
+  v <- velocity(fill_gaps(flag_quality(sapflow(velocity = vh), check_position = FALSE)))
+  expect_equal(v$vh_cm_hr[11], 2)
+  expect_match(v$flag_reason[11], "interpolated")
+})
+
+test_that("empty readings are filled only when missing_value is chosen", {
+  vh <- hourly_velocity(c(rep(2, 10), NA, rep(4, 9)))
+  vh$vh_raw_cm_hr[5] <- 40
+  x <- flag_quality(sapflow(velocity = vh), check_position = FALSE)
+
+  # Rows 5 and 6 are flagged rapid_change: a gap of two.
+  v <- velocity(fill_gaps(x, reasons = c("outlier", "rapid_change"), max_gap_readings = 2))
+  expect_true(is.na(v$vh_cm_hr[11]))
+  expect_false(grepl("interpolated|gap_too_long|flagged_neighbour", v$flag_reason[11]))
+  expect_equal(v$vh_cm_hr[5], 2)
+  expect_identical(nrow(fill_gaps(x, reasons = "outlier", dry_run = TRUE)), 0L)
+
+  # missing_pulse, the name used before 1.0.0's release, means the same.
+  v <- velocity(fill_gaps(x, reasons = "missing_pulse"))
+  expect_equal(v$vh_cm_hr[11], 3)
+  expect_equal(v$vh_cm_hr[5], 40)
+})
+
+test_that("the preview says a gap at the end of a series stays empty", {
+  vh <- hourly_velocity(c(rep(2, 10), NA))
+  preview <- fill_gaps(sapflow(velocity = vh), dry_run = TRUE)
+  expect_identical(preview$filled, FALSE)
+  expect_identical(preview$outcome, "series_end")
+})
+
 test_that("fill_gaps() previews without changing anything", {
   x <- flag_quality(golden_velocity())
   preview <- fill_gaps(x, dry_run = TRUE)
   expect_s3_class(preview, "tbl_df")
-  expect_true(all(c("start", "end", "duration_hours", "filled") %in% names(preview)))
+  expect_true(all(c("start", "end", "n_readings", "filled", "outcome") %in% names(preview)))
   expect_identical(steps(x)$step, c("sapflow", "calc_velocity", "flag_quality"))
+  expect_identical(nrow(fill_gaps(sapflow(velocity = hourly_velocity(rep(2, 5))),
+                                  dry_run = TRUE)), 0L)
 })
 
 test_that("rerunning flag_quality() undoes gap filling", {

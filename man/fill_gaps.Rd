@@ -2,48 +2,63 @@
 % Please edit documentation in R/quality_control.R
 \name{fill_gaps}
 \alias{fill_gaps}
-\title{Fill short gaps in velocity series}
+\title{Fill single missing or unreliable readings}
 \usage{
 fill_gaps(
   x,
-  reasons = c("missing_pulse", "outlier", "rapid_change", "illogical_value"),
-  max_gap_hours = NULL,
-  method = NULL,
+  reasons = c("missing_value", "outlier", "rapid_change", "illogical_value"),
+  max_gap_readings = NULL,
   dry_run = FALSE
 )
 }
 \arguments{
 \item{x}{A \code{sapflow} object with velocities.}
 
-\item{reasons}{Flag reasons whose values are replaced. Rows with no
-velocity (missing pulses, failed calculations) are always filled.}
+\item{reasons}{What to replace: flag reasons from \code{\link[=flag_quality]{flag_quality()}}
+(\code{"outlier"}, \code{"rapid_change"}, \code{"illogical_value"},
+\code{"negative_velocity"}, \code{"cross_sensor"}), and \code{"missing_value"} for rows
+with no velocity (missing pulses, failed calculations, empty logger
+values). \code{"missing_pulse"} is read as \code{"missing_value"}.}
 
-\item{max_gap_hours}{Longest gap to fill, hours. Default from
-\code{gap_filling.max_gap_hours}.}
-
-\item{method}{\code{"linear"} (straight line between the values either side) or
-\code{"moving_average"} (inverse-distance weighted mean of nearby values).
-Default from \code{gap_filling.method}.}
+\item{max_gap_readings}{Most readings in a row to fill. Default from
+\code{gap_filling.max_gap_readings} (1).}
 
 \item{dry_run}{When \code{TRUE}, report what would be filled without changing
 \code{x}.}
 }
 \value{
 \code{x} with \code{vh_filled_cm_hr} added, or, for \code{dry_run = TRUE}, a
-tibble with one row per gap: method, sensor, start, end, length in pulses
-and hours, and whether it would be filled.
+tibble with one row per gap that holds a chosen reading: method, sensor,
+start, end, rows in the gap (\code{n_rows}), readings missing (\code{n_readings},
+counted by time), whether it would be filled, and the \code{outcome}:
+\code{"filled"}, \code{"too_long"}, \code{"flagged_neighbour"} or \code{"series_end"}. The same table is kept in
+\code{x$tree$filled_gaps}.
 }
 \description{
-Interpolates velocities that are missing or flagged as unreliable, within
-each method and sensor, across gaps up to \code{max_gap_hours} long. Filled
-values go in \code{vh_filled_cm_hr} (and so become the current \code{vh_cm_hr}),
-flagged \code{WARNING} (\code{interpolated}); the original values stay in
-\code{vh_raw_cm_hr}. Values in longer gaps are not filled and are flagged
-\code{WARNING} (\code{gap_too_long}) in addition to their existing flag.
+Replaces a missing or flagged velocity with a straight line between the
+readings either side of it, within each method and sensor, when both of
+those readings are flagged \code{OK}. Only one reading is filled at a time by
+default (\code{max_gap_readings}): the rule counts readings, not hours, so it
+works the same whether readings are 10 minutes or 2 hours apart.
 }
 \details{
-Negative velocities flagged by \code{\link[=flag_quality]{flag_quality()}} are kept: reverse flow can
-be real.
+Filled values go in \code{vh_filled_cm_hr} (and so become the current
+\code{vh_cm_hr}), flagged \code{WARNING} (\code{interpolated}); the original values stay
+in \code{vh_raw_cm_hr}. Readings that are chosen but not filled keep their
+existing flag, with \code{gap_too_long} added when more readings are missing in
+a row than \code{max_gap_readings}, or \code{flagged_neighbour} when a reading either
+side is not \code{OK}. A gap at the start or end of a series has a reading on
+one side only, so it stays empty.
+
+Readings are counted by time, not by rows: a timestamp missing from the
+table counts as a missing reading, and a stray extra pulse a few seconds
+after another does not count as one. The number of readings in a gap is
+the time between the readings either side divided by the usual reading
+interval (the median), less one, rounded so that a logger clock a few
+seconds out does not change the count.
+
+Negative velocities flagged by \code{\link[=flag_quality]{flag_quality()}} are kept unless
+\code{"negative_velocity"} is one of the \code{reasons}: reverse flow can be real.
 }
 \section{Prerequisites}{
  \code{\link[=flag_quality]{flag_quality()}} is usually run first.

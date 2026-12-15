@@ -231,8 +231,10 @@ flux_velocity_rows <- function(vel) {
 #'
 #' @return The updated `sapflow` object with `x$flux$tree` (a tibble with
 #'   `datetime`, `method`, `pulse_id`, `q_outer_cm3_hr`, `q_inner_cm3_hr`,
-#'   `q_unmeasured_cm3_hr`, `q_total_cm3_hr` in cm^3 hr^-1, and `q_total_l_hr`
-#'   in L hr^-1) and `x$flux$areas` (the annulus areas and tree dimensions).
+#'   `q_unmeasured_cm3_hr`, `q_total_cm3_hr` in cm^3 hr^-1, `q_total_l_hr`
+#'   in L hr^-1, and `flux_missing`, `TRUE` where a sensor had no flux density
+#'   and was counted as zero flow) and `x$flux$areas` (the annulus areas and
+#'   tree dimensions).
 #'
 #' @section Prerequisites:
 #' [calc_flux_density()], a probe configuration in `x$tree$probe`, and tree
@@ -342,7 +344,8 @@ integrate_flux <- function(x,
     q_inner_cm3_hr = q$Q_inner_cm3_hr,
     q_unmeasured_cm3_hr = q$Q_unmeasured_cm3_hr,
     q_total_cm3_hr = q$Q_total_cm3_hr,
-    q_total_l_hr = q$Q_total_L_hr
+    q_total_l_hr = q$Q_total_L_hr,
+    flux_missing = q$jv_missing
   )
 
   x$flux$tree <- tree
@@ -357,6 +360,10 @@ integrate_flux <- function(x,
 #' interval and sums over each day or hour per method, giving total sap flow in
 #' litres (L). The share of expected measurements present (`completeness`) is
 #' reported for each period so short or gappy periods can be judged or masked.
+#' A measurement counts only when it has flux density: timestamps that
+#' [integrate_flux()] counted as zero flow because flux density was missing
+#' (`flux_missing` in the whole-tree table) lower the completeness. Fill short
+#' gaps first with [fill_gaps()].
 #'
 #' @param x A `sapflow` object with whole-tree sap flow from [integrate_flux()].
 #' @param periods Character vector of periods to total: `"daily"`, `"hourly"`,
@@ -370,7 +377,8 @@ integrate_flux <- function(x,
 #' @return The updated `sapflow` object with `x$flux$daily` and/or
 #'   `x$flux$hourly` tibbles containing `date` or `hour`, `method`,
 #'   `q_total_l`, `q_outer_l`, `q_inner_l`, `q_unmeasured_l` (all in L),
-#'   `n_measurements`, and `completeness`.
+#'   `n_measurements` (measurements with flux density), and `completeness`
+#'   (`n_measurements` as a share of the measurements expected in the period).
 #'
 #' @section Prerequisites:
 #' [integrate_flux()].
@@ -538,7 +546,11 @@ aggregate_flux_period <- function(q, period, interval, tz, min_completeness) {
 
   litres <- rowsum(mat, group = grp, reorder = TRUE, na.rm = TRUE) /
     1000 * interval
-  n_measurements <- tabulate(grp, nbins = n_groups)
+  # Only readings with flux density count: integrate_flux() puts zero flow in
+  # place of missing flux density, which must not look like a complete period.
+  measured <- if ("flux_missing" %in% names(q)) !(q$flux_missing %in% TRUE) else TRUE
+  measured <- rep_len(measured, nrow(q))
+  n_measurements <- tabulate(grp[measured], nbins = n_groups)
   completeness <- n_measurements / expected
 
   if (!is.null(min_completeness)) {

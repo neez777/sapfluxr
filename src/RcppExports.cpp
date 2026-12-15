@@ -10,37 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// identify_gaps_cpp
-List identify_gaps_cpp(NumericVector datetimes, NumericVector vh_values, LogicalVector is_na);
-RcppExport SEXP _sapfluxr_identify_gaps_cpp(SEXP datetimesSEXP, SEXP vh_valuesSEXP, SEXP is_naSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< LogicalVector >::type is_na(is_naSEXP);
-    rcpp_result_gen = Rcpp::wrap(identify_gaps_cpp(datetimes, vh_values, is_na));
-    return rcpp_result_gen;
-END_RCPP
-}
-// interpolate_all_gaps_cpp
-List interpolate_all_gaps_cpp(NumericVector vh_values, NumericVector datetimes, IntegerVector gap_starts, IntegerVector gap_ends, NumericVector gap_durations, double max_gap_hours, std::string method, int window_size);
-RcppExport SEXP _sapfluxr_interpolate_all_gaps_cpp(SEXP vh_valuesSEXP, SEXP datetimesSEXP, SEXP gap_startsSEXP, SEXP gap_endsSEXP, SEXP gap_durationsSEXP, SEXP max_gap_hoursSEXP, SEXP methodSEXP, SEXP window_sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type datetimes(datetimesSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type gap_starts(gap_startsSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type gap_ends(gap_endsSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type gap_durations(gap_durationsSEXP);
-    Rcpp::traits::input_parameter< double >::type max_gap_hours(max_gap_hoursSEXP);
-    Rcpp::traits::input_parameter< std::string >::type method(methodSEXP);
-    Rcpp::traits::input_parameter< int >::type window_size(window_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(interpolate_all_gaps_cpp(vh_values, datetimes, gap_starts, gap_ends, gap_durations, max_gap_hours, method, window_size));
-    return rcpp_result_gen;
-END_RCPP
-}
 // parse_ict_records_cpp
 List parse_ict_records_cpp(CharacterVector records, NumericVector pulse_times, int measurement_interval, int expected_diagnostics);
 RcppExport SEXP _sapfluxr_parse_ict_records_cpp(SEXP recordsSEXP, SEXP pulse_timesSEXP, SEXP measurement_intervalSEXP, SEXP expected_diagnosticsSEXP) {
@@ -197,8 +166,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sapfluxr_identify_gaps_cpp", (DL_FUNC) &_sapfluxr_identify_gaps_cpp, 3},
-    {"_sapfluxr_interpolate_all_gaps_cpp", (DL_FUNC) &_sapfluxr_interpolate_all_gaps_cpp, 8},
     {"_sapfluxr_parse_ict_records_cpp", (DL_FUNC) &_sapfluxr_parse_ict_records_cpp, 4},
     {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
     {"_sapfluxr_detect_rate_of_change_outliers_cpp", (DL_FUNC) &_sapfluxr_detect_rate_of_change_outliers_cpp, 2},

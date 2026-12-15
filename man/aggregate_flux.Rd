@@ -22,13 +22,18 @@ their \verb{q_*_l} columns set to \code{NA}.}
 The updated \code{sapflow} object with \code{x$flux$daily} and/or
 \code{x$flux$hourly} tibbles containing \code{date} or \code{hour}, \code{method},
 \code{q_total_l}, \code{q_outer_l}, \code{q_inner_l}, \code{q_unmeasured_l} (all in L),
-\code{n_measurements}, and \code{completeness}.
+\code{n_measurements} (measurements with flux density), and \code{completeness}
+(\code{n_measurements} as a share of the measurements expected in the period).
 }
 \description{
 Multiplies each time step's whole-tree sap flow rate by the measurement
 interval and sums over each day or hour per method, giving total sap flow in
 litres (L). The share of expected measurements present (\code{completeness}) is
 reported for each period so short or gappy periods can be judged or masked.
+A measurement counts only when it has flux density: timestamps that
+\code{\link[=integrate_flux]{integrate_flux()}} counted as zero flow because flux density was missing
+(\code{flux_missing} in the whole-tree table) lower the completeness. Fill short
+gaps first with \code{\link[=fill_gaps]{fill_gaps()}}.
 }
 \section{Prerequisites}{
 

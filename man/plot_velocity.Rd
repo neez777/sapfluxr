@@ -19,7 +19,8 @@ plot_velocity(
 \item{x}{A \code{sapflow} object.}
 
 \item{column}{Character string naming the velocity column in \code{x$velocity} to
-plot (cm/hr). Defaults to \code{"vh_cm_hr"}.}
+plot (cm/hr). Defaults to \code{"vh_cm_hr"}. \code{"vh_filled_cm_hr"} shows the
+uncorrected velocities with the values \code{\link[=fill_gaps]{fill_gaps()}} filled in.}
 
 \item{methods}{Optional character vector of heat pulse calculation methods
 to include (e.g. \code{"HRM"}, \code{"MHR"}). After \code{\link[=apply_sdma]{apply_sdma()}}, \code{"sDMA"} is a

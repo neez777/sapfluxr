@@ -33,8 +33,10 @@ water use.}
 \value{
 The updated \code{sapflow} object with \code{x$flux$tree} (a tibble with
 \code{datetime}, \code{method}, \code{pulse_id}, \code{q_outer_cm3_hr}, \code{q_inner_cm3_hr},
-\code{q_unmeasured_cm3_hr}, \code{q_total_cm3_hr} in cm^3 hr^-1, and \code{q_total_l_hr}
-in L hr^-1) and \code{x$flux$areas} (the annulus areas and tree dimensions).
+\code{q_unmeasured_cm3_hr}, \code{q_total_cm3_hr} in cm^3 hr^-1, \code{q_total_l_hr}
+in L hr^-1, and \code{flux_missing}, \code{TRUE} where a sensor had no flux density
+and was counted as zero flow) and \code{x$flux$areas} (the annulus areas and
+tree dimensions).
 }
 \description{
 Computes whole-tree sap flow (cm^3 hr^-1 and L hr^-1) as the sum, over
