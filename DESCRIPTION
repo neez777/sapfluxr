@@ -7,7 +7,10 @@ Authors@R: c(
     person("Gavan", "McGrath", role = "ctb",
            comment = "Original R implementation of the heat pulse velocity calculations (HRM, MHR, Tmax) from which parts of the package code were derived"),
     person("Tim", "Bleby", role = "aut",
-           comment = "Author of the Excel workflow on which the processing pipeline is based")
+           comment = "Author of the Excel workflow on which the processing pipeline is based"),
+    person("Gerald", "Page", role = "aut",
+           comment = c(ORCID = "0000-0003-3531-7123",
+                       "Supervised the honours research on which the package is based"))
     )
 Description: Tools for processing and analysing sap flow data from heat pulse
     velocity (HPV) sensors such as the 'ICT International' 'SFM1' and the
