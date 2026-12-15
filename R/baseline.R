@@ -6,7 +6,7 @@
 #' @description
 #' Computes a single background (baseline) temperature scalar for each sensor
 #' from the pre-pulse rows of a single heat pulse record. The scalar is later
-#' subtracted from all post-pulse temperatures inside the C++ preprocessor to
+#' subtracted from all post-pulse temperatures to
 #' produce delta-T values.
 #'
 #' Three methods are supported, selected via the \code{method} argument or the

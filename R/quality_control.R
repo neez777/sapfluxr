@@ -21,7 +21,10 @@
 #'   standard deviations from the mean of the surrounding
 #'   `2 * outlier_window + 1` values.
 #' * **rapid change** (`SUSPECT`, `rapid_change`): a change of more than
-#'   `max_change` cm hr^-1^ from the previous value.
+#'   `max_change` cm hr^-1^ per reading from the previous usable value. Where
+#'   readings between the two are missing or already flagged, the change is
+#'   spread over the readings it spans: across one missing reading, up to
+#'   `2 * max_change` is allowed.
 #' * **negative** (`SUSPECT`, `negative_velocity`), when `flag_negative`:
 #'   reverse flow can be real, so these are marked for checking rather than
 #'   removed.
@@ -41,7 +44,7 @@
 #'   from `quality_calculation.rolling_window_size`.
 #' @param outlier_threshold Standard deviations from the window mean that
 #'   make an outlier. Default from `quality_calculation.rolling_outlier_threshold`.
-#' @param max_change Largest believable change between consecutive pulses,
+#' @param max_change Largest believable change from one pulse to the next,
 #'   cm hr^-1^. Default from `quality_calculation.max_change_cm_hr`.
 #' @param flag_negative Flag negative velocities as `SUSPECT`.
 #' @param cross_sensor Compare sensors at each time.
@@ -114,11 +117,20 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   x <- flag(x, outlier, "SUSPECT", "outlier")
   ok <- ok & !outlier
 
+  # The change from the previous usable value, per reading interval: a gap
+  # of missing or flagged readings spreads the change over the readings it
+  # spans, as filling the gap would.
   rapid <- rep(FALSE, nrow(v))
   for (rows in groups) {
-    rows <- rows[ok[rows]]
+    interval <- typical_interval(as.numeric(v$datetime[rows]))
+    rows <- rows[ok[rows] & !is.na(vh[rows])]
     if (length(rows) < 2) next
-    hits <- detect_rate_of_change_outliers_cpp(vh[rows], max_change)
+    spans <- if (is.finite(interval)) {
+      pmax(1, round(diff(as.numeric(v$datetime[rows])) / interval))
+    } else {
+      1
+    }
+    hits <- which(abs(diff(vh[rows])) > max_change * spans) + 1L
     rapid[rows[hits]] <- TRUE
   }
   x <- flag(x, rapid, "SUSPECT", "rapid_change")
@@ -315,6 +327,18 @@ fill_gaps <- function(x, reasons = c("missing_value", "outlier", "rapid_change",
   validate_sapflow(x)
 }
 
+#' The usual time between readings
+#'
+#' @param t Times, seconds, in order.
+#' @return The median of the positive differences, or `NA` when there are
+#'   none.
+#' @noRd
+typical_interval <- function(t) {
+  steps <- diff(t)
+  steps <- steps[is.finite(steps) & steps > 0]
+  if (length(steps) > 0) stats::median(steps) else NA_real_
+}
+
 #' Find and fill gaps in one time-ordered series
 #'
 #' @param t Times, seconds, in order.
@@ -337,9 +361,7 @@ fill_gap_runs <- function(t, vh, anchor_ok, max_readings) {
     )))
   }
 
-  steps <- diff(t)
-  steps <- steps[steps > 0]
-  interval <- if (length(steps) > 0) stats::median(steps) else NA_real_
+  interval <- typical_interval(t)
   before <- starts - 1L
   after <- ends + 1L
   inside <- before >= 1L & after <= n

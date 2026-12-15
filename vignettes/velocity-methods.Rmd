@@ -63,12 +63,12 @@ International's loggers and Sap Flow Tool. The two differ in two details. Both
 are offered so that results can be matched to either source, and so that the
 choice is written down rather than hidden in software.
 
-* **Averaging** (`hrm_averaging`). `"ratio_of_means"` (the default) averages
-  the downstream and upstream rises over the window and then takes one ratio,
-  as ICT International and Sap Flow Tool do. `"mean_of_ratios"` takes the
+* **Averaging** (`hrm_averaging`). `"mean_of_ratios"` (the default) takes the
   ratio at each sample and averages those, as Burgess et al. (2001) described:
   they averaged the ratios logged between 60 and 100 s to reduce the effect of
-  noise. They did not compare the two ways of averaging.
+  noise. `"ratio_of_means"` averages the downstream and upstream rises over
+  the window and then takes one ratio, as ICT International and Sap Flow Tool
+  do. Burgess et al. did not compare the two ways of averaging.
 * **Timing** (`hrm_timing`). `"pulse_end"` (the default) counts the 60 to
   100 s window from the end of the heat pulse, as ICT International does, so
   the window starts the probe's `heat_pulse_duration` later. `"pulse_start"`
@@ -86,7 +86,8 @@ needles are exactly placed, the ratio falls slightly and the sign is
 reversed. The upstream rise falls through the window as that needle cools, so
 the late samples give the noisiest ratios, and a mean of the ratios weights
 them as heavily as the early ones. Averaging the rises first cannot be
-dominated by a few noisy samples, which is why it is the default.
+dominated by a few noisy samples, so `"ratio_of_means"` is the steadier choice
+for a record with a weak upstream rise.
 
 Counting the window from the start of the pulse moves it earlier. That shifts
 the velocity the opposite way to the mean of the ratios, so the two Burgess
@@ -95,18 +96,21 @@ pulse duration.
 
 Which to use:
 
-* the defaults, for new work and to compare with Sap Flow Tool or other ICT
-  International software (they reproduce Sap Flow Tool's uncorrected
-  velocities);
-* both Burgess options, to reproduce results from software or spreadsheets
-  that follow Burgess et al. (2001) as written.
+* the defaults (the published mean of the ratios, with the window counted
+  from the end of the pulse) for new work;
+* both ICT options (`hrm_averaging = "ratio_of_means"`, `hrm_timing =
+  "pulse_end"`) to compare with Sap Flow Tool or other ICT International
+  software: they reproduce Sap Flow Tool's uncorrected velocities;
+* both Burgess options (`hrm_averaging = "mean_of_ratios"`, `hrm_timing =
+  "pulse_start"`) to reproduce results from software or spreadsheets that
+  follow Burgess et al. (2001) as written.
 
 ```{r hrm-conventions}
 hrm_vh <- function(obj) {
   v <- velocity(obj)
   v$vh_raw_cm_hr[v$method == "HRM"]
 }
-ict <- hrm_vh(x)
+ict <- hrm_vh(calc_velocity(x, methods = "HRM", hrm_averaging = "ratio_of_means"))
 averaging_only <- hrm_vh(calc_velocity(x, methods = "HRM",
                                        hrm_averaging = "mean_of_ratios"))
 burgess <- hrm_vh(calc_velocity(x, methods = "HRM", hrm_averaging = "mean_of_ratios",

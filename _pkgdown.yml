@@ -57,6 +57,7 @@ reference:
   desc: In the order they are usually run.
   contents:
   - calc_velocity
+  - velocity_variants
   - flag_quality
   - fill_gaps
   - find_zero_flow
@@ -77,7 +78,10 @@ reference:
 - title: Plots
   contents:
   - plot_pulse
+  - plot_pulse_temperatures
+  - pulse_temperatures
   - plot_velocity
+  - plot_velocity_variants
   - plot_zero_flow
   - plot_corrections
   - plot_calibration

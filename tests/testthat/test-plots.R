@@ -17,6 +17,11 @@ test_that("every pipeline plot builds on the example run", {
   builds_cleanly(plot_zero_flow(x))
   builds_cleanly(plot_corrections(x))
   builds_cleanly(plot_calibration(x))
+  calibrated <- unique(x$calibration$fits$method[x$calibration$fits$calibrated %in% TRUE])
+  one <- plot_calibration(x, methods = calibrated[1])
+  builds_cleanly(one)
+  expect_identical(unique(as.character(one$data$method)), calibrated[1])
+  expect_error(plot_calibration(x, methods = "Tmax_Klu_SG"), "None of `methods`")
   for (level in c("daily", "hourly", "tree", "density")) {
     builds_cleanly(plot_flux(x, level = level))
   }
@@ -199,4 +204,24 @@ test_that("plots explain what is missing", {
   expect_error(plot_flux(x), "aggregate_flux")
   expect_error(plot_velocity(x, column = "nope"), "not in the velocity table")
   builds_cleanly(plot_velocity(x))
+})
+
+test_that("pulse_temperatures() averages each pulse's readings per thermistor", {
+  d <- pulse_temperatures(example_heat_pulse)
+  m <- example_heat_pulse$measurements
+  ids <- sort(unique(m$pulse_id))
+  expect_identical(nrow(d), 4L * length(ids))
+  expect_identical(levels(d$thermistor),
+                   c("Downstream outer", "Downstream inner", "Upstream outer", "Upstream inner"))
+  one <- m[m$pulse_id == ids[3], ]
+  got <- d[d$pulse_id == ids[3], ]
+  expect_equal(got$temperature_c, unname(colMeans(one[, c("do", "di", "uo", "ui")], na.rm = TRUE)))
+  expect_equal(got$datetime[1], one$datetime[1])
+
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical")
+  expect_equal(pulse_temperatures(x), d)
+  p <- plot_pulse_temperatures(example_heat_pulse)
+  expect_s3_class(p, "ggplot")
+  expect_identical(p$labels$title, "Thermistor temperatures")
+  expect_error(pulse_temperatures(data.frame(x = 1)), "raw heat pulse data")
 })

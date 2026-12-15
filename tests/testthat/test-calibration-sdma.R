@@ -26,7 +26,9 @@ test_that("the outer breakpoint and calibration reproduce legacy", {
   outer <- fits[fits$sensor_position == "outer", ]
   legacy <- golden_stage("calibration_outer")
 
-  expect_equal(outer$threshold, legacy_breakpoint(), tolerance = 1e-10)
+  # The segmented fit iterates, which magnifies last-bit differences in the
+  # velocities (row means add in a different order from mean()).
+  expect_equal(outer$threshold, legacy_breakpoint(), tolerance = 1e-9)
   expect_identical(outer$threshold_source, "segmented")
   expect_equal(c(outer$intercept, outer$slope), unname(legacy$coefficients[1:2]),
                tolerance = 1e-10)

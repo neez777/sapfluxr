@@ -28,7 +28,7 @@ from \code{quality_calculation.rolling_window_size}.}
 \item{outlier_threshold}{Standard deviations from the window mean that
 make an outlier. Default from \code{quality_calculation.rolling_outlier_threshold}.}
 
-\item{max_change}{Largest believable change between consecutive pulses,
+\item{max_change}{Largest believable change from one pulse to the next,
 cm hr^-1^. Default from \code{quality_calculation.max_change_cm_hr}.}
 
 \item{flag_negative}{Flag negative velocities as \code{SUSPECT}.}
@@ -63,7 +63,10 @@ rows that only carry a \code{WARNING}, such as \code{extreme_velocity}.
 standard deviations from the mean of the surrounding
 \code{2 * outlier_window + 1} values.
 \item \strong{rapid change} (\code{SUSPECT}, \code{rapid_change}): a change of more than
-\code{max_change} cm hr^-1^ from the previous value.
+\code{max_change} cm hr^-1^ per reading from the previous usable value. Where
+readings between the two are missing or already flagged, the change is
+spread over the readings it spans: across one missing reading, up to
+\code{2 * max_change} is allowed.
 \item \strong{negative} (\code{SUSPECT}, \code{negative_velocity}), when \code{flag_negative}:
 reverse flow can be real, so these are marked for checking rather than
 removed.

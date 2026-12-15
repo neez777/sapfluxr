@@ -55,6 +55,14 @@ test_that("changepoint detection reproduces legacy PELT dates", {
   expect_identical(nrow(x$zero_flow$anchors), 0L)
 })
 
+test_that("the AIC penalty finds at least as many changepoints as BIC", {
+  bic <- suppressMessages(find_zero_flow(golden_flagged(), approach = "changepoint",
+                                         penalty = "BIC", min_segment_days = 3))
+  aic <- suppressMessages(find_zero_flow(golden_flagged(), approach = "changepoint",
+                                         penalty = "AIC", min_segment_days = 3))
+  expect_gte(length(aic$zero_flow$breaks), length(bic$zero_flow$breaks))
+})
+
 test_that("segment spacing correction reproduces legacy", {
   legacy <- golden_stage("spacing_segment")
   base <- golden_flagged()

@@ -191,3 +191,27 @@ test_that("rerunning flag_quality() undoes gap filling", {
   expect_false(any(grepl("interpolated", velocity(y)$flag_reason)))
   expect_true(any(grepl("flag_quality\\(max_change = 6\\)", write_script(y))))
 })
+
+test_that("a step across a removed reading is judged per reading, so the gap fills", {
+  vh <- c(2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 40, 12.5, 13, 13.5, 14, 14.5,
+          15, 15.5, 16, 16.5, 17)
+  d <- data.frame(
+    datetime = as.POSIXct("2024-12-16 00:00", tz = "UTC") + (seq_along(vh) - 1) * 1800,
+    pulse_id = seq_along(vh), method = "HRM", sensor_position = "outer",
+    vh_raw_cm_hr = vh
+  )
+  x <- flag_quality(sapflow(velocity = d), outlier_window = 5, outlier_threshold = 2,
+                    max_change = 4, flag_negative = FALSE, check_position = FALSE)
+  v <- velocity(x)
+  expect_identical(v$flag_reason[11], "outlier")
+  # 6.5 to 12.5 over two readings is 3 per reading: not a rapid change.
+  expect_identical(v$quality_flag[12], "OK")
+  y <- fill_gaps(x)
+  expect_equal(velocity(y)$vh_cm_hr[11], 9.5)
+
+  # Without the gap, the same 6 cm/hr step is a rapid change.
+  d$vh_raw_cm_hr[11] <- 6.5
+  z <- velocity(flag_quality(sapflow(velocity = d), max_change = 4, flag_negative = FALSE,
+                             check_position = FALSE))
+  expect_identical(z$flag_reason[12], "rapid_change")
+})

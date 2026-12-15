@@ -1,10 +1,12 @@
 # Heat pulse velocity: the first pipeline step.
 #
-# The maths is the legacy kernel (calc_vh_single_pulse() and the Rcpp
-# functions it calls), unchanged, so results match legacy-0.9.3. What is new
-# is the wrapper: it reads its settings from the sapflow object, writes the
-# velocity schema, flags with OK/WARNING/SUSPECT/ERROR, gives missing pulses
-# their own rows, and records itself for write_script().
+# The temperature ratios and times to peak of every pulse are worked out at
+# once, in R/velocity_traces.R, as matrices with one row per pulse; this file
+# turns them into velocities. The maths matches the legacy 0.9.3 kernel. The
+# wrapper reads its settings from the sapflow object, writes the velocity
+# schema, flags with OK/WARNING/SUSPECT/ERROR, gives missing pulses their own
+# rows, and records itself for write_script(). Reasoning:
+# knowledge_docs/function_reasoning/20261215_velocity_matrix_maths_reasoning.md
 
 #' Velocity methods this release can calculate
 #'
@@ -50,10 +52,13 @@ velocity_methods <- function() {
 #' after the pulse, between samples), for `correct_spacing(math =
 #' "tmax_geometry")` and `estimate_from_tmax()`.
 #'
-#' Pulses missing from the record are added as rows with no velocity and the
-#' flag `ERROR` (`missing_pulse`), so gaps show in plots and can be filled by
-#' [fill_gaps()]. Pulses recovered from a time gap, which have no logger
-#' pulse number, get negative `pulse_id`s.
+#' Pulses missing from the record are always added as rows with no velocity
+#' and the flag `ERROR` (`missing_pulse`), so gaps show in plots and can be
+#' filled by [fill_gaps()]. Pulses recovered from a time gap, which have no
+#' logger pulse number, get negative `pulse_id`s.
+#'
+#' [velocity_variants()] calculates every method, baseline and HRM option
+#' side by side, to compare them before choosing.
 #'
 #' For velocities imported from a logger, `calc_velocity()` instead
 #' recalculates HRM and MHR from the stored temperature ratio, for example
@@ -73,7 +78,7 @@ velocity_methods <- function() {
 #'   `"ratio_of_means"` (mean downstream rise over mean upstream rise, the ICT
 #'   International / Sap Flow Tool convention) or `"mean_of_ratios"` (the
 #'   ratio at each sample, averaged; Burgess et al. 2001). Default from the
-#'   `hrm.averaging` setting (`"ratio_of_means"`). Raw traces only.
+#'   `hrm.averaging` setting (`"mean_of_ratios"`). Raw traces only.
 #' @param hrm_timing Where the HRM window (`hrm.start_seconds` to
 #'   `hrm.end_seconds`, 60 to 100 s) is counted from: `"pulse_end"`, the end of
 #'   the heat pulse (ICT International / Sap Flow Tool), so it starts the
@@ -92,7 +97,6 @@ velocity_methods <- function() {
 #' @param probe_spacing Distance between heater and temperature needles, cm.
 #'   Default from the probe configuration; for imported velocities, the
 #'   spacing the logger used.
-#' @param fill_missing Add rows for pulses missing from the record.
 #'
 #' @return `x` with its velocity table created (or recalculated).
 #' @section Prerequisites: raw temperature traces, or imported velocities with
@@ -123,7 +127,7 @@ velocity_methods <- function() {
 #'   simplified least squares procedures. *Analytical Chemistry* 36, 1627-1639.
 #'   \doi{10.1021/ac60214a047}
 #'
-#' @seealso [sapflow()], [flag_quality()]
+#' @seealso [sapflow()], [flag_quality()], [velocity_variants()]
 #' @export
 #'
 #' @examples
@@ -139,13 +143,13 @@ velocity_methods <- function() {
 calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
                           hrm_averaging = NULL, hrm_timing = NULL,
                           smoothing = NULL, sg_window = NULL, sg_order = NULL,
-                          k = NULL, probe_spacing = NULL, fill_missing = TRUE) {
+                          k = NULL, probe_spacing = NULL) {
   x <- begin_step(x, "calc_velocity")
   args <- list(methods = methods, baseline = baseline,
                hrm_averaging = hrm_averaging, hrm_timing = hrm_timing,
                smoothing = smoothing,
                sg_window = sg_window, sg_order = sg_order, k = k,
-               probe_spacing = probe_spacing, fill_missing = fill_missing)
+               probe_spacing = probe_spacing)
 
   if (identical(x$capabilities$input_type, "velocity")) {
     x <- recalc_velocity_from_ratio(x, k = k, probe_spacing = probe_spacing)
@@ -165,13 +169,10 @@ calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
     if (!smoothing %in% c("none", "sg")) {
       stop("`smoothing` must be \"none\" or \"sg\".", call. = FALSE)
     }
-    sg <- if (smoothing == "sg") {
-      list(window_s = resolve_arg(sg_window, x, "smoothing.sg_window_s"),
-           order = resolve_arg(sg_order, x, "smoothing.sg_order"))
-    }
+    sg <- if (smoothing == "sg") sg_parameters(x, sg_window, sg_order)
     x <- calc_velocity_from_pulses(x, methods = methods, baseline = baseline,
                                    k = k, probe_spacing = probe_spacing,
-                                   fill_missing = fill_missing, sg = sg,
+                                   sg = sg,
                                    hrm_averaging = hrm_averaging,
                                    hrm_timing = hrm_timing)
   }
@@ -249,14 +250,132 @@ heat_pulse_duration_s <- function(x) {
     x$tree$device$heat_pulse_duration %||% 2
 }
 
+#' Savitzky-Golay settings of an analysis
+#'
+#' @param x A `sapflow` object.
+#' @param sg_window,sg_order Overrides, or `NULL`.
+#' @return List with `window_s` and `order`.
+#' @keywords internal
+#' @noRd
+sg_parameters <- function(x, sg_window = NULL, sg_order = NULL) {
+  window_s <- sg_window %||% config_value(x, "smoothing.sg_window_s",
+                                          default = get_analysis_param("smoothing.sg_window_s"))
+  order <- sg_order %||% config_value(x, "smoothing.sg_order",
+                                      default = get_analysis_param("smoothing.sg_order"))
+  list(window_s = window_s, order = order)
+}
+
+#' Velocity from a temperature ratio
+#'
+#' Vh = (k / x) ln(ratio) * 3600, where the ratio is finite and positive.
+#'
+#' @param ratio Temperature ratios.
+#' @param k Thermal diffusivity, cm^2^ s^-1^.
+#' @param x Probe spacing, cm.
+#' @return Velocities, cm hr^-1^.
+#' @keywords internal
+#' @noRd
+ratio_velocity <- function(ratio, k, x) {
+  out <- rep(NA_real_, length(ratio))
+  ok <- is.finite(ratio) & ratio > 0
+  out[ok] <- k / x * log(ratio[ok]) * 3600
+  out
+}
+
+#' Heat pulse settings an analysis reads its traces with
+#'
+#' @param x A `sapflow` object.
+#' @return List with `pre_pulse`, `short_window`, `hrm_start` and `hrm_end`,
+#'   in seconds.
+#' @keywords internal
+#' @noRd
+trace_settings <- function(x) {
+  list(pre_pulse = config_value(x, "pulse.pre_pulse_seconds"),
+       short_window = get_analysis_param("baseline.short_window_seconds"),
+       hrm_start = config_value(x, "hrm.start_seconds"),
+       hrm_end = config_value(x, "hrm.end_seconds"))
+}
+
+#' Velocity rows from the ratios and times to peak
+#'
+#' @param q Ratios and times from `trace_quantities()`, two rows per pulse.
+#' @param traces The pulses, from `pulse_traces()`.
+#' @param methods Methods, smoothed ones (`_SG`) included.
+#' @param vp Velocity parameters (`k`, `probe_spacing`,
+#'   `heat_pulse_duration`).
+#' @param smoothed Whether the times to peak recorded for every row
+#'   (`tm_down_sec`, `tm_up_sec`) come from the smoothed traces.
+#' @return Velocity tibble, one block of rows per method, each in pulse order
+#'   with outer before inner.
+#' @keywords internal
+#' @noRd
+velocity_from_quantities <- function(q, traces, methods, vp, smoothed) {
+  k <- vp$k
+  spacing <- vp$probe_spacing
+  t0 <- vp$heat_pulse_duration
+  none <- rep(NA_real_, nrow(q))
+  fine <- if (smoothed) "_sg" else ""
+
+  block <- function(method, vh, temp_ratio = none, hrm_start = none,
+                    hrm_end = none, mhr_up = none, mhr_down = none,
+                    tmax = none) {
+    tibble::tibble(
+      datetime = traces$datetime[q$pulse],
+      pulse_id = traces$pulse_id[q$pulse],
+      method = rep(method, nrow(q)),
+      sensor_position = q$sensor_position,
+      vh_raw_cm_hr = vh,
+      temp_ratio = temp_ratio,
+      prepulse_temp_c = q$prepulse_temp,
+      hrm_window_start_sec = hrm_start,
+      hrm_window_end_sec = hrm_end,
+      mhr_upstream_peak_sec = mhr_up,
+      mhr_downstream_peak_sec = mhr_down,
+      tmax_peak_time_sec = tmax,
+      tm_down_sec = q[[paste0("tm_down_fine", fine)]],
+      tm_up_sec = q[[paste0("tm_up_fine", fine)]]
+    )
+  }
+  # MHR's peak times are kept only where the ratio could be formed.
+  mhr_block <- function(method, suffix) {
+    ratio <- q[[paste0("mhr_ratio", suffix)]]
+    valid <- !is.na(ratio)
+    block(method, ratio_velocity(ratio, k, spacing), temp_ratio = ratio,
+          mhr_up = ifelse(valid, q[[paste0("tm_up", suffix)]], NA_real_),
+          mhr_down = ifelse(valid, q[[paste0("tm_down", suffix)]], NA_real_))
+  }
+
+  blocks <- lapply(methods, function(method) {
+    switch(method,
+      HRM = block("HRM", ratio_velocity(q$hrm_ratio, k, spacing),
+                  temp_ratio = q$hrm_ratio, hrm_start = q$hrm_window_start,
+                  hrm_end = q$hrm_window_end),
+      MHR = mhr_block("MHR", ""),
+      MHR_SG = mhr_block("MHR_SG", "_sg"),
+      Tmax_Coh = block("Tmax_Coh", tmax_coh_velocity(q$tm_down, k, spacing),
+                       tmax = q$tm_down),
+      Tmax_Klu = block("Tmax_Klu", tmax_klu_velocity(q$tm_down, k, spacing, t0),
+                       tmax = q$tm_down),
+      Tmax_Coh_SG = block("Tmax_Coh_SG",
+                          tmax_coh_velocity(q$tm_down_fine_sg, k, spacing),
+                          tmax = q$tm_down_fine_sg),
+      Tmax_Klu_SG = block("Tmax_Klu_SG",
+                          tmax_klu_velocity(q$tm_down_fine_sg, k, spacing, t0),
+                          tmax = q$tm_down_fine_sg)
+    )
+  })
+  dplyr::bind_rows(blocks)
+}
+
 #' Calculate velocities from raw temperature traces
 #'
 #' @inheritParams calc_velocity
+#' @param sg Savitzky-Golay settings when smoothing, else `NULL`.
 #' @return `x` with a new velocity table and flags.
 #' @keywords internal
 #' @noRd
 calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
-                                      fill_missing, sg = NULL,
+                                      sg = NULL,
                                       hrm_averaging = "ratio_of_means",
                                       hrm_timing = "pulse_end") {
   bad <- setdiff(methods, velocity_methods())
@@ -272,111 +391,34 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
     stop("`baseline` must be one of: ", paste(baselines, collapse = ", "), ".",
          call. = FALSE)
   }
-
   vp <- velocity_parameters(x, k, probe_spacing)
-  params <- list(
-    diffusivity = vp$k, probe_spacing = vp$probe_spacing,
-    tp_1 = vp$heat_pulse_duration, L = 0.5, H = 0.8,
-    HRM_start = config_value(x, "hrm.start_seconds"),
-    HRM_end = config_value(x, "hrm.end_seconds"),
-    HRM_averaging = hrm_averaging, HRM_timing = hrm_timing,
-    pre_pulse = config_value(x, "pulse.pre_pulse_seconds")
-  )
-
-  measurements <- x$pulses$measurements
-  by_pulse <- split(measurements, measurements$pulse_id)
-  pulse_ids <- as.integer(names(by_pulse))
+  set <- trace_settings(x)
 
   # Progress through progressr: silent unless the caller turns it on, for
   # example with progressr::with_progress() (the app shows it as a bar).
-  n_pulses <- length(by_pulse)
-  tick <- pulse_ticker(n_pulses)
+  report <- progressr::progressor(steps = 3L)
+  report(amount = 0, message = "Reading the temperature traces")
+  traces <- pulse_traces(x$pulses$measurements, set$pre_pulse, set$short_window)
+  report(message = "Calculating velocities")
+  q <- trace_quantities(traces, baseline, hrm_averaging, hrm_timing,
+                        set$hrm_start, set$hrm_end, vp$heat_pulse_duration, sg)
+  report(message = "Calculating velocities")
 
-  failed <- integer()
-  rows <- lapply(seq_along(by_pulse), function(i) {
-    tick(i, "Calculating velocities")
-    tryCatch(
-      calc_vh_single_pulse(by_pulse[[i]], pulse_ids[i], params, methods,
-                           baseline_method = baseline),
-      error = function(e) {
-        failed <<- c(failed, pulse_ids[i])
-        NULL
-      }
-    )
-  })
-  calculated <- dplyr::bind_rows(rows)
-
-  velocity <- tibble::tibble(
-    datetime = calculated$datetime,
-    pulse_id = as.integer(calculated$pulse_id),
-    method = calculated$method,
-    sensor_position = calculated$sensor_position,
-    vh_raw_cm_hr = calculated$Vh_cm_hr_raw,
-    temp_ratio = calculated$temp_ratio,
-    prepulse_temp_c = calculated$prepulse_temp_c,
-    hrm_window_start_sec = calculated$hrm_window_start_sec,
-    hrm_window_end_sec = calculated$hrm_window_end_sec,
-    mhr_upstream_peak_sec = calculated$mhr_upstream_peak_sec,
-    mhr_downstream_peak_sec = calculated$mhr_downstream_peak_sec,
-    tmax_peak_time_sec = calculated$tmax_peak_time_sec,
-    baseline_method = baseline,
-    smoothing = "none"
-  )
-
-  # Per-needle times to peak for every pulse, and the smoothed methods.
   methods_sg <- if (is.null(sg)) character() else
     paste0(intersect(methods, c("MHR", "Tmax_Coh", "Tmax_Klu")), "_SG")
-  ok <- !pulse_ids %in% failed
-  extras <- dplyr::bind_rows(lapply(which(ok), function(i) {
-    tick(n_pulses + i, "Finding times to peak")
-    tryCatch(pulse_extras(by_pulse[[i]], pulse_ids[i], params, baseline,
-                          methods_sg, sg),
-             error = function(e) NULL)
-  }))
-  if (nrow(extras) > 0) {
-    tm <- extras[is.na(extras$method), , drop = FALSE]
-    tm_key <- paste(tm$pulse_id, tm$sensor_position)
-    at <- match(paste(velocity$pulse_id, velocity$sensor_position), tm_key)
-    velocity$tm_down_sec <- tm$tm_down_sec[at]
-    velocity$tm_up_sec <- tm$tm_up_sec[at]
-
-    smoothed <- extras[!is.na(extras$method), , drop = FALSE]
-    if (nrow(smoothed) > 0) {
-      same <- match(paste(smoothed$pulse_id, smoothed$sensor_position),
-                    paste(velocity$pulse_id, velocity$sensor_position))
-      velocity <- dplyr::bind_rows(velocity, tibble::tibble(
-        datetime = velocity$datetime[same],
-        pulse_id = as.integer(smoothed$pulse_id),
-        method = smoothed$method,
-        sensor_position = smoothed$sensor_position,
-        vh_raw_cm_hr = smoothed$vh,
-        temp_ratio = smoothed$temp_ratio,
-        prepulse_temp_c = velocity$prepulse_temp_c[same],
-        mhr_upstream_peak_sec = smoothed$mhr_upstream_peak_sec,
-        mhr_downstream_peak_sec = smoothed$mhr_downstream_peak_sec,
-        tmax_peak_time_sec = smoothed$tmax_peak_time_sec,
-        tm_down_sec = smoothed$tm_down_sec,
-        tm_up_sec = smoothed$tm_up_sec
-      ))
-    }
-  }
-  tick(2L * n_pulses, "Finding times to peak")
   methods <- c(methods, methods_sg)
+  velocity <- velocity_from_quantities(q, traces, methods, vp,
+                                       smoothed = !is.null(sg))
 
-  failed_start <- vapply(by_pulse[as.character(failed)],
-                         function(p) as.numeric(p$datetime[1]), numeric(1))
+  failed <- traces$pulse_id[traces$failed]
   missing <- list(
-    failed = pulse_time_table(failed, failed_start),
+    failed = pulse_time_table(failed, as.numeric(traces$datetime[traces$failed])),
     logged = logged_missing_pulses(x$pulses$diagnostics),
     gaps = NULL
   )
-  gap_report <- NULL
-  if (fill_missing) {
-    known <- c(velocity$datetime, missing$logged$datetime, missing$failed$datetime)
-    gaps <- find_pulse_gaps(known, config_value(x, "quality_calculation.max_gap_to_fill_hours"))
-    gap_report <- gaps$report
-    missing$gaps <- gaps$missing
-  }
+  known <- c(velocity$datetime, missing$logged$datetime, missing$failed$datetime)
+  gaps <- find_pulse_gaps(known, config_value(x, "quality_calculation.max_gap_to_fill_hours"))
+  missing$gaps <- gaps$missing
   placeholder <- dplyr::bind_rows(missing)
   velocity <- dplyr::bind_rows(velocity, placeholder_rows(placeholder, methods))
   velocity$baseline_method <- baseline
@@ -392,14 +434,167 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
   x$tree$velocity_parameters <- c(vp, list(baseline = baseline, sg = sg,
                                            hrm_averaging = hrm_averaging,
                                            hrm_timing = hrm_timing))
-  x$tree$pulse_gaps <- gap_report
+  x$tree$pulse_gaps <- gaps$report
 
   x <- flag_velocity_calculation(x, missing_keys = placeholder)
+  report(message = "Calculating velocities")
   if (length(failed) > 0) {
     warning(length(failed), " pulse(s) could not be processed and are flagged ",
             "ERROR (pulse_failed).", call. = FALSE)
   }
   x
+}
+
+#' Every velocity variant, side by side
+#'
+#' Heat velocity for every method, pre-pulse baseline, HRM averaging and HRM
+#' window timing, calculated from the raw traces. Use it to see how much the
+#' choices matter before choosing what [calc_velocity()] calculates. Nothing in
+#' `x` changes.
+#'
+#' The Tmax methods do not depend on the baseline (it shifts a trace without
+#' moving its peak), so they are calculated once, with `baseline` `NA`.
+#' `hrm_averaging` and `hrm_timing` are `NA` for every method but HRM.
+#' Smoothed methods (`"MHR_SG"`, `"Tmax_Coh_SG"`, `"Tmax_Klu_SG"`) use the
+#' `smoothing.sg_window_s` and `smoothing.sg_order` settings.
+#'
+#' @param x A `sapflow` object with raw temperature traces.
+#' @param methods Methods to include: any of `"HRM"`, `"MHR"`, `"Tmax_Coh"`,
+#'   `"Tmax_Klu"`, `"MHR_SG"`, `"Tmax_Coh_SG"` and `"Tmax_Klu_SG"`.
+#' @param k,probe_spacing Thermal diffusivity (cm^2^ s^-1^) and probe
+#'   spacing (cm). Default: those `calc_velocity()` used, else as in
+#'   [calc_velocity()].
+#'
+#' The `variant` column names each variant in words. HRM's averaging is
+#' "HRM (Burgess)" for the mean of the ratios (Burgess et al. 2001) and
+#' "HRM (ICT)" for the ratio of the mean rises (ICT International's Sap Flow
+#' Tool); its window is counted "from start of pulse (Burgess)" or "from end
+#' of pulse (ICT)".
+#'
+#' @return A tibble with one row per pulse, sensor and variant: `datetime`,
+#'   `pulse_id`, `sensor_position`, `method`, `baseline`, `hrm_averaging`,
+#'   `hrm_timing`, `variant` (the variant in words), `in_use` (`TRUE` for the
+#'   variants the analysis's velocity table holds) and `vh_cm_hr` (uncorrected
+#'   heat velocity). Pulses that could not be processed are left out.
+#' @seealso [calc_velocity()]
+#' @export
+#'
+#' @examples
+#' x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical")
+#' v <- velocity_variants(x, methods = "HRM", k = 0.0025)
+#' table(v$baseline, v$hrm_timing)
+velocity_variants <- function(x, methods = c("HRM", "MHR", "Tmax_Coh", "Tmax_Klu",
+                                             "MHR_SG", "Tmax_Coh_SG", "Tmax_Klu_SG"),
+                              k = NULL, probe_spacing = NULL) {
+  check_sapflow(x)
+  if (!identical(x$capabilities$input_type, "raw")) {
+    stop("velocity_variants() needs raw temperature traces; this analysis has ",
+         "imported velocities.", call. = FALSE)
+  }
+  all_methods <- c(velocity_methods(), "MHR_SG", "Tmax_Coh_SG", "Tmax_Klu_SG")
+  bad <- setdiff(methods, all_methods)
+  if (length(bad) > 0 || length(methods) == 0) {
+    stop("Unknown method(s): ", paste(bad, collapse = ", "), ". Choose from: ",
+         paste(all_methods, collapse = ", "), ".", call. = FALSE)
+  }
+  methods <- intersect(all_methods, methods)
+  used <- x$tree$velocity_parameters
+  vp <- velocity_parameters(x, k %||% used$k, probe_spacing %||% used$probe_spacing)
+  set <- trace_settings(x)
+  traces <- pulse_traces(x$pulses$measurements, set$pre_pulse, set$short_window)
+
+  # One calculation per baseline, averaging and timing that is needed; MHR
+  # and Tmax take theirs from the first HRM combination of a baseline.
+  baselines <- c("mean_30s", "mean_3s", "slope_intercept")
+  hrm <- expand.grid(baseline = baselines,
+                     hrm_averaging = c("ratio_of_means", "mean_of_ratios"),
+                     hrm_timing = c("pulse_end", "pulse_start"),
+                     stringsAsFactors = FALSE)
+  smoothed <- any(grepl("_SG$", methods))
+  sg <- if (smoothed) sg_parameters(x)
+  quantities <- function(baseline, averaging = "ratio_of_means",
+                         timing = "pulse_end", with_sg = FALSE) {
+    trace_quantities(traces, baseline, averaging, timing, set$hrm_start,
+                     set$hrm_end, vp$heat_pulse_duration, if (with_sg) sg)
+  }
+  variant <- function(q, method, baseline = NA_character_,
+                      averaging = NA_character_, timing = NA_character_) {
+    v <- velocity_from_quantities(q, traces, method, vp, smoothed = FALSE)
+    tibble::tibble(datetime = v$datetime, pulse_id = v$pulse_id,
+                   sensor_position = v$sensor_position, method = method,
+                   baseline = baseline, hrm_averaging = averaging,
+                   hrm_timing = timing, vh_cm_hr = v$vh_raw_cm_hr)
+  }
+
+  out <- list()
+  if ("HRM" %in% methods) {
+    out <- c(out, lapply(seq_len(nrow(hrm)), function(i) {
+      g <- hrm[i, ]
+      variant(quantities(g$baseline, g$hrm_averaging, g$hrm_timing), "HRM",
+              g$baseline, g$hrm_averaging, g$hrm_timing)
+    }))
+  }
+  mhr <- intersect(c("MHR", "MHR_SG"), methods)
+  if (length(mhr) > 0) {
+    out <- c(out, unlist(lapply(baselines, function(b) {
+      q <- quantities(b, with_sg = "MHR_SG" %in% mhr)
+      lapply(mhr, function(m) variant(q, m, b))
+    }), recursive = FALSE))
+  }
+  tmax <- intersect(c("Tmax_Coh", "Tmax_Klu", "Tmax_Coh_SG", "Tmax_Klu_SG"), methods)
+  if (length(tmax) > 0) {
+    q <- quantities("mean_30s", with_sg = any(grepl("_SG$", tmax)))
+    out <- c(out, lapply(tmax, function(m) variant(q, m)))
+  }
+  out <- dplyr::bind_rows(out)
+  attr(out$datetime, "tzone") <- x$tree$site$tz
+  out$variant <- variant_label(out$method, out$baseline, out$hrm_averaging,
+                               out$hrm_timing)
+  out$in_use <- variant_in_use(out, used, x$capabilities$methods)
+  out[, c("datetime", "pulse_id", "sensor_position", "method", "baseline",
+          "hrm_averaging", "hrm_timing", "variant", "in_use", "vh_cm_hr")]
+}
+
+#' Velocity variants in words
+#'
+#' @param method,baseline,averaging,timing Columns of [velocity_variants()].
+#' @return Character vector of labels, such as "HRM (ICT), from end of pulse
+#'   (ICT), 30 s mean".
+#' @keywords internal
+#' @noRd
+variant_label <- function(method, baseline, averaging, timing) {
+  baselines <- c(mean_30s = "30 s mean", mean_3s = "3 s mean",
+                 slope_intercept = "fitted line")
+  averagings <- c(mean_of_ratios = "HRM (Burgess)", ratio_of_means = "HRM (ICT)")
+  timings <- c(pulse_start = "from start of pulse (Burgess)",
+               pulse_end = "from end of pulse (ICT)")
+  methods <- c(MHR = "MHR", MHR_SG = "MHR, smoothed",
+               Tmax_Coh = "Tmax (Cohen)", Tmax_Coh_SG = "Tmax (Cohen), smoothed",
+               Tmax_Klu = "Tmax (Kluitenberg)",
+               Tmax_Klu_SG = "Tmax (Kluitenberg), smoothed")
+  label <- unname(methods[method])
+  hrm <- method == "HRM"
+  label[hrm] <- paste(averagings[averaging[hrm]], timings[timing[hrm]],
+                      baselines[baseline[hrm]], sep = ", ")
+  mhr <- !hrm & !is.na(baseline)
+  label[mhr] <- paste(label[mhr], baselines[baseline[mhr]], sep = ", ")
+  label
+}
+
+#' Which variants the analysis's velocity table holds
+#'
+#' @param v Rows of [velocity_variants()].
+#' @param used The analysis's velocity parameters, or `NULL` before
+#'   [calc_velocity()].
+#' @param methods The analysis's methods.
+#' @return Logical vector, one per row.
+#' @keywords internal
+#' @noRd
+variant_in_use <- function(v, used, methods) {
+  if (is.null(used)) return(rep(FALSE, nrow(v)))
+  same <- function(a, b) is.na(a) | (!is.null(b) & a %in% b)
+  v$method %in% methods & same(v$baseline, used$baseline) &
+    same(v$hrm_averaging, used$hrm_averaging) & same(v$hrm_timing, used$hrm_timing)
 }
 
 #' Pulse ids and times as a table
@@ -604,32 +799,4 @@ recalc_velocity_from_ratio <- function(x, k, probe_spacing) {
   x$velocity <- refresh_vh_current(v)
   x$tree$velocity_parameters <- vp
   set_vh_raw_signature(x)
-}
-
-#' Progress reporter for the pulse loops
-#'
-#' Reports through progressr in about 100 steps per loop, so long records
-#' do not pay for an update on every pulse. The two loops over `n` pulses
-#' (velocities, then times to peak) count as `2 * n` steps.
-#'
-#' @param n Number of pulses.
-#' @return A function `tick(done, message)`: `done` is the number of steps
-#'   finished so far (out of `2 * n`).
-#' @keywords internal
-#' @noRd
-pulse_ticker <- function(n) {
-  total <- max(1L, 2L * as.integer(n))
-  # Bound to the caller's frame: a progressor shuts down when the function
-  # it belongs to returns, which here must be calc_velocity(), not this one.
-  report <- progressr::progressor(steps = total, envir = parent.frame())
-  every <- max(1L, as.integer(n) %/% 100L)
-  reported <- 0L
-  function(done, message) {
-    done <- min(as.integer(done), total)
-    if (done - reported >= every || done == total) {
-      if (done > reported) report(amount = done - reported, message = message)
-      reported <<- done
-    }
-    invisible(NULL)
-  }
 }

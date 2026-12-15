@@ -14,8 +14,7 @@ calc_velocity(
   sg_window = NULL,
   sg_order = NULL,
   k = NULL,
-  probe_spacing = NULL,
-  fill_missing = TRUE
+  probe_spacing = NULL
 )
 }
 \arguments{
@@ -31,7 +30,7 @@ projected to the pulse). Default from the \code{baseline.method} setting.}
 \code{"ratio_of_means"} (mean downstream rise over mean upstream rise, the ICT
 International / Sap Flow Tool convention) or \code{"mean_of_ratios"} (the
 ratio at each sample, averaged; Burgess et al. 2001). Default from the
-\code{hrm.averaging} setting (\code{"ratio_of_means"}). Raw traces only.}
+\code{hrm.averaging} setting (\code{"mean_of_ratios"}). Raw traces only.}
 
 \item{hrm_timing}{Where the HRM window (\code{hrm.start_seconds} to
 \code{hrm.end_seconds}, 60 to 100 s) is counted from: \code{"pulse_end"}, the end of
@@ -56,8 +55,6 @@ need \code{k} or the wood properties.}
 \item{probe_spacing}{Distance between heater and temperature needles, cm.
 Default from the probe configuration; for imported velocities, the
 spacing the logger used.}
-
-\item{fill_missing}{Add rows for pulses missing from the record.}
 }
 \value{
 \code{x} with its velocity table created (or recalculated).
@@ -98,10 +95,13 @@ For raw traces the time to peak of the downstream and upstream needles is
 also recorded for every pulse and sensor (\code{tm_down_sec}, \code{tm_up_sec}, s
 after the pulse, between samples), for \code{correct_spacing(math = "tmax_geometry")} and \code{estimate_from_tmax()}.
 
-Pulses missing from the record are added as rows with no velocity and the
-flag \code{ERROR} (\code{missing_pulse}), so gaps show in plots and can be filled by
-\code{\link[=fill_gaps]{fill_gaps()}}. Pulses recovered from a time gap, which have no logger
-pulse number, get negative \code{pulse_id}s.
+Pulses missing from the record are always added as rows with no velocity
+and the flag \code{ERROR} (\code{missing_pulse}), so gaps show in plots and can be
+filled by \code{\link[=fill_gaps]{fill_gaps()}}. Pulses recovered from a time gap, which have no
+logger pulse number, get negative \code{pulse_id}s.
+
+\code{\link[=velocity_variants]{velocity_variants()}} calculates every method, baseline and HRM option
+side by side, to compare them before choosing.
 
 For velocities imported from a logger, \code{calc_velocity()} instead
 recalculates HRM and MHR from the stored temperature ratio, for example
@@ -155,5 +155,5 @@ simplified least squares procedures. \emph{Analytical Chemistry} 36, 1627-1639.
 \doi{10.1021/ac60214a047}
 }
 \seealso{
-\code{\link[=sapflow]{sapflow()}}, \code{\link[=flag_quality]{flag_quality()}}
+\code{\link[=sapflow]{sapflow()}}, \code{\link[=flag_quality]{flag_quality()}}, \code{\link[=velocity_variants]{velocity_variants()}}
 }

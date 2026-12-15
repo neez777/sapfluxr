@@ -93,7 +93,8 @@ calculate_daily_minima <- function(vh_data,
 #' @param sensor_position Character, "outer" or "inner" (default: "outer"). Used if calculating daily minima.
 #' @param hpv_method Character, HPV method to use for detection (default: "HRM").
 #' @param penalty Penalty method for PELT algorithm: "MBIC" (default, most conservative),
-#'   "BIC" (moderate), or "Manual" (custom value).
+#'   "BIC" (moderate), "AIC" (the least cautious: finds the most changepoints),
+#'   or "Manual" (custom value).
 #' @param penalty_value Numeric value required if \code{penalty = "Manual"}.
 #' @param detection_type What to detect: "mean" (shifts in baseline, default) or
 #'   "meanvar" (shifts in baseline and variance).
@@ -203,8 +204,8 @@ detect_changepoints <- function(vh_data = NULL,
     stop("daily_min must be a data frame")
   }
 
-  if (!penalty %in% c("MBIC", "BIC", "Manual")) {
-    stop("penalty must be 'MBIC', 'BIC', or 'Manual'")
+  if (!penalty %in% c("MBIC", "BIC", "AIC", "Manual")) {
+    stop("penalty must be 'MBIC', 'BIC', 'AIC' or 'Manual'")
   }
 
   if (penalty == "Manual" && is.null(penalty_value)) {

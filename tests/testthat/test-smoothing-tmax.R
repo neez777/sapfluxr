@@ -8,12 +8,23 @@ test_that("SG helpers behave as specified", {
   expect_identical(sapfluxr:::sg_window_points(11, 1 / 3, 3), 33L)
   expect_identical(sapfluxr:::sg_window_points(1, 1, 3), 5L)
   expect_error(sapfluxr:::sg_coefficients(6, 3), "odd")
+})
 
-  # Sub-sample peak of a parabola sampled at integers.
+test_that("times to peak are found between samples", {
+  # Rises that are parabolas peaking 40.3 s (downstream) and 52.6 s
+  # (upstream) after the pulse, sampled each second.
   t <- seq(-30, 120)
-  y <- -(t - 40.3)^2
-  expect_equal(sapfluxr:::refine_peak_time(y, pre_pulse_rows = 30, dt = 1), 40.3,
-               tolerance = 1e-8)
+  rise <- function(peak) ifelse(t >= 0, 20 - (t - peak)^2 / 500, 0)
+  m <- data.frame(pulse_id = 1L,
+                  datetime = as.POSIXct("2024-11-15 10:00:00", tz = "UTC") + t + 30,
+                  do = 15 + rise(40.3), di = 15 + rise(40.3),
+                  uo = 15 + rise(52.6), ui = 15 + rise(52.6))
+  x <- sapflow(pulses = m, probe = "symmetrical", site = list(tz = "UTC"))
+  v <- velocity(calc_velocity(x, methods = "Tmax_Coh", k = 0.0025, probe_spacing = 0.6))
+  expect_equal(v$tm_down_sec, c(40.3, 40.3), tolerance = 1e-8)
+  expect_equal(v$tm_up_sec, c(52.6, 52.6), tolerance = 1e-8)
+  # The Tmax method itself uses the sample at the peak.
+  expect_equal(v$tmax_peak_time_sec, c(40, 40))
 })
 
 test_that("Tmax formulas and the zero-flow distance invert each other", {

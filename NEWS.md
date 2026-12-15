@@ -85,6 +85,25 @@ for scripts written against it. The table at the end of this entry maps every
   the raw traces. Smoothing adds `MHR_SG`, `Tmax_Coh_SG` and `Tmax_Klu_SG`
   next to the unsmoothed methods, and the Tmax peak time is found to a
   fraction of a sample.
+* **Faster velocity calculation, in R.** `calc_velocity()` works out every
+  pulse at once, as matrices with one row per pulse and one column per
+  sample, instead of looping over pulses. The maths is plain R
+  (`R/velocity_traces.R`) and the per-pulse C++ kernels are gone. A year of
+  1 Hz traces (16,416 pulses) takes about 1 s instead of 27 s, or 2 s with
+  Savitzky-Golay smoothing. The velocities are the same as before, apart from
+  exact ties between two smoothed samples with the fitted-line baseline (2 of
+  230,412 velocities in that year).
+* `pulse_temperatures()` and `plot_pulse_temperatures()` give each
+  thermistor's mean temperature, pulse by pulse, from the raw data: a quick
+  check for a thermistor that has failed or lost contact.
+* `velocity_variants()` calculates every variant side by side (12 for HRM, 3
+  for MHR and MHR_SG, 1 for each Tmax method), to compare the options before
+  choosing. Each is named in words, such as "HRM (ICT), from end of pulse
+  (ICT), 30 s mean" (HRM (Burgess) is the mean of the ratios, HRM (ICT) the
+  ratio of the mean rises), and `in_use` marks the variants the analysis
+  uses. `plot_velocity_variants()` plots them.
+* Rows for pulses missing from the record are always added: the
+  `fill_missing` argument of `calc_velocity()` is gone.
 * `find_zero_flow()` replaces changepoint and dual-stable detection with one
   function:
   * `approach = "stable"` combines any of sap flow, VPD, soil moisture, wind
@@ -103,6 +122,9 @@ for scripts written against it. The table at the end of this entry maps every
   jumps, and works out tree water deficit (`twd`). The raw readings are kept;
   `dendro_jumps()` lists the jumps found. The zero-flow test then uses the
   checked record and leaves flagged nights to the other sources.
+* `find_zero_flow(approach = "changepoint", penalty = "AIC")` is accepted,
+  as the app offered it; AIC finds at least as many changepoints as BIC.
+* `plot_calibration(methods = )` draws only the methods asked for.
 * `calibrate_methods(window = )` sets the calibration window for each method
   in Peclet numbers. By default MHR is fitted from Pe 0.3 and the Tmax
   methods from Pe 0.7 to 1, where they respond to flow as HRM does; the
@@ -153,20 +175,23 @@ for scripts written against it. The table at the end of this entry maps every
 
 ## Results that differ from the previous release
 
-* **HRM now follows ICT International and Sap Flow Tool by default.** Two
+* **The HRM window starts at the end of the heat pulse by default.** Two
   new `calc_velocity()` arguments (settings `hrm.averaging` and `hrm.timing`)
-  choose the convention:
-  * `hrm_averaging = "ratio_of_means"` (default) takes the ratio of the mean
-    downstream and upstream rises over the window. `"mean_of_ratios"` is the
-    0.9.3 behaviour (Burgess et al. 2001): the ratio at each sample, averaged.
+  choose between the conventions of Burgess et al. (2001) and of ICT
+  International's Sap Flow Tool:
   * `hrm_timing = "pulse_end"` (default) counts the 60-100 s window from the
-    end of the heat pulse, so it starts the probe's `heat_pulse_duration`
-    later. `"pulse_start"` counts it from the start.
+    end of the heat pulse, as ICT does, so it starts the probe's
+    `heat_pulse_duration` later than 0.9.3. `"pulse_start"` counts it from
+    the start, as 0.9.3 did.
+  * `hrm_averaging = "mean_of_ratios"` (default) is the 0.9.3 behaviour
+    (Burgess et al. 2001): the ratio at each sample, averaged.
+    `"ratio_of_means"` takes the ratio of the mean downstream and upstream
+    rises over the window, as ICT does.
 
-  The default reproduces Sap Flow Tool 1.6.0's uncorrected velocities on an
-  SFM1 record to rounding error, given the logger's 3 s pulse. 0.9.3 velocities
-  were 1-2% higher there, with occasional larger errors on single pulses where
-  the upstream rise was small.
+  Both ICT options together reproduce Sap Flow Tool 1.6.0's uncorrected
+  velocities on an SFM1 record to rounding error, given the logger's 3 s
+  pulse. 0.9.3 velocities were 1-2% higher there, with occasional larger
+  errors on single pulses where the upstream rise was small.
 * **The HRM window and pulse-trace time axis are one sample later.** 0.9.3
   labelled the last pre-pulse sample 0 s. Time is now counted from the first
   sample after the pre-pulse period, when the pulse starts, as the MHR and Tmax
@@ -223,6 +248,12 @@ for scripts written against it. The table at the end of this entry maps every
   argument and the moving-average fill are gone. On the 0.9.3 test data the
   same readings are filled with the same values, plus two single readings
   0.9.3 missed by a second of clock drift.
+* **Rapid changes across a removed reading.** `flag_quality()` judges the
+  change between two readings against `max_change` for each reading interval
+  between them, so a step across a reading removed as an outlier is allowed
+  twice the change. It used to be judged as one step, which flagged the
+  reading after the gap and left the gap unfilled (`flagged_neighbour`). The
+  check is now plain R; the C++ kernel is gone.
 * **Choosing empty readings.** Rows with no velocity are filled only when
   `"missing_value"` is one of `fill_gaps(reasons = )`, as it is by default;
   0.9.3 always filled them. `"missing_pulse"` is read as `"missing_value"`.

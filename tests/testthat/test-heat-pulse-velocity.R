@@ -68,30 +68,17 @@ create_mock_heat_pulse_data_for_vh <- function() {
   return(heat_pulse_data)
 }
 
-test_that("calc_vh_single_pulse calculates HRM correctly", {
+test_that("calc_velocity() calculates HRM for a single pulse", {
   heat_pulse_data <- create_mock_heat_pulse_data_for_vh()
-  measurements <- heat_pulse_data$measurements
-
-  default_params <- list(
-    diffusivity = 0.0025,
-    probe_spacing = 0.5,
-    x = 0.5,
-    L = 0.5,
-    H = 0.8,
-    tp_1 = 2,
-    HRM_start = 60,
-    HRM_end = 100,
-    pre_pulse = 30
-  )
-
-  # Filter measurements for pulse_id 1
-  pulse_data <- measurements[measurements$pulse_id == 1, ]
-  result <- calc_vh_single_pulse(pulse_data, 1, default_params, "HRM")
+  x <- sapflow(pulses = heat_pulse_data, probe = "symmetrical",
+               site = list(tz = "UTC"))
+  result <- velocity(calc_velocity(x, methods = "HRM", k = 0.0025,
+                                   probe_spacing = 0.5))
 
   expect_true(nrow(result) == 2)  # Outer and inner
   expect_true(all(result$method == "HRM"))
   expect_true(all(result$sensor_position %in% c("outer", "inner")))
-  expect_true(all(is.numeric(result$Vh_cm_hr)))
+  expect_true(all(is.numeric(result$vh_raw_cm_hr)))
 })
 
 # ---- Auto-Fill Missing Pulses Tests ----

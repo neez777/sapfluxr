@@ -37,105 +37,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// detect_rate_of_change_outliers_cpp
-IntegerVector detect_rate_of_change_outliers_cpp(NumericVector vh_values, double max_change);
-RcppExport SEXP _sapfluxr_detect_rate_of_change_outliers_cpp(SEXP vh_valuesSEXP, SEXP max_changeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< double >::type max_change(max_changeSEXP);
-    rcpp_result_gen = Rcpp::wrap(detect_rate_of_change_outliers_cpp(vh_values, max_change));
-    return rcpp_result_gen;
-END_RCPP
-}
-// calc_hrm_cpp
-List calc_hrm_cpp(NumericVector deltaT_do, NumericVector deltaT_di, NumericVector deltaT_uo, NumericVector deltaT_ui, LogicalVector HRM_period, NumericVector tp, double diffusivity, double probe_spacing, bool ratio_of_means);
-RcppExport SEXP _sapfluxr_calc_hrm_cpp(SEXP deltaT_doSEXP, SEXP deltaT_diSEXP, SEXP deltaT_uoSEXP, SEXP deltaT_uiSEXP, SEXP HRM_periodSEXP, SEXP tpSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP, SEXP ratio_of_meansSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_do(deltaT_doSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_di(deltaT_diSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_uo(deltaT_uoSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_ui(deltaT_uiSEXP);
-    Rcpp::traits::input_parameter< LogicalVector >::type HRM_period(HRM_periodSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type tp(tpSEXP);
-    Rcpp::traits::input_parameter< double >::type diffusivity(diffusivitySEXP);
-    Rcpp::traits::input_parameter< double >::type probe_spacing(probe_spacingSEXP);
-    Rcpp::traits::input_parameter< bool >::type ratio_of_means(ratio_of_meansSEXP);
-    rcpp_result_gen = Rcpp::wrap(calc_hrm_cpp(deltaT_do, deltaT_di, deltaT_uo, deltaT_ui, HRM_period, tp, diffusivity, probe_spacing, ratio_of_means));
-    return rcpp_result_gen;
-END_RCPP
-}
-// calc_mhr_cpp
-List calc_mhr_cpp(NumericVector deltaT_do, NumericVector deltaT_di, NumericVector deltaT_uo, NumericVector deltaT_ui, double diffusivity, double probe_spacing, int pre_pulse_rows, double sampling_interval);
-RcppExport SEXP _sapfluxr_calc_mhr_cpp(SEXP deltaT_doSEXP, SEXP deltaT_diSEXP, SEXP deltaT_uoSEXP, SEXP deltaT_uiSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP, SEXP pre_pulse_rowsSEXP, SEXP sampling_intervalSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_do(deltaT_doSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_di(deltaT_diSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_uo(deltaT_uoSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_ui(deltaT_uiSEXP);
-    Rcpp::traits::input_parameter< double >::type diffusivity(diffusivitySEXP);
-    Rcpp::traits::input_parameter< double >::type probe_spacing(probe_spacingSEXP);
-    Rcpp::traits::input_parameter< int >::type pre_pulse_rows(pre_pulse_rowsSEXP);
-    Rcpp::traits::input_parameter< double >::type sampling_interval(sampling_intervalSEXP);
-    rcpp_result_gen = Rcpp::wrap(calc_mhr_cpp(deltaT_do, deltaT_di, deltaT_uo, deltaT_ui, diffusivity, probe_spacing, pre_pulse_rows, sampling_interval));
-    return rcpp_result_gen;
-END_RCPP
-}
-// preprocess_pulse_data_cpp
-List preprocess_pulse_data_cpp(NumericVector do_vec, NumericVector di_vec, NumericVector uo_vec, NumericVector ui_vec, NumericVector baseline_values, int pre_pulse_rows, double sampling_interval);
-RcppExport SEXP _sapfluxr_preprocess_pulse_data_cpp(SEXP do_vecSEXP, SEXP di_vecSEXP, SEXP uo_vecSEXP, SEXP ui_vecSEXP, SEXP baseline_valuesSEXP, SEXP pre_pulse_rowsSEXP, SEXP sampling_intervalSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type do_vec(do_vecSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type di_vec(di_vecSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type uo_vec(uo_vecSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type ui_vec(ui_vecSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type baseline_values(baseline_valuesSEXP);
-    Rcpp::traits::input_parameter< int >::type pre_pulse_rows(pre_pulse_rowsSEXP);
-    Rcpp::traits::input_parameter< double >::type sampling_interval(sampling_intervalSEXP);
-    rcpp_result_gen = Rcpp::wrap(preprocess_pulse_data_cpp(do_vec, di_vec, uo_vec, ui_vec, baseline_values, pre_pulse_rows, sampling_interval));
-    return rcpp_result_gen;
-END_RCPP
-}
-// calc_tmax_coh_cpp
-List calc_tmax_coh_cpp(NumericVector deltaT_do, NumericVector deltaT_di, double diffusivity, double probe_spacing, int pre_pulse_rows, double sampling_interval);
-RcppExport SEXP _sapfluxr_calc_tmax_coh_cpp(SEXP deltaT_doSEXP, SEXP deltaT_diSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP, SEXP pre_pulse_rowsSEXP, SEXP sampling_intervalSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_do(deltaT_doSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_di(deltaT_diSEXP);
-    Rcpp::traits::input_parameter< double >::type diffusivity(diffusivitySEXP);
-    Rcpp::traits::input_parameter< double >::type probe_spacing(probe_spacingSEXP);
-    Rcpp::traits::input_parameter< int >::type pre_pulse_rows(pre_pulse_rowsSEXP);
-    Rcpp::traits::input_parameter< double >::type sampling_interval(sampling_intervalSEXP);
-    rcpp_result_gen = Rcpp::wrap(calc_tmax_coh_cpp(deltaT_do, deltaT_di, diffusivity, probe_spacing, pre_pulse_rows, sampling_interval));
-    return rcpp_result_gen;
-END_RCPP
-}
-// calc_tmax_klu_cpp
-List calc_tmax_klu_cpp(NumericVector deltaT_do, NumericVector deltaT_di, double diffusivity, double probe_spacing, double tp_1, int pre_pulse_rows, double sampling_interval);
-RcppExport SEXP _sapfluxr_calc_tmax_klu_cpp(SEXP deltaT_doSEXP, SEXP deltaT_diSEXP, SEXP diffusivitySEXP, SEXP probe_spacingSEXP, SEXP tp_1SEXP, SEXP pre_pulse_rowsSEXP, SEXP sampling_intervalSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_do(deltaT_doSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type deltaT_di(deltaT_diSEXP);
-    Rcpp::traits::input_parameter< double >::type diffusivity(diffusivitySEXP);
-    Rcpp::traits::input_parameter< double >::type probe_spacing(probe_spacingSEXP);
-    Rcpp::traits::input_parameter< double >::type tp_1(tp_1SEXP);
-    Rcpp::traits::input_parameter< int >::type pre_pulse_rows(pre_pulse_rowsSEXP);
-    Rcpp::traits::input_parameter< double >::type sampling_interval(sampling_intervalSEXP);
-    rcpp_result_gen = Rcpp::wrap(calc_tmax_klu_cpp(deltaT_do, deltaT_di, diffusivity, probe_spacing, tp_1, pre_pulse_rows, sampling_interval));
-    return rcpp_result_gen;
-END_RCPP
-}
 // wound_pulse_model_cpp
 NumericMatrix wound_pulse_model_cpp(double velocity_cm_s, double wood_conductivity_x, double wood_conductivity_y, double wood_capacity, double probe_conductivity, double probe_capacity, double probe_diameter_cm, NumericVector probe_x_cm, double wound_width_cm, double pulse_s, double x_min_cm, double x_max_cm, double y_max_cm, double dx_cm, double dy_cm, double dt_s, NumericVector sample_x_cm, NumericVector sample_times_s);
 RcppExport SEXP _sapfluxr_wound_pulse_model_cpp(SEXP velocity_cm_sSEXP, SEXP wood_conductivity_xSEXP, SEXP wood_conductivity_ySEXP, SEXP wood_capacitySEXP, SEXP probe_conductivitySEXP, SEXP probe_capacitySEXP, SEXP probe_diameter_cmSEXP, SEXP probe_x_cmSEXP, SEXP wound_width_cmSEXP, SEXP pulse_sSEXP, SEXP x_min_cmSEXP, SEXP x_max_cmSEXP, SEXP y_max_cmSEXP, SEXP dx_cmSEXP, SEXP dy_cmSEXP, SEXP dt_sSEXP, SEXP sample_x_cmSEXP, SEXP sample_times_sSEXP) {
@@ -168,12 +69,6 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_sapfluxr_parse_ict_records_cpp", (DL_FUNC) &_sapfluxr_parse_ict_records_cpp, 4},
     {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
-    {"_sapfluxr_detect_rate_of_change_outliers_cpp", (DL_FUNC) &_sapfluxr_detect_rate_of_change_outliers_cpp, 2},
-    {"_sapfluxr_calc_hrm_cpp", (DL_FUNC) &_sapfluxr_calc_hrm_cpp, 9},
-    {"_sapfluxr_calc_mhr_cpp", (DL_FUNC) &_sapfluxr_calc_mhr_cpp, 8},
-    {"_sapfluxr_preprocess_pulse_data_cpp", (DL_FUNC) &_sapfluxr_preprocess_pulse_data_cpp, 7},
-    {"_sapfluxr_calc_tmax_coh_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_coh_cpp, 6},
-    {"_sapfluxr_calc_tmax_klu_cpp", (DL_FUNC) &_sapfluxr_calc_tmax_klu_cpp, 7},
     {"_sapfluxr_wound_pulse_model_cpp", (DL_FUNC) &_sapfluxr_wound_pulse_model_cpp, 18},
     {NULL, NULL, 0}
 };

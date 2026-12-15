@@ -4,10 +4,13 @@
 \alias{plot_calibration}
 \title{Plot cross-method calibration fits}
 \usage{
-plot_calibration(x)
+plot_calibration(x, methods = NULL)
 }
 \arguments{
 \item{x}{A \code{sapflow} object processed with \code{\link[=calibrate_methods]{calibrate_methods()}}.}
+
+\item{methods}{Optional secondary methods to show (for example \code{"MHR"}).
+\code{NULL} shows every calibrated method.}
 }
 \value{
 A ggplot object.

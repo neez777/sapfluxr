@@ -10,6 +10,7 @@ utils::globalVariables(c(
   "direction",
   "end_s",
   "hour",
+  "in_use",
   "jv_cm3_cm2_hr",
   "label",
   "method",
@@ -23,10 +24,14 @@ utils::globalVariables(c(
   "secondary",
   "sensor_position",
   "stage",
+  "temperature_c",
+  "thermistor",
   "start_s",
   "time_s",
   "timestamp",
   "value",
+  "variant",
+  "vh_cm_hr",
   "vh_value",
   "window"
 ))
@@ -500,7 +505,7 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
 #' Value of a sampled curve between samples
 #'
 #' Evaluates the parabola through the three samples nearest `pos`, the same
-#' parabola `refine_peak_time()` fits to locate a peak between samples.
+#' parabola `calc_velocity()` fits to locate a peak between samples.
 #'
 #' @param y Numeric vector of samples.
 #' @param pos Position as a fractional 1-based index into `y`.
@@ -860,6 +865,139 @@ plot.sapflow <- function(x, ...) {
   plot_velocity(x, ...)
 }
 
+#' Plot velocity variants side by side
+#'
+#' Draws the uncorrected heat velocity of every variant of the chosen methods
+#' (see [velocity_variants()]) for one sensor, one line per variant. The
+#' variants the analysis uses are drawn thicker.
+#'
+#' @param x A `sapflow` object with raw temperature traces.
+#' @param methods Methods to compare, as in [velocity_variants()]. For
+#'   example `c("MHR", "MHR_SG")` compares MHR with and without smoothing.
+#' @param sensor `"outer"` or `"inner"`.
+#' @param variants Optional labels from the `variant` column of
+#'   [velocity_variants()]: only these are drawn. `NULL` draws them all.
+#' @param k,probe_spacing Passed to [velocity_variants()].
+#'
+#' @return A ggplot object.
+#' @seealso [velocity_variants()], [plot_velocity()]
+#' @export
+#'
+#' @examples
+#' x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical")
+#' plot_velocity_variants(x, methods = c("MHR", "MHR_SG"), k = 0.0025)
+plot_velocity_variants <- function(x, methods = "HRM", sensor = c("outer", "inner"),
+                                   variants = NULL, k = NULL, probe_spacing = NULL) {
+  sensor <- match.arg(sensor)
+  v <- velocity_variants(x, methods = methods, k = k, probe_spacing = probe_spacing)
+  v <- v[v$sensor_position == sensor, , drop = FALSE]
+  if (!is.null(variants)) {
+    unknown <- setdiff(variants, v$variant)
+    if (length(unknown) > 0L) {
+      stop("Unknown variant(s): ", paste(unknown, collapse = "; "), ".",
+           call. = FALSE)
+    }
+    v <- v[v$variant %in% variants, , drop = FALSE]
+  }
+  v$variant <- factor(v$variant, levels = unique(v$variant))
+
+  ggplot2::ggplot(
+    v,
+    ggplot2::aes(x = datetime, y = vh_cm_hr, colour = variant, linewidth = in_use)
+  ) +
+    ggplot2::geom_line(na.rm = TRUE) +
+    ggplot2::scale_linewidth_manual(values = c(`FALSE` = 0.3, `TRUE` = 0.9),
+                                    guide = "none") +
+    ggplot2::labs(
+      title = "Velocity variants",
+      subtitle = sprintf("Uncorrected heat velocity, %s sensor; thicker: in use",
+                         sensor),
+      x = NULL,
+      y = "Heat velocity (cm/hr)",
+      colour = NULL
+    ) +
+    ggplot2::theme_classic() +
+    ggplot2::theme(legend.position = "bottom") +
+    ggplot2::guides(colour = ggplot2::guide_legend(ncol = 2))
+}
+
+#' Plot each thermistor's mean temperature, pulse by pulse
+#'
+#' A quick check of the raw data: the mean of each pulse's temperature
+#' readings, for each of the four thermistors, over the record. The four
+#' normally track each other and the air, a degree or two apart. A thermistor
+#' that has failed or lost contact stands out: far from the others, flat, or
+#' drifting away from them.
+#'
+#' @param x Raw heat pulse data from [read_heat_pulse()], or a `sapflow`
+#'   object with raw temperature traces.
+#'
+#' @return A ggplot object. Its data are those of [pulse_temperatures()].
+#' @seealso [pulse_temperatures()], [plot_pulse()]
+#' @export
+#'
+#' @examples
+#' plot_pulse_temperatures(example_heat_pulse)
+plot_pulse_temperatures <- function(x) {
+  d <- pulse_temperatures(x)
+  ggplot2::ggplot(d, ggplot2::aes(x = datetime, y = temperature_c,
+                                  colour = thermistor)) +
+    ggplot2::geom_line(na.rm = TRUE) +
+    ggplot2::scale_colour_brewer(palette = "Dark2") +
+    ggplot2::labs(
+      title = "Thermistor temperatures",
+      subtitle = "Mean of each pulse's raw readings",
+      x = NULL,
+      y = "Temperature (\u00b0C)",
+      colour = NULL
+    ) +
+    ggplot2::theme_classic() +
+    ggplot2::theme(legend.position = "bottom")
+}
+
+#' Each thermistor's mean temperature, pulse by pulse
+#'
+#' @inheritParams plot_pulse_temperatures
+#' @return A tibble with one row per pulse and thermistor: `datetime` (the
+#'   pulse's first reading), `pulse_id`, `thermistor` (a factor: downstream
+#'   outer, downstream inner, upstream outer, upstream inner) and
+#'   `temperature_c` (the mean of its readings, `NA` when it has none).
+#' @seealso [plot_pulse_temperatures()]
+#' @export
+#'
+#' @examples
+#' head(pulse_temperatures(example_heat_pulse))
+pulse_temperatures <- function(x) {
+  m <- if (inherits(x, "sapflow")) {
+    x$pulses$measurements
+  } else if (inherits(x, "heat_pulse_data")) {
+    x$measurements
+  }
+  if (is.null(m) || !all(c("datetime", "pulse_id", "do", "di", "uo", "ui") %in% names(m))) {
+    stop("`x` must be raw heat pulse data from read_heat_pulse(), or a sapflow ",
+         "object with raw temperature traces.", call. = FALSE)
+  }
+  m <- m[!is.na(m$pulse_id), , drop = FALSE]
+  sensors <- c(do = "Downstream outer", di = "Downstream inner",
+               uo = "Upstream outer", ui = "Upstream inner")
+  temps <- as.matrix(m[, names(sensors)])
+  # rowsum() sorts its groups, so the pulse times are taken in the same order.
+  sums <- rowsum(temps, m$pulse_id, na.rm = TRUE)
+  counts <- rowsum(1 * !is.na(temps), m$pulse_id)
+  means <- sums / counts
+  means[counts == 0] <- NA_real_
+  ids <- as.integer(rownames(sums))
+  first <- !duplicated(m$pulse_id)
+  start <- m$datetime[first][match(ids, m$pulse_id[first])]
+  tibble::tibble(
+    datetime = rep(start, times = 4L),
+    pulse_id = rep(ids, times = 4L),
+    thermistor = factor(rep(unname(sensors), each = length(ids)),
+                        levels = unname(sensors)),
+    temperature_c = as.vector(means)
+  )
+}
+
 #' Plot a single heat-pulse temperature trace
 #'
 #' Displays the temperature rise (degrees C) above the pre-pulse baseline for
@@ -1146,6 +1284,8 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
 #' Panels whose fit is not marked as calibrated are omitted.
 #'
 #' @param x A `sapflow` object processed with [calibrate_methods()].
+#' @param methods Optional secondary methods to show (for example `"MHR"`).
+#'   `NULL` shows every calibrated method.
 #'
 #' @return A ggplot object.
 #'
@@ -1166,7 +1306,7 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
 #'              site = list(tz = "UTC"))
 #' x <- calibrate_methods(x, threshold = 20, min_points = 20)
 #' plot_calibration(x)
-plot_calibration <- function(x) {
+plot_calibration <- function(x, methods = NULL) {
   df <- calibration_plot_data(x)
   fits <- attr(df, "fits")
   if (is.null(fits) || nrow(fits) == 0L) {
@@ -1176,6 +1316,14 @@ plot_calibration <- function(x) {
   cal_fits <- fits[!is.na(fits$calibrated) & fits$calibrated, , drop = FALSE]
   if (nrow(cal_fits) == 0L) {
     stop("No calibrated methods available to plot.", call. = FALSE)
+  }
+  if (!is.null(methods)) {
+    cal_fits <- cal_fits[cal_fits$method %in% methods, , drop = FALSE]
+    if (nrow(cal_fits) == 0L) {
+      stop("None of `methods` was calibrated. Calibrated: ",
+           paste(unique(fits$method[fits$calibrated %in% TRUE]), collapse = ", "), ".",
+           call. = FALSE)
+    }
   }
 
   cal_keys <- paste(cal_fits$sensor_position, cal_fits$method, sep = "\r")

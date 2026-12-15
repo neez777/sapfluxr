@@ -126,15 +126,89 @@ test_that("calc_velocity() reports its progress through progressr", {
   ))
   types <- vapply(updates, function(p) p$type, "")
   steps <- updates[[1]]$steps
-  expect_identical(steps, 2L * length(unique(example_heat_pulse$measurements$pulse_id)))
+  expect_identical(steps, 3L)
   amounts <- vapply(updates[types == "update"], function(p) as.numeric(p$amount), 1)
   expect_equal(sum(amounts), steps)
-  # Throttled: fewer updates than pulses (about 100 per pass).
-  expect_lt(length(amounts), steps / 2)
   messages <- vapply(updates, function(p) paste(p$message, collapse = ""), "")
   expect_true(any(grepl("velocities", messages)))
-  # The progressor stays open until the calculation ends (it shuts down
-  # with the function that created it).
-  expect_gt(min(which(types == "shutdown")), max(which(types == "update")))
+  # The progressor stays open until the calculation ends.
+  expect_gt(min(which(types %in% c("finish", "shutdown"))),
+            max(which(types == "update")))
 
+})
+
+test_that("the matrix baselines match calculate_baseline()", {
+  m <- example_heat_pulse$measurements
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", site = list(tz = "UTC"))
+  for (b in c("mean_30s", "mean_3s", "slope_intercept")) {
+    v <- velocity(calc_velocity(x, methods = "HRM", baseline = b, k = 0.0025))
+    for (id in unique(m$pulse_id)[c(1, 10, 50)]) {
+      r <- sapfluxr:::calculate_baseline(m[m$pulse_id == id, ], pre_pulse_rows = 30,
+                                        method = b, sampling_interval = 1)
+      got <- v$prepulse_temp_c[v$pulse_id == id]
+      expect_equal(got, c(mean(c(r$do, r$uo)), mean(c(r$di, r$ui))), tolerance = 1e-12)
+    }
+  }
+})
+
+test_that("changing k scales the ratio methods", {
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", site = list(tz = "UTC"))
+  a <- velocity(calc_velocity(x, methods = c("HRM", "MHR"), k = 0.0025))
+  b <- velocity(calc_velocity(x, methods = c("HRM", "MHR"), k = 0.005))
+  expect_equal(b$vh_raw_cm_hr, a$vh_raw_cm_hr * 2)
+  expect_equal(b$temp_ratio, a$temp_ratio)
+})
+
+test_that("velocity_variants() gives every variant side by side", {
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", site = list(tz = "UTC"))
+  y <- calc_velocity(x, methods = c("HRM", "MHR"), k = 0.0025)
+  vv <- velocity_variants(y)
+  n_pulses <- length(unique(example_heat_pulse$measurements$pulse_id))
+  counts <- table(vv$method)
+  expect_equal(as.integer(counts[["HRM"]]), 12L * 2L * n_pulses)
+  expect_equal(as.integer(counts[["MHR_SG"]]), 3L * 2L * n_pulses)
+  expect_equal(as.integer(counts[["Tmax_Klu"]]), 2L * n_pulses)
+  expect_true(all(is.na(vv$baseline[vv$method == "Tmax_Coh"])))
+  expect_true(all(is.na(vv$hrm_timing[vv$method == "MHR"])))
+
+  # Each variant is what calc_velocity() gives with those choices.
+  pick <- vv[vv$method == "HRM" & vv$baseline == "slope_intercept" &
+               vv$hrm_averaging == "mean_of_ratios" & vv$hrm_timing == "pulse_start", ]
+  v <- velocity(calc_velocity(x, methods = "HRM", baseline = "slope_intercept",
+                              hrm_averaging = "mean_of_ratios",
+                              hrm_timing = "pulse_start", k = 0.0025))
+  v <- v[!is.na(v$prepulse_temp_c), ]
+  expect_equal(pick$vh_cm_hr, v$vh_raw_cm_hr)
+  sg <- velocity(calc_velocity(x, methods = "Tmax_Klu", smoothing = "sg", k = 0.0025))
+  sg <- sg[sg$method == "Tmax_Klu_SG" & !is.na(sg$prepulse_temp_c), ]
+  expect_equal(vv$vh_cm_hr[vv$method == "Tmax_Klu_SG"], sg$vh_raw_cm_hr)
+
+  # HRM scales with k.
+  k2 <- velocity_variants(y, methods = "HRM", k = 0.005)
+  hrm <- vv[vv$method == "HRM", ]
+  expect_equal(k2$vh_cm_hr, hrm$vh_cm_hr * 2)
+  expect_error(velocity_variants(y, methods = "HRMX"), "Unknown method")
+
+  # Each variant is named, and the one calc_velocity() used is marked.
+  expect_identical(length(unique(vv$variant[vv$method == "HRM"])), 12L)
+  used <- unique(vv$variant[vv$in_use])
+  expect_setequal(used, c("HRM (Burgess), from end of pulse (ICT), 30 s mean",
+                          "MHR, 30 s mean"))
+  expect_true("Tmax (Kluitenberg), smoothed" %in% vv$variant)
+  expect_false(any(velocity_variants(x, methods = "MHR", k = 0.0025)$in_use))
+})
+
+test_that("plot_velocity_variants() draws the chosen variants", {
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", site = list(tz = "UTC"))
+  p <- plot_velocity_variants(x, methods = c("MHR", "MHR_SG"), sensor = "inner",
+                              k = 0.0025)
+  expect_s3_class(p, "ggplot")
+  expect_identical(nlevels(p$data$variant), 6L)
+  expect_true(all(p$data$sensor_position == "inner"))
+  keep <- c("MHR, 30 s mean", "MHR, smoothed, 30 s mean")
+  p2 <- plot_velocity_variants(x, methods = c("MHR", "MHR_SG"), variants = keep,
+                               k = 0.0025)
+  expect_identical(levels(p2$data$variant), keep)
+  expect_error(plot_velocity_variants(x, variants = "MHR", k = 0.0025),
+               "Unknown variant")
 })
