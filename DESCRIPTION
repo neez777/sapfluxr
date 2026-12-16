@@ -3,11 +3,13 @@ Title: Comprehensive Sap Flow Analysis from Heat Pulse Velocity Sensors
 Version: 1.0.0
 Authors@R: c(
     person("Grant", "Joyce", email = "neez1977@gmail.com",
-           role = c("aut", "cre"), comment = "Developer"),
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0001-1524-8303", "Developer")),
     person("Gavan", "McGrath", role = "ctb",
            comment = "Original R implementation of the heat pulse velocity calculations (HRM, MHR, Tmax) from which parts of the package code were derived"),
     person("Tim", "Bleby", role = "aut",
-           comment = "Author of the Excel workflow on which the processing pipeline is based"),
+           comment = c(ORCID = "0009-0000-9244-5602",
+                       "Author of the Excel workflow on which the processing pipeline is based")),
     person("Gerald", "Page", role = "aut",
            comment = c(ORCID = "0000-0003-3531-7123",
                        "Supervised the honours research on which the package is based"))
