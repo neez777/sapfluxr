@@ -1,7 +1,7 @@
 # Quality control: flagging suspect velocities and filling short gaps.
 #
 # Ported from legacy flag_vh_quality() and filter_and_interpolate_vh(), using
-# the same Rcpp kernels, so the same rows are flagged and the same values
+# the same rules, so the same rows are flagged and the same values
 # interpolated. Differences by design: flags are OK/WARNING/SUSPECT/ERROR with
 # a reason; nothing is overwritten (filled values go in vh_filled_cm_hr).
 
@@ -111,7 +111,7 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   for (rows in groups) {
     rows <- rows[ok[rows]]
     if (length(rows) < 2 * window + 1) next
-    hits <- detect_outliers_rolling_mean_cpp(vh[rows], window, threshold)
+    hits <- rolling_outliers(vh[rows], window, threshold)
     outlier[rows[hits]] <- TRUE
   }
   x <- flag(x, outlier, "SUSPECT", "outlier")
@@ -155,6 +155,43 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
 
   x <- record_step(x, "flag_quality", args = args)
   validate_sapflow(x)
+}
+
+#' Readings far from the mean of their neighbours
+#'
+#' For each reading with `window` readings either side, takes the mean and
+#' standard deviation of those `2 * window + 1` readings (itself included,
+#' missing ones left out) and flags it when it is more than `threshold`
+#' standard deviations from the mean. The window is summed one offset at a
+#' time across the whole series, in the order the 0.9.3 C++ kernel summed
+#' each window, so the arithmetic and the flags are the same.
+#'
+#' @param v Numeric vector, in time order.
+#' @param window Readings either side (truncated to a whole number).
+#' @param threshold Standard deviations.
+#' @return Integer positions in `v` of the readings flagged.
+#' @keywords internal
+#' @noRd
+rolling_outliers <- function(v, window = 5L, threshold = 3) {
+  window <- as.integer(window)
+  n <- length(v)
+  if (n < 2L * window + 1L) return(integer(0))
+  i <- (window + 1L):(n - window)
+  s <- ss <- numeric(length(i))
+  cnt <- integer(length(i))
+  for (o in -window:window) {
+    w <- v[i + o]
+    present <- !is.na(w)
+    w[!present] <- 0
+    s <- s + w
+    ss <- ss + w * w
+    cnt <- cnt + present
+  }
+  centre <- s / cnt
+  # A window of identical values can come out a hair below zero.
+  sd <- sqrt(pmax((ss - s * s / cnt) / (cnt - 1L), 0))
+  hit <- !is.na(v[i]) & cnt >= 2L & sd > 0 & abs(v[i] - centre) / sd > threshold
+  i[which(hit)]
 }
 
 #' Rows far from the other sensors at the same time

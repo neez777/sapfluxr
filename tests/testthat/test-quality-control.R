@@ -215,3 +215,45 @@ test_that("a step across a removed reading is judged per reading, so the gap fil
                              check_position = FALSE))
   expect_identical(z$flag_reason[12], "rapid_change")
 })
+
+test_that("rolling outliers match the rule applied one reading at a time", {
+  # The rule: mean and SD of the 2 * window + 1 readings around each reading
+  # with a full window, missing ones left out; flagged beyond threshold SDs.
+  by_reading <- function(v, window, threshold) {
+    n <- length(v)
+    hits <- integer(0)
+    if (n < 2 * window + 1) return(hits)
+    for (i in (window + 1):(n - window)) {
+      if (is.na(v[i])) next
+      w <- v[(i - window):(i + window)]
+      w <- w[!is.na(w)]
+      if (length(w) < 2) next
+      s <- sd(w)
+      if (s > 0 && abs(v[i] - mean(w)) / s > threshold) hits <- c(hits, i)
+    }
+    hits
+  }
+  set.seed(11)
+  v <- rnorm(3000)
+  v[sample(3000, 300)] <- NA
+  v[sample(3000, 40)] <- 25
+  for (w in c(2, 5)) {
+    expect_identical(rolling_outliers(v, w, 2.5), by_reading(v, w, 2.5))
+  }
+})
+
+test_that("rolling outliers skip edges, gaps, flat windows and short series", {
+  spike <- c(rep(1, 5), 9, rep(1, 5))
+  spike[1:4] <- c(1.1, 0.9, 1.05, 0.95)
+  expect_identical(rolling_outliers(spike, 5, 2), 6L)
+  # The first and last `window` readings have no full window.
+  expect_identical(rolling_outliers(c(50, rep(1, 10)), 5, 2), integer(0))
+  # A missing reading is never flagged; nor is anything in a flat window.
+  expect_identical(rolling_outliers(c(rep(1, 5), NA, rep(1, 5)), 5, 2), integer(0))
+  expect_identical(rolling_outliers(rep(3, 20), 5, 2), integer(0))
+  # A window with one reading left has no SD.
+  expect_identical(rolling_outliers(c(NA, NA, 5, NA, NA), 2, 1), integer(0))
+  expect_identical(rolling_outliers(1:10, 5, 3), integer(0))
+  # A fractional window is truncated, as the C++ kernel did.
+  expect_identical(rolling_outliers(spike, 5.7, 2), 6L)
+})

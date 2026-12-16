@@ -10,19 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// detect_outliers_rolling_mean_cpp
-IntegerVector detect_outliers_rolling_mean_cpp(NumericVector vh_values, int window, double threshold);
-RcppExport SEXP _sapfluxr_detect_outliers_rolling_mean_cpp(SEXP vh_valuesSEXP, SEXP windowSEXP, SEXP thresholdSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type vh_values(vh_valuesSEXP);
-    Rcpp::traits::input_parameter< int >::type window(windowSEXP);
-    Rcpp::traits::input_parameter< double >::type threshold(thresholdSEXP);
-    rcpp_result_gen = Rcpp::wrap(detect_outliers_rolling_mean_cpp(vh_values, window, threshold));
-    return rcpp_result_gen;
-END_RCPP
-}
 // wound_pulse_model_cpp
 NumericMatrix wound_pulse_model_cpp(double velocity_cm_s, double wood_conductivity_x, double wood_conductivity_y, double wood_capacity, double probe_conductivity, double probe_capacity, double probe_diameter_cm, NumericVector probe_x_cm, double wound_width_cm, double pulse_s, double x_min_cm, double x_max_cm, double y_max_cm, double dx_cm, double dy_cm, double dt_s, NumericVector sample_x_cm, NumericVector sample_times_s);
 RcppExport SEXP _sapfluxr_wound_pulse_model_cpp(SEXP velocity_cm_sSEXP, SEXP wood_conductivity_xSEXP, SEXP wood_conductivity_ySEXP, SEXP wood_capacitySEXP, SEXP probe_conductivitySEXP, SEXP probe_capacitySEXP, SEXP probe_diameter_cmSEXP, SEXP probe_x_cmSEXP, SEXP wound_width_cmSEXP, SEXP pulse_sSEXP, SEXP x_min_cmSEXP, SEXP x_max_cmSEXP, SEXP y_max_cmSEXP, SEXP dx_cmSEXP, SEXP dy_cmSEXP, SEXP dt_sSEXP, SEXP sample_x_cmSEXP, SEXP sample_times_sSEXP) {
@@ -53,7 +40,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
     {"_sapfluxr_wound_pulse_model_cpp", (DL_FUNC) &_sapfluxr_wound_pulse_model_cpp, 18},
     {NULL, NULL, 0}
 };

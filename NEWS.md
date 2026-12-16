@@ -100,6 +100,11 @@ for scripts written against it. The table at the end of this entry maps every
   of 1 Hz traces (116 MB) imports in about 2.5 s instead of 5.5 s, with
   identical temperatures and diagnostics. The missing-pulse and gap checks no
   longer loop over pulses.
+* **Outlier check in R.** `flag_quality()`'s rolling-mean outlier check is
+  plain R, working on the whole series at once; the C++ kernel is gone. It
+  sums each window in the same order the kernel did, so the same readings
+  are flagged. The only C++ left is the wound heat model behind
+  `model_wound_coefficients()`.
 * `pulse_temperatures()` and `plot_pulse_temperatures()` give each
   thermistor's mean temperature, pulse by pulse, from the raw data: a quick
   check for a thermistor that has failed or lost contact.
