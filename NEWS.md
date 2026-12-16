@@ -93,6 +93,13 @@ for scripts written against it. The table at the end of this entry maps every
   Savitzky-Golay smoothing. The velocities are the same as before, apart from
   exact ties between two smoothed samples with the fitted-line baseline (2 of
   230,412 velocities in that year).
+* **Faster ICT import, in R.** `read_heat_pulse()` reads an ICT raw-temperature
+  file in one pass over its bytes: the header of each pulse is read by key,
+  and every other byte that is not part of a number is blanked before one
+  `scan()` reads all the temperatures. The C++ record parser is gone. A year
+  of 1 Hz traces (116 MB) imports in about 2.5 s instead of 5.5 s, with
+  identical temperatures and diagnostics. The missing-pulse and gap checks no
+  longer loop over pulses.
 * `pulse_temperatures()` and `plot_pulse_temperatures()` give each
   thermistor's mean temperature, pulse by pulse, from the raw data: a quick
   check for a thermistor that has failed or lost contact.
@@ -269,6 +276,13 @@ for scripts written against it. The table at the end of this entry maps every
   `min_completeness`. 0.9.3 counted every row.
 * `plot_velocity(column = "vh_filled_cm_hr")` shows the uncorrected
   velocities with the filled values in place.
+* **Missing ICT pulses.** A pulse missing from an ICT raw-temperature file is
+  placed at the pulse interval after the pulse before it (for 30 minute data,
+  30 minutes later). 0.9.3 read the interval in minutes as seconds and placed
+  it 30 seconds later, so its `missing_pulse` row in the velocity table had
+  that time. The placeholder rows also no longer add five empty columns
+  (`battery_voltage`, `battery_current`, `temp_logger`, `sensor_1`,
+  `sensor_2`) to the diagnostics. `example_heat_pulse` was rebuilt.
 
 ## Removed
 

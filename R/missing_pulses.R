@@ -1,178 +1,117 @@
-# R/01j_missing_pulse_handler.R
-# Functions for detecting and handling missing pulses in diagnostic data
+# Missing pulses in ICT raw-temperature files
 
 #' Detect Missing Pulses in Diagnostic Data
 #'
-#' Analyzes datetime gaps in diagnostic data to identify missing pulses.
-#' Uses median interval to determine expected pulse timing.
+#' Finds gaps between consecutive pulse times. The expected interval is the
+#' median gap; a gap longer than 1.5 intervals holds
+#' `round(gap / interval) - 1` missing pulses.
 #'
-#' @param diagnostics Tibble with datetime and pulse_id columns
-#' @return List with missing pulse information
+#' @param diagnostics Data frame with `datetime` and `pulse_id` columns.
+#' @return List with `expected_interval_sec`, `n_gaps`, `total_missing` and
+#'   `gaps` (a list with one entry per gap, or `NULL`).
 #' @keywords internal
 #' @noRd
 detect_missing_pulses <- function(diagnostics) {
 
+  none <- list(expected_interval_sec = NA, n_gaps = 0, total_missing = 0,
+               gaps = NULL)
   if (nrow(diagnostics) < 2) {
-    return(list(
-      expected_interval_sec = NA,
-      n_gaps = 0,
-      total_missing = 0,
-      gaps = NULL
-    ))
+    return(none)
   }
 
-  # Calculate time differences between consecutive pulses
-  time_diffs <- as.numeric(diff(diagnostics$datetime))
+  # Seconds, whatever the spacing: diff() on POSIXct picks its own units.
+  time_diffs <- as.numeric(diff(diagnostics$datetime), units = "secs")
+  expected_interval_sec <- stats::median(time_diffs, na.rm = TRUE)
+  none$expected_interval_sec <- expected_interval_sec
 
-  # Determine expected interval (median of differences)
-  # This handles occasional small variations in pulse timing
-  expected_interval_sec <- median(time_diffs, na.rm = TRUE)
-
-  # Find gaps larger than 1.5x expected interval
-  gap_threshold <- 1.5 * expected_interval_sec
-
-  gaps <- list()
-
-  for (i in seq_along(time_diffs)) {
-    gap_sec <- time_diffs[i]
-
-    if (gap_sec > gap_threshold) {
-      # Calculate how many pulses are missing
-      n_missing <- round(gap_sec / expected_interval_sec) - 1
-
-      if (n_missing > 0) {
-        gaps[[length(gaps) + 1]] <- list(
-          after_row = i,
-          n_missing = n_missing,
-          gap_start = diagnostics$datetime[i],
-          gap_end = diagnostics$datetime[i + 1],
-          gap_duration_sec = gap_sec
-        )
-      }
-    }
+  after <- which(time_diffs > 1.5 * expected_interval_sec)
+  n_missing <- round(time_diffs[after] / expected_interval_sec) - 1
+  after <- after[n_missing > 0]
+  n_missing <- n_missing[n_missing > 0]
+  if (length(after) == 0) {
+    return(none)
   }
+
+  gaps <- lapply(seq_along(after), function(g) {
+    i <- after[g]
+    list(
+      after_row = i,
+      n_missing = n_missing[g],
+      gap_start = diagnostics$datetime[i],
+      gap_end = diagnostics$datetime[i + 1],
+      gap_duration_sec = time_diffs[i]
+    )
+  })
 
   list(
     expected_interval_sec = expected_interval_sec,
     n_gaps = length(gaps),
-    total_missing = if (length(gaps) > 0) sum(sapply(gaps, function(x) x$n_missing)) else 0L,
-    gaps = if (length(gaps) > 0) gaps else NULL
+    total_missing = sum(n_missing),
+    gaps = gaps
   )
 }
 
 #' Insert Placeholder Rows for Missing Pulses
 #'
-#' Creates placeholder diagnostic rows for missing pulses with interpolated
-#' datetime and NA sensor values. Renumbers all pulse_ids sequentially.
+#' Adds one diagnostics row per missing pulse, spaced at the expected interval
+#' after the pulse before the gap, with the same columns as `diagnostics` (all
+#' `NA` except `datetime`). All pulse ids are then renumbered in time order.
 #'
-#' @param diagnostics Original diagnostic tibble
-#' @param missing_info Missing pulse information from detect_missing_pulses()
-#' @return Complete diagnostics tibble with missing pulse placeholders
+#' @param diagnostics Original diagnostics data frame.
+#' @param missing_info Result of `detect_missing_pulses()`.
+#' @return Diagnostics with placeholder rows and an `is_missing_pulse` column.
 #' @keywords internal
 #' @noRd
 insert_missing_pulse_rows <- function(diagnostics, missing_info) {
 
+  diagnostics$is_missing_pulse <- FALSE
   if (missing_info$total_missing == 0) {
-    # No missing pulses - just add the flag column
-    diagnostics$is_missing_pulse <- FALSE
     return(diagnostics)
   }
 
-  # OPTIMIZED: Vectorized approach (1000x faster!)
-  # Instead of row-by-row loops, create all placeholders at once
-
-  # Add flag to original data (vectorized)
-  diagnostics$is_missing_pulse <- FALSE
-
   interval_sec <- missing_info$expected_interval_sec
+  missing_times <- unlist(lapply(missing_info$gaps, function(gap) {
+    as.numeric(gap$gap_start) + seq_len(gap$n_missing) * interval_sec
+  }))
 
-  # Collect all interpolated datetimes across all gaps
-  all_missing_datetimes <- numeric(missing_info$total_missing)
-  idx <- 1
+  # Placeholders take the table's own columns, so no stray columns appear.
+  placeholders <- diagnostics[rep(NA_integer_, length(missing_times)), , drop = FALSE]
+  rownames(placeholders) <- NULL
+  placeholders$datetime <- as.POSIXct(missing_times, origin = "1970-01-01", tz = "UTC")
+  placeholders$is_missing_pulse <- TRUE
 
-  for (gap_info in missing_info$gaps) {
-    gap_times <- gap_info$gap_start + (seq_len(gap_info$n_missing) * interval_sec)
-    all_missing_datetimes[idx:(idx + gap_info$n_missing - 1)] <- as.numeric(gap_times)
-    idx <- idx + gap_info$n_missing
-  }
-
-  # Create ALL placeholder rows in ONE tibble call
-  missing_rows <- tibble::tibble(
-    datetime = as.POSIXct(all_missing_datetimes, origin = "1970-01-01", tz = "UTC"),
-    pulse_id = NA_integer_,
-    battery_voltage = NA_real_,
-    battery_current = NA_real_,
-    temp_logger = NA_real_,
-    sensor_1 = NA_real_,
-    sensor_2 = NA_real_,
-    is_missing_pulse = TRUE
-  )
-
-  complete_diagnostics <- dplyr::bind_rows(diagnostics, missing_rows)
-
-  complete_diagnostics <- complete_diagnostics %>%
-    dplyr::arrange(datetime)
-
-  complete_diagnostics$pulse_id <- seq_len(nrow(complete_diagnostics))
-
-  complete_diagnostics
+  complete <- rbind(diagnostics, placeholders)
+  complete <- complete[order(complete$datetime), , drop = FALSE]
+  rownames(complete) <- NULL
+  complete$pulse_id <- seq_len(nrow(complete))
+  complete
 }
 
 #' Apply Updated pulse_ids to Measurements
 #'
-#' Maps old pulse_ids to new standardised pulse_ids using a lookup table.
-#' This handles cases where missing pulses were inserted and pulse_ids renumbered.
+#' Maps each measurement's original pulse id to the renumbered id of the same
+#' pulse (matched by pulse time) after placeholders were inserted.
 #'
-#' @param measurements Original measurements tibble with old pulse_ids
-#' @param original_diagnostics Original diagnostics BEFORE missing pulse insertion
-#' @param complete_diagnostics Complete diagnostics with standardised pulse_ids
-#' @return Measurements with updated pulse_ids
+#' @param measurements Measurements with the original pulse ids.
+#' @param original_diagnostics Diagnostics before placeholders were inserted.
+#' @param complete_diagnostics Diagnostics from `insert_missing_pulse_rows()`.
+#' @return Measurements with renumbered pulse ids, `datetime` first.
 #' @keywords internal
 #' @noRd
-apply_pulse_ids_to_measurements <- function(measurements, original_diagnostics, complete_diagnostics) {
+apply_pulse_ids_to_measurements <- function(measurements, original_diagnostics,
+                                            complete_diagnostics) {
+  real <- complete_diagnostics[!complete_diagnostics$is_missing_pulse, , drop = FALSE]
+  new_id <- real$pulse_id[match(as.numeric(original_diagnostics$datetime),
+                                as.numeric(real$datetime))]
+  measurements$pulse_id <- new_id[match(measurements$pulse_id,
+                                        original_diagnostics$pulse_id)]
 
-
-  # Create mapping: old_pulse_id -> datetime -> new_pulse_id
-  # Original diagnostics has old pulse_ids and datetime
-  # Complete diagnostics has same datetime but new sequential pulse_ids
-
-  # Match by datetime to create old -> new mapping
-  pulse_id_mapping <- original_diagnostics %>%
-    dplyr::select(datetime, old_pulse_id = pulse_id) %>%
-    dplyr::inner_join(
-      complete_diagnostics %>%
-        dplyr::filter(!is_missing_pulse) %>%  # Only original pulses
-        dplyr::select(datetime, new_pulse_id = pulse_id),
-      by = "datetime"
-    ) %>%
-    dplyr::select(old_pulse_id, new_pulse_id)
-
-
-  # Apply mapping to measurements
-
-  measurements_updated <- measurements %>%
-    dplyr::left_join(
-      pulse_id_mapping,
-      by = c("pulse_id" = "old_pulse_id")
-    ) %>%
-    dplyr::select(-pulse_id) %>%
-    dplyr::rename(pulse_id = new_pulse_id)
-
-  # Check for unmatched
-  n_unmatched <- sum(is.na(measurements_updated$pulse_id))
+  n_unmatched <- sum(is.na(measurements$pulse_id))
   if (n_unmatched > 0) {
-    warning(sprintf(
-      "%d measurements could not be mapped to new pulse_ids",
-      n_unmatched
-    ))
+    warning(sprintf("%d measurements could not be mapped to new pulse_ids",
+                    n_unmatched))
   }
 
-  # Reorder columns to match original structure
-  result <- measurements_updated %>%
-    dplyr::select(datetime, pulse_id, dplyr::everything())
-
-  result
+  others <- setdiff(names(measurements), c("datetime", "pulse_id"))
+  measurements[, c("datetime", "pulse_id", others), drop = FALSE]
 }
-# R/01e_missing_pulse_results.R
-# Helper for creating placeholder results for missing pulses
-

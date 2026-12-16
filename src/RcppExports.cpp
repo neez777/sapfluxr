@@ -10,20 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// parse_ict_records_cpp
-List parse_ict_records_cpp(CharacterVector records, NumericVector pulse_times, int measurement_interval, int expected_diagnostics);
-RcppExport SEXP _sapfluxr_parse_ict_records_cpp(SEXP recordsSEXP, SEXP pulse_timesSEXP, SEXP measurement_intervalSEXP, SEXP expected_diagnosticsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< CharacterVector >::type records(recordsSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type pulse_times(pulse_timesSEXP);
-    Rcpp::traits::input_parameter< int >::type measurement_interval(measurement_intervalSEXP);
-    Rcpp::traits::input_parameter< int >::type expected_diagnostics(expected_diagnosticsSEXP);
-    rcpp_result_gen = Rcpp::wrap(parse_ict_records_cpp(records, pulse_times, measurement_interval, expected_diagnostics));
-    return rcpp_result_gen;
-END_RCPP
-}
 // detect_outliers_rolling_mean_cpp
 IntegerVector detect_outliers_rolling_mean_cpp(NumericVector vh_values, int window, double threshold);
 RcppExport SEXP _sapfluxr_detect_outliers_rolling_mean_cpp(SEXP vh_valuesSEXP, SEXP windowSEXP, SEXP thresholdSEXP) {
@@ -67,7 +53,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sapfluxr_parse_ict_records_cpp", (DL_FUNC) &_sapfluxr_parse_ict_records_cpp, 4},
     {"_sapfluxr_detect_outliers_rolling_mean_cpp", (DL_FUNC) &_sapfluxr_detect_outliers_rolling_mean_cpp, 3},
     {"_sapfluxr_wound_pulse_model_cpp", (DL_FUNC) &_sapfluxr_wound_pulse_model_cpp, 18},
     {NULL, NULL, 0}

@@ -1,5 +1,4 @@
-# R/01a_data_import.R
-# Sap flow data import with character-based chunking for malformed JSON
+# Heat pulse data import: format detection and the raw-temperature readers
 
 # Import required packages
 #' @importFrom dplyr bind_rows filter select mutate group_by summarise slice ungroup
@@ -438,108 +437,36 @@ detect_format <- function(file_path) {
   stop("Unable to detect format for file: ", basename(file_path))
 }
 
-#' Read ICT Current format using optimised reading strategy
+#' Read ICT Current format
+#'
+#' The whole file is read as bytes and parsed in R by
+#' `parse_ict_current_bytes()`. Missing pulses are then given placeholder
+#' diagnostics rows so that pulse ids run without breaks.
 #'
 #' @param file_path Path to data file
-#' @param chunk_size Characters per chunk (used only for files > 100MB)
+#' @param chunk_size Not used; kept for the shared reader signature.
 #' @param show_progress Show progress updates
 #' @param ... Additional arguments
 #' @keywords internal
 #' @noRd
 read_ict_current <- function(file_path, chunk_size, show_progress, ...) {
 
-  file_size <- file.info(file_path)$size
-  file_size_mb <- file_size / 1e6
-
   if (show_progress) {
     show_message("|=>....| Reading file...\n")
   }
-
-  con <- file(file_path, "rb")
-  on.exit(close(con))
-
-  # Strategy: For files < 100MB, read entire file at once (much faster)
-  # For larger files, use list accumulation to avoid repeated string concatenation
-  if (file_size_mb < 100) {
-    # Read entire file at once - fastest for typical sap flow data files
-    # Create progress reporter for reading
-    show_prog <- if (show_progress) {
-      progressr::progressor(steps = 2)
-    } else {
-      NULL
-    }
-
-    if (show_progress && !is.null(show_prog)) {
-      show_prog(amount = 1, message = sprintf("Reading file... %.1f MB", file_size_mb))
-    }
-
-    all_content <- rawToChar(readBin(con, "raw", n = file_size))
-
-    if (show_progress && !is.null(show_prog)) {
-      show_prog(amount = 1, message = "File reading complete")
-    }
-
-    if (show_progress) {
-      show_message("|===...| File reading complete\n")
-    }
-
-  } else {
-    # For very large files, use list accumulation (avoids O(n^2) string concatenation)
-    if (show_progress) {
-      show_message("|==....| Reading large file in chunks...\n")
-    }
-
-    chunks <- list()
-    chunk_count <- 0
-    bytes_read <- 0
-
-    # Create progress reporter
-    show_prog <- if (show_progress) {
-      progressr::progressor(steps = file_size)
-    } else {
-      NULL
-    }
-
-    while (TRUE) {
-      chunk <- readBin(con, "raw", n = chunk_size)
-      if (length(chunk) == 0) break
-
-      chunk_count <- chunk_count + 1
-      chunks[[chunk_count]] <- rawToChar(chunk)
-      bytes_read <- bytes_read + length(chunk)
-
-      if (show_progress) {
-        show_prog(amount = length(chunk),
-          message = sprintf("Reading... %.1f MB / %.1f MB", bytes_read / 1e6, file_size / 1e6))
-      }
-    }
-
-    if (show_progress) {
-      show_message("|==>...| File reading complete\n")
-    }
-
-    # Join all chunks once at the end - much faster than repeated paste0
-    all_content <- paste(chunks, collapse = "")
-  }
+  bytes <- readBin(file_path, "raw", n = file.info(file_path)$size)
 
   if (show_progress) {
     show_message("|===>..| Parsing data...\n")
   }
-
-  # Ultra-fast parsing: extract all data at once using vectorized operations
-  result <- parse_ict_current_vectorized(all_content, show_progress, file_size_mb)
+  result <- parse_ict_current_bytes(bytes, show_progress)
+  rm(bytes)
 
   diagnostics <- result$diagnostics
   measurements <- result$measurements
 
-  # ========================================================================
-  # CRITICAL: Detect and handle missing pulses
-  # This ensures pulse_id is consistent across diagnostics and measurements
-  # ========================================================================
-  if (show_progress) {
-    show_message("Checking for missing pulses...\n")
-  }
-
+  # Missing pulses get placeholder diagnostics rows, so pulse_id is the same
+  # sequence in diagnostics and measurements.
   missing_info <- detect_missing_pulses(diagnostics)
 
   if (missing_info$total_missing > 0) {
@@ -549,57 +476,49 @@ read_ict_current <- function(file_path, chunk_size, show_progress, ...) {
         missing_info$total_missing, missing_info$n_gaps
       ))
     }
-
-    # Keep original diagnostics for pulse_id mapping
     original_diagnostics <- diagnostics
-
-    # Insert placeholder rows for missing pulses and renumber pulse_ids
     diagnostics <- insert_missing_pulse_rows(diagnostics, missing_info)
-
-    # Update measurements with new pulse_ids (old -> new mapping)
     measurements <- apply_pulse_ids_to_measurements(measurements, original_diagnostics, diagnostics)
-
-    if (show_progress) {
-      show_message(sprintf(
-        "Complete pulse sequence: %d total pulses (%d original + %d missing)\n",
-        nrow(diagnostics), nrow(diagnostics) - missing_info$total_missing,
-        missing_info$total_missing
-      ))
-    }
   } else {
-    if (show_progress) {
-      show_message("No missing pulses detected. Pulse sequence is complete.\n")
-    }
     diagnostics$is_missing_pulse <- FALSE
   }
 
-  return(list(
+  list(
     diagnostics = diagnostics,
     measurements = measurements,
-    missing_pulse_info = missing_info  # Include for metadata
-  ))
+    missing_pulse_info = missing_info
+  )
 }
 
-#' Parse ICT current format using ultra-fast vectorized approach
+#' Parse ICT current-format bytes into diagnostics and measurements
 #'
-#' @param content Full file content as single string
-#' @param show_progress Show progress messages
-#' @param file_size_mb File size in MB (for progress reporting)
-#' @return List with diagnostics and measurements data frames
+#' Pure base-R parser for ICT SFM1x current-format files held in memory as a
+#' raw vector. Replaces the C++ record parser while keeping the same output
+#' structure and pulse-length behaviour.
+#'
+#' @param bytes Raw vector containing the full ICT file contents (as returned
+#'   by \code{readBin()}).
+#' @param show_progress Logical indicating whether to emit progress messages
+#'   via \code{show_message()} (default: \code{FALSE}).
+#'
+#' @return A named list of two plain data frames:
+#'   \describe{
+#'     \item{diagnostics}{One row per pulse with columns \code{pulse_id}
+#'       (integer), \code{datetime} (POSIXct UTC), \code{batt_volt},
+#'       \code{batt_current}, \code{batt_temp}, \code{external_volt}, and
+#'       \code{external_current} (double).}
+#'     \item{measurements}{One row per temperature sample with columns
+#'       \code{pulse_id} (integer), \code{datetime} (POSIXct UTC), \code{do},
+#'       \code{di}, \code{uo}, and \code{ui} (double).}
+#'   }
+#'
 #' @keywords internal
 #' @noRd
-parse_ict_current_vectorized <- function(content, show_progress, file_size_mb = 0) {
+parse_ict_current_bytes <- function(bytes, show_progress = FALSE) {
+  starts <- grepRaw('{"date":"', bytes, fixed = TRUE, all = TRUE)
+  n_pulses <- length(starts)
 
-  # Extract all datetimes at once
-  datetime_pattern <- '"date":"([^"]+)"'
-  datetime_matches <- gregexpr(datetime_pattern, content, perl = TRUE)
-  datetimes <- regmatches(content, datetime_matches)[[1]]
-  datetimes <- gsub('"date":"', '', datetimes)
-  datetimes <- gsub('"', '', datetimes)
-
-  n_pulses <- length(datetimes)
-
-  if (n_pulses == 0) {
+  if (n_pulses == 0L) {
     return(list(
       diagnostics = create_empty_diagnostics(),
       measurements = create_empty_measurements()
@@ -607,75 +526,162 @@ parse_ict_current_vectorized <- function(content, show_progress, file_size_mb = 
   }
 
   if (show_progress) {
-    show_message(sprintf("Found %s pulses, parsing timestamps...\n",
-                        format(n_pulses, big.mark = ",")))
+    show_message(sprintf(
+      "Found %s pulses, parsing timestamps...\n",
+      format(n_pulses, big.mark = ",")
+    ))
   }
 
-  # Parse datetimes vectorized
-  pulse_times <- as.POSIXct(datetimes, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+  n_bytes <- length(bytes)
 
-  # Split into individual records for number extraction
-  records <- strsplit(content, split = '\\{"date"')[[1]]
-  if (length(records) > 0 && nchar(records[1]) < 10) {
-    records <- records[-1]
+  # Dates sit directly after the 9-byte '{"date":"' prefix; cap the slice at
+  # 40 bytes so we never decode full records just to read timestamps.
+  date_slices <- vapply(starts, function(s) {
+    from <- s + 9L
+    if (from > n_bytes) return("")
+    rawToChar(bytes[from:min(from + 39L, n_bytes)])
+  }, character(1))
+  date_strs <- sub('"[\\s\\S]*', "", date_slices, perl = TRUE)
+  pulse_times <- as.POSIXct(date_strs, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+
+  # A pulse header ends at the first '{' of its temperature objects. Headers
+  # are short, so look in a window after each start instead of every byte.
+  next_starts <- c(starts[-1L], n_bytes + 1L)
+  window <- 256L
+  pos <- outer(seq_len(window), starts, "+")
+  pos[pos > n_bytes] <- n_bytes
+  hit <- which(bytes[pos] == as.raw(0x7b))
+  col <- (hit - 1L) %/% window + 1L
+  first <- !duplicated(col)
+  next_brace <- rep(NA_integer_, n_pulses)
+  next_brace[col[first]] <- starts[col[first]] + (hit[first] - 1L) %% window + 1L
+  if (anyNA(next_brace)) {
+    # A header longer than the window: search the whole file. The sentinel
+    # n_bytes + 1L keeps findInterval() + 1L in bounds.
+    braces <- c(which(bytes == as.raw(0x7b)), n_bytes + 1L)
+    next_brace <- braces[findInterval(starts, braces) + 1L]
   }
+  header_ends <- pmin(next_brace, next_starts)
 
-  if (show_progress) {
-    show_message("Extracting measurements (C++ optimised)...\n")
-  }
+  headers <- vapply(seq_len(n_pulses), function(i) {
+    rawToChar(bytes[starts[i]:(header_ends[i] - 1L)])
+  }, character(1))
 
-  # OPTIMISATION: Use C++ for fast batch parsing (6x faster than R loop)
-  # This replaces the entire R loop that previously processed each pulse individually
-  pulse_times_numeric <- as.numeric(pulse_times)
-
-  # Progress reporter (simple progress for C++ batch operation)
-  show_prog <- if (show_progress && n_pulses > 0) {
-    progressr::progressor(steps = 1)
-  } else {
-    NULL
-  }
-
-  if (show_progress && !is.null(show_prog)) {
-    show_prog(amount = 0,
-              message = sprintf("Parsing %s pulses with C++...",
-                               format(n_pulses, big.mark = ",")))
-  }
-
-  # Call C++ function to do all the heavy lifting
-  parsed_data <- parse_ict_records_cpp(
-    records = records,
-    pulse_times = pulse_times_numeric,
-    measurement_interval = 1,  # 1 second between measurements
-    expected_diagnostics = 5
+  diagnostics <- data.frame(
+    pulse_id = seq_len(n_pulses),
+    datetime = pulse_times,
+    batt_volt = header_value(headers, "bv"),
+    batt_current = header_value(headers, "bc"),
+    batt_temp = header_value(headers, "bt"),
+    external_volt = header_value(headers, "ev"),
+    external_current = header_value(headers, "ec"),
+    stringsAsFactors = FALSE
   )
 
-  if (show_progress && !is.null(show_prog)) {
-    show_prog(amount = 1,
-              message = "Parsing complete!")
+  # Every byte that is not part of a number becomes a space, through a
+  # 256-entry lookup table. One pass over the whole file is faster than
+  # chunks, at the cost of a transient integer copy (4 bytes per byte).
+  numeric_byte <- as.integer(charToRaw("0123456789.-"))
+  lookup <- rep(as.raw(32L), 256L)
+  lookup[numeric_byte + 1L] <- as.raw(numeric_byte)
+  bytes <- lookup[as.integer(bytes) + 1L]
+
+  # Blank the headers so dates and diagnostics are not read as temperatures,
+  # then mark each record's start with "Inf".
+  bytes[sequence(header_ends - starts, from = starts)] <- as.raw(32L)
+  inf_bytes <- charToRaw("Inf")
+  bytes[starts] <- inf_bytes[1L]
+  bytes[starts + 1L] <- inf_bytes[2L]
+  bytes[starts + 2L] <- inf_bytes[3L]
+
+  con <- rawConnection(bytes)
+  on.exit(close(con), add = TRUE)
+  nums <- tryCatch(
+    scan(con, what = double(), quiet = TRUE),
+    error = function(e) {
+      stop(
+        "Could not read the temperatures in this ICT file: ",
+        conditionMessage(e),
+        call. = FALSE
+      )
+    }
+  )
+
+  b <- which(is.infinite(nums))
+  if (length(b) != n_pulses) {
+    stop(
+      "Could not read the temperatures in this ICT file: unexpected record marker count",
+      call. = FALSE
+    )
+  }
+  cnt <- diff(c(b, length(nums) + 1L)) - 1L
+
+  # Inspect up to the first 20 pulses because the first pulse can be truncated.
+  n_meas <- max(cnt[seq_len(min(20L, n_pulses))]) %/% 4L
+  if (n_meas < 1L) {
+    stop(
+      "Invalid data structure: insufficient temperature measurements",
+      call. = FALSE
+    )
   }
 
-  # C++ returns data frames directly - just need to fix datetime classes
-  diagnostics <- parsed_data$diagnostics
-  measurements <- parsed_data$measurements
+  n_vals_per_pulse <- 4L * n_meas
+  take <- pmin(cnt, n_vals_per_pulse)
+  vals <- rep(NA_real_, n_pulses * n_vals_per_pulse)
+  dest <- sequence(take, from = (seq_len(n_pulses) - 1L) * n_vals_per_pulse + 1L)
+  src <- sequence(take, from = b + 1L)
+  vals[dest] <- nums[src]
+  mat <- matrix(vals, ncol = 4L, byrow = TRUE)
 
-  # Convert numeric datetimes back to POSIXct
-  diagnostics$datetime <- as.POSIXct(diagnostics$datetime, origin = "1970-01-01", tz = "UTC")
-  measurements$datetime <- as.POSIXct(measurements$datetime, origin = "1970-01-01", tz = "UTC")
-
-  # Rename columns to match expected output
-  names(diagnostics)[names(diagnostics) == "ext1"] <- "external_volt"
-  names(diagnostics)[names(diagnostics) == "ext2"] <- "external_current"
+  measurements <- data.frame(
+    pulse_id = rep(seq_len(n_pulses), each = n_meas),
+    datetime = rep(pulse_times, each = n_meas) + rep(seq_len(n_meas) - 1L, times = n_pulses),
+    do = mat[, 1L],
+    di = mat[, 2L],
+    uo = mat[, 3L],
+    ui = mat[, 4L],
+    stringsAsFactors = FALSE
+  )
 
   if (show_progress) {
-    show_message(sprintf("Successfully parsed %s pulses with %s measurements\n",
-                        format(nrow(diagnostics), big.mark = ","),
-                        format(nrow(measurements), big.mark = ",")))
+    show_message(sprintf(
+      "Successfully parsed %s pulses with %s measurements\n",
+      format(nrow(diagnostics), big.mark = ","),
+      format(nrow(measurements), big.mark = ",")
+    ))
   }
 
-  return(list(
+  list(
     diagnostics = diagnostics,
     measurements = measurements
-  ))
+  )
+}
+
+#' Extract a numeric diagnostic value from ICT pulse headers
+#'
+#' @param text Character vector of pulse header substrings.
+#' @param key Character scalar naming the JSON key to extract (e.g. \code{"bv"}).
+#'
+#' @return Double vector of the same length as \code{text}, with \code{NA_real_}
+#'   where \code{key} is absent or non-numeric.
+#'
+#' @keywords internal
+#' @noRd
+header_value <- function(text, key) {
+  out <- rep(NA_real_, length(text))
+  if (length(text) == 0L) {
+    return(out)
+  }
+  pattern <- paste0(
+    '"', key, '"\\s*:\\s*\\K[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?'
+  )
+  m <- regexpr(pattern, text, perl = TRUE)
+  found <- !is.na(m) & m > 0L
+  if (any(found)) {
+    len <- attr(m, "match.length")
+    out[found] <- as.numeric(substr(text[found], m[found], m[found] + len[found] - 1L))
+  }
+  out
 }
 
 #' Read ICT Legacy format

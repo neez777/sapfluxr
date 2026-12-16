@@ -299,6 +299,80 @@ test_that("empty dataframe functions work correctly", {
                     names(empty_meas)))
 })
 
+# One ICT record: header text, then one temperature group per row of `temps`.
+ict_record <- function(date, temps, header = '"bv":4.02,"bc":15.00,"bt":12.76,"ep":0,"ev":0.50,"ec":1.25') {
+  groups <- sprintf('{"do":%.3f,"di":%.3f,"uo":%.3f,"ui":%.3f}',
+                    temps[, 1], temps[, 2], temps[, 3], temps[, 4])
+  sprintf('{"date":"%s",%s,%s}', date, header, paste(groups, collapse = ","))
+}
+
+write_ict <- function(records) {
+  path <- tempfile(fileext = ".txt")
+  writeLines(paste0("[", paste(records, collapse = ","), "]"), path, sep = "")
+  path
+}
+
+test_that("the ICT parser reads headers by key and temperatures in order", {
+  t1 <- cbind(c(11.408, -0.5), c(12.044, 12.1), c(11.561, 11.6), c(12.019, 12.0))
+  t2 <- t1 + 1
+  path <- write_ict(c(
+    ict_record("2024-10-03T00:00:00Z", t1),
+    # Keys in another order and `ev` absent: read by key, absent gives NA.
+    ict_record("2024-10-03T00:30:00Z", t2, header = '"ec":2.00,"bt":13.10,"bv":4.01,"bc":14.00,"ep":1')
+  ))
+  on.exit(unlink(path))
+
+  res <- parse_ict_current_bytes(readBin(path, "raw", file.info(path)$size))
+  d <- res$diagnostics
+  m <- res$measurements
+
+  expect_equal(d$batt_volt, c(4.02, 4.01))
+  expect_equal(d$batt_temp, c(12.76, 13.10))
+  expect_equal(d$external_volt, c(0.50, NA))
+  expect_equal(d$external_current, c(1.25, 2.00))
+  expect_equal(as.numeric(d$datetime) - as.numeric(d$datetime[1]), c(0, 1800))
+
+  expect_equal(nrow(m), 4)
+  expect_equal(m$pulse_id, c(1L, 1L, 2L, 2L))
+  expect_equal(as.matrix(m[, c("do", "di", "uo", "ui")]),
+               rbind(t1, t2), ignore_attr = TRUE)
+  expect_equal(as.numeric(m$datetime - m$datetime[1], units = "secs"), c(0, 1, 1800, 1801))
+})
+
+test_that("a truncated last ICT pulse is padded with NA", {
+  full <- cbind(1:3 + 10, 1:3 + 20, 1:3 + 30, 1:3 + 40)
+  short <- paste0('{"date":"2024-10-03T00:30:00Z","bv":4.00,"bc":15.00,"bt":12.00,"ep":0,"ev":0.00,"ec":0.00,{"do":10.500,"di":20.500')
+  path <- write_ict(c(ict_record("2024-10-03T00:00:00Z", full), short))
+  on.exit(unlink(path))
+
+  m <- parse_ict_current_bytes(readBin(path, "raw", file.info(path)$size))$measurements
+  expect_equal(nrow(m), 6)
+  expect_equal(m$do[4:6], c(10.5, NA, NA))
+  expect_equal(m$di[4:6], c(20.5, NA, NA))
+  expect_true(all(is.na(m$uo[4:6])))
+})
+
+test_that("missing ICT pulses get placeholders at the pulse interval, with no extra columns", {
+  temps <- cbind(c(11, 11.1), c(12, 12.1), c(11.5, 11.6), c(12.5, 12.6))
+  times <- c("2024-10-03T00:00:01Z", "2024-10-03T00:30:00Z", "2024-10-03T01:00:00Z",
+             "2024-10-03T02:30:00Z", "2024-10-03T03:00:00Z")
+  path <- write_ict(vapply(times, ict_record, "", temps = temps))
+  on.exit(unlink(path))
+
+  hp <- read_heat_pulse_data(path, show_progress = FALSE, validate_data = FALSE)
+  d <- hp$diagnostics
+
+  expect_named(d, c("pulse_id", "datetime", "batt_volt", "batt_current", "batt_temp",
+                    "external_volt", "external_current", "is_missing_pulse"))
+  expect_equal(d$pulse_id, 1:7)
+  expect_equal(sum(d$is_missing_pulse), 2)
+  expect_equal(format(d$datetime[d$is_missing_pulse], "%H:%M:%S", tz = "UTC"),
+               c("01:30:00", "02:00:00"))
+  expect_equal(hp$missing_pulse_info$expected_interval_sec, 1800)
+  # Measurements keep the renumbered ids of the real pulses.
+  expect_equal(unique(hp$measurements$pulse_id), c(1:3, 6:7))
+})
+
 # Test CSV delimiter detection
 test_that("read_csv_format handles different delimiters", {
 
