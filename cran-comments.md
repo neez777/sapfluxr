@@ -3,6 +3,13 @@
 0 errors | 0 warnings | 1 note
 
 * This is a new submission.
+* The possibly misspelled words in DESCRIPTION are cited authors (Bernal,
+  Hatton, Kluitenberg), method names (Savitzky-Golay, Peclet number), "et al.",
+  "dendrometer" (an instrument that measures stem diameter), "pre" (from
+  "pre-pulse") and "selectable". All are spelled correctly.
+* On win-builder the check of https://www.gnu.org/licenses/gpl-3.0 timed out
+  connecting to www.gnu.org. The link is valid and passed the local remote URL
+  check.
 
 ## Test environments
 
