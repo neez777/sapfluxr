@@ -13,7 +13,8 @@ load_wood_properties(
 \arguments{
 \item{config_name}{Character string specifying configuration name
 ("generic_sw", "eucalyptus", "pine") or path to custom YAML file.
-If NULL, uses default ("generic_sw").}
+If NULL, uses default ("generic_sw"). A name that is neither a preset
+nor an existing file is an error, as is a file that cannot be read.}
 
 \item{overrides}{Named list of wood property parameters to override from YAML.
 For example: list(thermal_diffusivity = 0.003, moisture_content = 35)}

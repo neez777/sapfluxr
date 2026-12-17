@@ -105,6 +105,13 @@ for scripts written against it. The table at the end of this entry maps every
   sums each window in the same order the kernel did, so the same readings
   are flagged. The only C++ left is the wound heat model behind
   `model_wound_coefficients()`.
+* **Wood files that can't be found now stop.** `load_wood_properties()` (and
+  `sapflow(wood = )`) stops when the name is neither a preset nor an existing
+  file, saying where it looked and which presets exist, and when a file can't
+  be read or is empty. It used to swap in generic softwood without densities,
+  so the analysis failed later at `calc_flux_density()`. The built-in copy of
+  the presets is gone; the YAML files in `inst/configurations` are the only
+  source.
 * `pulse_temperatures()` and `plot_pulse_temperatures()` give each
   thermistor's mean temperature, pulse by pulse, from the raw data: a quick
   check for a thermistor that has failed or lost contact.

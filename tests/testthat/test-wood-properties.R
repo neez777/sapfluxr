@@ -169,28 +169,23 @@ test_that("Quality thresholds are species-specific", {
   expect_equal(pine$quality_thresholds$temperature_range, c(-15, 45))
 })
 
-test_that("load_wood_properties() falls back to hardcoded defaults for invalid names", {
-  # Invalid config names fall back to hardcoded generic_sw defaults
-  expect_message(
-    wood1 <- load_wood_properties("nonexistent_wood_type"),
-    "Using hardcoded wood properties defaults"
-  )
-  expect_s3_class(wood1, "WoodProperties")
-
-  expect_message(
-    wood2 <- load_wood_properties("invalid_config"),
-    "Using hardcoded wood properties defaults"
-  )
-  expect_s3_class(wood2, "WoodProperties")
+test_that("load_wood_properties() stops on an unknown name or a missing file", {
+  expect_error(load_wood_properties("nonexistent_wood_type"),
+               "'nonexistent_wood_type' not found.*eucalyptus")
+  expect_error(load_wood_properties("path/to/nonexistent/file.yaml"),
+               "not found \\(looked in")
+  expect_error(load_wood_properties(c("pine", "eucalyptus")),
+               "must be a preset name")
 })
 
-test_that("load_wood_properties() falls back to hardcoded defaults for invalid paths", {
-  # Invalid file paths fall back to hardcoded defaults
-  expect_message(
-    wood <- load_wood_properties("path/to/nonexistent/file.yaml"),
-    "Using hardcoded wood properties defaults"
-  )
-  expect_s3_class(wood, "WoodProperties")
+test_that("load_wood_properties() stops on a file it cannot read", {
+  bad <- withr::local_tempfile(fileext = ".yaml")
+  writeLines(c("wood_property:", "  dry_density: [1, 2"), bad)
+  expect_error(load_wood_properties(bad), "Could not read wood properties file")
+
+  empty <- withr::local_tempfile(fileext = ".yaml")
+  writeLines(character(0), empty)
+  expect_error(load_wood_properties(empty), "holds no settings")
 })
 
 test_that("WoodProperties print method works with new structure", {

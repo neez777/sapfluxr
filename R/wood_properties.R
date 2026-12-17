@@ -1,127 +1,6 @@
-# R/01d_wood_configuration.R
+# R/wood_properties.R
 # Wood Properties Configuration System
 # Manages wood thermal and physical properties for sap flow calculations
-
-# Hardcoded fallback defaults ----
-
-#' Get Hardcoded Wood Properties Defaults
-#'
-#' Returns hardcoded wood properties data as a list matching YAML structure.
-#' This serves as a fallback if YAML files cannot be found.
-#'
-#' @param config_name Name of configuration ("generic_sw", "eucalyptus", "pine")
-#' @return List with wood properties data
-#' @keywords internal
-#' @noRd
-get_hardcoded_wood_defaults <- function(config_name = "generic_sw") {
-
-  if (config_name == "generic_sw") {
-    # Generic Softwood Properties
-    list(
-      metadata = list(
-        config_name = "Typical Softwood Properties",
-        description = "Default wood properties for temperate softwood species",
-        version = "1.0",
-        default = TRUE
-      ),
-      wood_property = list(
-        thermal_diffusivity = 0.0025,       # cm^2/s
-        thermal_conductivity = NULL,        # W/(m.K) - will be estimated
-        volumetric_heat_capacity = NULL,    # J/(m^3.K) - will be estimated
-        dry_density = 400,                  # kg/m^3
-        fresh_density = 350,                # kg/m^3
-        moisture_content = 30,              # %
-        species = "unknown",
-        wood_type = "softwood",
-        temperature = 20                    # degC
-      ),
-      tree_measurements = list(
-        dbh = NULL,
-        bark_thickness_dbh = NULL,
-        bark_thickness_probe = NULL,
-        sapwood_thickness = NULL,
-        heartwood_radius = NULL
-      ),
-      quality_thresholds = list(
-        max_velocity_cm_hr = 200,
-        min_velocity_cm_hr = -50,
-        temperature_range = c(-10, 60)
-      )
-    )
-
-  } else if (config_name == "eucalyptus") {
-    # Eucalyptus Properties
-    list(
-      metadata = list(
-        config_name = "Eucalyptus Wood Properties",
-        description = "Typical wood properties for Eucalyptus species",
-        version = "1.0",
-        default = FALSE
-      ),
-      wood_property = list(
-        thermal_diffusivity = 0.00143,
-        thermal_conductivity = 0.27,
-        volumetric_heat_capacity = 1886000,
-        dry_density = 550,
-        fresh_density = 480,
-        moisture_content = 25,
-        species = "Eucalyptus spp.",
-        wood_type = "hardwood",
-        temperature = 25
-      ),
-      tree_measurements = list(
-        dbh = NULL,
-        bark_thickness_dbh = NULL,
-        bark_thickness_probe = NULL,
-        sapwood_thickness = NULL,
-        heartwood_radius = NULL
-      ),
-      quality_thresholds = list(
-        max_velocity_cm_hr = 150,
-        min_velocity_cm_hr = -50,
-        temperature_range = c(0, 50)
-      )
-    )
-
-  } else if (config_name == "pine") {
-    # Pine Properties
-    list(
-      metadata = list(
-        config_name = "Pine Wood Properties",
-        description = "Typical wood properties for Pine species",
-        version = "1.0",
-        default = FALSE
-      ),
-      wood_property = list(
-        thermal_diffusivity = 0.00145,
-        thermal_conductivity = 0.22,
-        volumetric_heat_capacity = 963700,
-        dry_density = 450,
-        fresh_density = 380,
-        moisture_content = 35,
-        species = "Pinus spp.",
-        wood_type = "softwood",
-        temperature = 15
-      ),
-      tree_measurements = list(
-        dbh = NULL,
-        bark_thickness_dbh = NULL,
-        bark_thickness_probe = NULL,
-        sapwood_thickness = NULL,
-        heartwood_radius = NULL
-      ),
-      quality_thresholds = list(
-        max_velocity_cm_hr = 180,
-        min_velocity_cm_hr = -50,
-        temperature_range = c(-15, 45)
-      )
-    )
-
-  } else {
-    # Default to generic softwood if unknown
-    get_hardcoded_wood_defaults("generic_sw")
-  }
-}
 
 #' Wood Properties R6 Class
 #'
@@ -565,7 +444,8 @@ WoodProperties <- R6::R6Class(
 #'
 #' @param config_name Character string specifying configuration name
 #'   ("generic_sw", "eucalyptus", "pine") or path to custom YAML file.
-#'   If NULL, uses default ("generic_sw").
+#'   If NULL, uses default ("generic_sw"). A name that is neither a preset
+#'   nor an existing file is an error, as is a file that cannot be read.
 #' @param overrides Named list of wood property parameters to override from YAML.
 #'   For example: list(thermal_diffusivity = 0.003, moisture_content = 35)
 #' @param tree_overrides Named list of tree measurement parameters to override.
@@ -601,49 +481,45 @@ load_wood_properties <- function(config_name = NULL,
     config_name <- "generic_sw"
   }
 
-  # Try to load from YAML file
-  config_data <- NULL
-  yaml_source <- NULL
-
-  if (file.exists(config_name)) {
-    # User provided full path to custom YAML
-    yaml_file <- config_name
-    yaml_source <- yaml_file
-    config_data <- tryCatch(
-      yaml::read_yaml(yaml_file),
-      error = function(e) {
-        warning("Failed to parse YAML file: ", e$message,
-               "\nFalling back to hardcoded defaults.")
-        NULL
-      }
-    )
-
-  } else {
-    # Look in package configurations
-    yaml_file <- system.file(
-      "configurations",
-      paste0("wood_", config_name, ".yaml"),
-      package = "sapfluxr"
-    )
-
-    if (file.exists(yaml_file) && yaml_file != "") {
-      yaml_source <- yaml_file
-      config_data <- tryCatch(
-        yaml::read_yaml(yaml_file),
-        error = function(e) {
-          warning("Failed to parse YAML file: ", e$message,
-                 "\nFalling back to hardcoded defaults.")
-          NULL
-        }
-      )
-    }
+  if (!is.character(config_name) || length(config_name) != 1 ||
+      is.na(config_name)) {
+    stop("`config_name` must be a preset name or the path of a YAML file.",
+         call. = FALSE)
   }
 
-  # Fall back to hardcoded defaults if YAML not found or failed to parse
-  if (is.null(config_data)) {
-    message("Using hardcoded wood properties defaults for '", config_name, "'")
-    config_data <- get_hardcoded_wood_defaults(config_name)
-    yaml_source <- "hardcoded_defaults"
+  # A path to the user's own YAML file, otherwise a bundled preset. A name
+  # that is neither stops here: falling back to generic wood would leave the
+  # analysis without the user's densities and fail later, far from the cause.
+  if (file.exists(config_name)) {
+    yaml_file <- config_name
+  } else {
+    yaml_file <- system.file("configurations",
+                             paste0("wood_", config_name, ".yaml"),
+                             package = "sapfluxr")
+    if (!nzchar(yaml_file)) {
+      presets <- sub("^wood_(.*)\\.yaml$", "\\1",
+                     list.files(system.file("configurations",
+                                            package = "sapfluxr"),
+                                pattern = "^wood_.*\\.yaml$"))
+      stop(sprintf(paste0("Wood properties file '%s' not found (looked in ",
+                          "'%s'). Give the path of a YAML file, or one of ",
+                          "the presets: %s."),
+                   config_name, getwd(), paste(presets, collapse = ", ")),
+           call. = FALSE)
+    }
+  }
+  yaml_source <- yaml_file
+
+  config_data <- tryCatch(
+    yaml::read_yaml(yaml_file),
+    error = function(e) {
+      stop(sprintf("Could not read wood properties file '%s': %s",
+                   yaml_file, conditionMessage(e)), call. = FALSE)
+    }
+  )
+  if (!is.list(config_data)) {
+    stop(sprintf("Wood properties file '%s' holds no settings.", yaml_file),
+         call. = FALSE)
   }
 
   # Extract site location
