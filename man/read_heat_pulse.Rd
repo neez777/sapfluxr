@@ -13,7 +13,8 @@ read_heat_pulse(
 )
 }
 \arguments{
-\item{file}{Path to the heat pulse temperature file. It may be compressed
+\item{file}{Path to the heat pulse temperature file, or the paths of the
+parts of a record split across several files. Files may be compressed
 (gzip, bzip2 or xz, for example \code{.txt.gz}).}
 
 \item{format}{File format for ICT International files, or \code{"auto"} (default)
@@ -51,6 +52,15 @@ Input files must contain raw temperatures, never temperature ratios.
 The whole file is returned. If it holds more than one deployment (a long
 gap, or blocks from another logger in a \code{.bin} file), list them with
 \code{\link[=find_deployments]{find_deployments()}} and keep one with \code{\link[=select_deployment]{select_deployment()}}.
+
+A record saved as several files (for example \code{SFM1B70P_part1.bin},
+\code{SFM1B70P_part2.bin}, ...) is read as one when \code{file} gives all of them;
+\code{\link[=find_file_parts]{find_file_parts()}} lists the parts of a split file. Reading one part on
+its own gives a message when its other parts are in the same folder. The
+files must be of the same format and from the same logger. Their pulses are
+put in time order and numbered through, a pulse found in more than one file
+is kept once, and \code{diagnostics$source_file} and \code{metadata$files} record
+which file each pulse came from.
 }
 \examples{
 f <- tempfile(fileext = ".csv")

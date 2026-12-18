@@ -1094,11 +1094,15 @@ read_sfm_bin <- function(path) {
   n_extra <- c("R1-0123" = 0L, "R1-4" = 0L, "R1-5" = 2L, "R1-6" = 5L)[[rev]]
   rec_key <- as.integer(charToRaw("ikfYQCYg8IDGrcUq"))
 
+  # Positions where the four bytes `p` start: candidates for the first byte,
+  # narrowed byte by byte.
   find4 <- function(x, p) {
     m <- length(x) - 3L
     if (m < 1L) return(integer(0))
-    which(x[1:m] == p[1] & x[2:(m + 1L)] == p[2] &
-            x[3:(m + 2L)] == p[3] & x[4:(m + 3L)] == p[4])
+    i <- which(x == p[1])
+    i <- i[i <= m]
+    for (k in 2:4) i <- i[x[i + (k - 1L)] == p[k]]
+    i
   }
 
   # Size of the block starting at `pos`, or NA if no complete, well-formed
@@ -1151,7 +1155,9 @@ read_sfm_bin <- function(path) {
     if (rev != "R1-0123") {
       rate <- f32(1L)
       p <- p + 4L
-      if (!is.finite(rate) || rate <= 0) rate <- 1
+      # A damaged rate (some blocks hold FF FF FF FF) is set from the file's
+      # other blocks once they are all read.
+      if (!is.finite(rate) || rate <= 0 || rate > 1000) rate <- NA_real_
     }
 
     desc <- unscramble_text(blk[p:(p + 27L)], 0xAA)
@@ -1183,28 +1189,11 @@ read_sfm_bin <- function(path) {
       ncol = 4L, byrow = TRUE
     )
 
-    meta <- data.frame(
-      start = start, records = count, sample_rate_hz = rate,
-      description = desc, serial = serial,
-      description2 = desc2, serial2 = serial2,
-      stringsAsFactors = FALSE
-    )
-    # R1-5 and R1-6 headers carry extra floats, kept as header_value_1, ...
-    # R1-5: battery and external supply voltages. R1-6: battery and external
-    # supply voltages, heat pulse duration (s), battery temperature (deg C)
-    # and external supply current (mA). read_sfm_bin_format() labels them.
-    for (i in seq_along(extras)) meta[[paste0("header_value_", i)]] <- extras[i]
-
-    list(
-      values = data.frame(
-        datetime = start + (seq_len(count) - 1L) / rate,
-        do = vals[, 2],
-        di = vals[, 1],
-        uo = vals[, 4],
-        ui = vals[, 3]
-      ),
-      meta = meta
-    )
+    # Plain values only: the tables are built once, after every block is
+    # read (joining a small data frame per block took most of the time).
+    list(vals = vals, start = as.numeric(start), count = count, rate = rate,
+         extras = extras, desc = desc, serial = serial,
+         desc2 = desc2, serial2 = serial2)
   }
 
   # Walk the blocks by their stated size; after a damaged block, resume at
@@ -1213,7 +1202,7 @@ read_sfm_bin <- function(path) {
   resync <- find4(b, start_tok)
   resync <- resync[(resync - 4L) %in% ends]
   out <- list()
-  meta <- list()
+  offsets <- integer(0)
   skipped <- 0L
   pos <- 1L
   while (pos <= n) {
@@ -1229,22 +1218,54 @@ read_sfm_bin <- function(path) {
       pos <- nxt[1]
       next
     }
-    res <- parse_block(b[pos:(pos + size - 1L)])
-    blk_id <- length(out) + 1L
-    res$values$block <- blk_id
-    res$meta$block <- blk_id
-    res$meta$offset <- pos - 1L
-    out[[blk_id]] <- res$values
-    meta[[blk_id]] <- res$meta
+    out[[length(out) + 1L]] <- parse_block(b[pos:(pos + size - 1L)])
+    offsets <- c(offsets, pos - 1L)
     pos <- pos + size
   }
 
-  values <- do.call(rbind, out)
-  values <- values[, c("block", "datetime", "do", "di", "uo", "ui")]
-  rownames(values) <- NULL
-  blocks <- do.call(rbind, meta)
-  blocks <- blocks[, c("block", "offset", setdiff(names(blocks), c("block", "offset")))]
-  rownames(blocks) <- NULL
+  field <- function(name, type) vapply(out, function(o) o[[name]], type)
+  counts <- field("count", integer(1))
+  starts <- field("start", numeric(1))
+  rates <- field("rate", numeric(1))
+
+  # Blocks with a damaged sample rate take the rate of the file's other
+  # blocks.
+  bad_rate <- which(is.na(rates))
+  if (length(bad_rate) > 0L) {
+    good <- rates[-bad_rate]
+    file_rate <- if (length(good) > 0L) stats::median(good) else 1
+    rates[bad_rate] <- file_rate
+    warning(sprintf(paste0(
+      "%d block(s) in '%s' had no valid sample rate and were given the ",
+      "file's usual rate of %g Hz."), length(bad_rate), basename(path), file_rate),
+      call. = FALSE)
+  }
+
+  vals <- do.call(rbind, lapply(out, `[[`, "vals"))
+  values <- data.frame(
+    block = rep.int(seq_along(out), counts),
+    datetime = .POSIXct(rep.int(starts, counts) +
+                          (sequence(counts) - 1L) / rep.int(rates, counts), tz = "UTC"),
+    do = vals[, 2],
+    di = vals[, 1],
+    uo = vals[, 4],
+    ui = vals[, 3]
+  )
+
+  blocks <- data.frame(
+    block = seq_along(out), offset = offsets,
+    start = .POSIXct(starts, tz = "UTC"), records = counts, sample_rate_hz = rates,
+    description = field("desc", character(1)), serial = field("serial", character(1)),
+    description2 = field("desc2", character(1)), serial2 = field("serial2", character(1)),
+    stringsAsFactors = FALSE
+  )
+  # R1-5 and R1-6 headers carry extra floats, kept as header_value_1, ...
+  # R1-5: battery and external supply voltages. R1-6: battery and external
+  # supply voltages, heat pulse duration (s), battery temperature (deg C)
+  # and external supply current (mA). read_sfm_bin_format() labels them.
+  for (i in seq_len(n_extra)) {
+    blocks[[paste0("header_value_", i)]] <- vapply(out, function(o) o$extras[i], numeric(1))
+  }
 
   list(values = values, blocks = blocks, revision = rev, skipped_blocks = skipped)
 }

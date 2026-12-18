@@ -112,6 +112,25 @@ for scripts written against it. The table at the end of this entry maps every
   so the analysis failed later at `calc_flux_density()`. The built-in copy of
   the presets is gone; the YAML files in `inst/configurations` are the only
   source.
+* **Split files read as one record.** A long record saved as several files
+  (`SFM1B70P_part1.bin`, `SFM1B70P_part2.bin`, ...) is read as one by giving
+  `read_heat_pulse()` all the paths; the new `find_file_parts()` lists a split
+  file's parts in order and warns when one is missing. Reading one part alone
+  says when the others are in its folder. The files must be one logger's and
+  one format. Pulses are put in time order and numbered through, a pulse in
+  two files is kept once, missing-pulse placeholders are added across the
+  joins as within one file, and `diagnostics$source_file` and
+  `metadata$files` show where each pulse came from. `write_script()` reads all
+  the files again. Works for every raw-temperature format.
+* **Damaged sample rates in `.bin` files.** Some SFM1 `.bin` blocks hold no
+  valid sample rate. The reader used 1 Hz for them, so that pulse's readings
+  ran on for nearly an hour, into the next pulses. They now take the rate of
+  the file's other blocks, with a warning.
+* **`.bin` files read about 15 times faster.** The reader built a small table
+  for every pulse and joined them at the end, which took about 90% of the
+  time; it now builds each table once. A 52 MB file (about 920 pulses at
+  10 Hz) reads in about 2 s instead of 40 s, and five such parts join in
+  about 20 s instead of 3.5 minutes. The data read are identical.
 * `pulse_temperatures()` and `plot_pulse_temperatures()` give each
   thermistor's mean temperature, pulse by pulse, from the raw data: a quick
   check for a thermistor that has failed or lost contact.

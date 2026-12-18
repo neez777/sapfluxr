@@ -630,7 +630,17 @@ tomst_um_per_count <- function() {
 #' gap, or blocks from another logger in a `.bin` file), list them with
 #' [find_deployments()] and keep one with [select_deployment()].
 #'
-#' @param file Path to the heat pulse temperature file. It may be compressed
+#' A record saved as several files (for example `SFM1B70P_part1.bin`,
+#' `SFM1B70P_part2.bin`, ...) is read as one when `file` gives all of them;
+#' [find_file_parts()] lists the parts of a split file. Reading one part on
+#' its own gives a message when its other parts are in the same folder. The
+#' files must be of the same format and from the same logger. Their pulses are
+#' put in time order and numbered through, a pulse found in more than one file
+#' is kept once, and `diagnostics$source_file` and `metadata$files` record
+#' which file each pulse came from.
+#'
+#' @param file Path to the heat pulse temperature file, or the paths of the
+#'   parts of a record split across several files. Files may be compressed
 #'   (gzip, bzip2 or xz, for example `.txt.gz`).
 #' @param format File format for ICT International files, or `"auto"` (default)
 #'   for automatic detection. Ignored when `col_map` is provided.
@@ -679,6 +689,47 @@ read_heat_pulse <- function(
       datetime_format = datetime_format
     )
   )
+
+  if (!is.character(file) || length(file) < 1L || anyNA(file) || any(!nzchar(file))) {
+    stop("`file` must be a non-empty character vector of file paths.", call. = FALSE)
+  }
+
+  if (length(file) > 1L) {
+    gaps <- missing_part_numbers(parse_file_parts(file))
+    for (nm in names(gaps)) {
+      warning(
+        sprintf("Part(s) %s of '%s' not found.", format_part_numbers(gaps[[nm]]), nm),
+        call. = FALSE
+      )
+    }
+
+    parts <- lapply(file, function(f) {
+      suppressMessages(
+        read_heat_pulse(
+          f,
+          format = format,
+          col_map = col_map,
+          tz = tz,
+          datetime_format = datetime_format
+        )
+      )
+    })
+    result <- combine_heat_pulse_files(parts, file)
+    attr(result, "sapfluxr_call") <- call_obj
+    return(result)
+  }
+
+  part_info <- parse_file_parts(file)
+  if (!is.na(part_info$key) && file.exists(file) && !dir.exists(file)) {
+    sib <- suppressWarnings(find_file_parts(file))
+    if (length(sib) > 1L) {
+      message(sprintf(
+        paste0("'%s' is part %d of a split file; %d parts are in its folder. ",
+               "Read them together with read_heat_pulse(find_file_parts(file))."),
+        basename(file), part_info$part, length(sib)
+      ))
+    }
+  }
 
   if (is.null(col_map)) {
     fmt_arg <- if (identical(format, "auto")) NULL else format

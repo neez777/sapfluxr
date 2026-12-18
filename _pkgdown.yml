@@ -24,6 +24,7 @@ reference:
 - title: Reading data
   contents:
   - read_heat_pulse
+  - find_file_parts
   - read_velocity
   - read_weather
   - read_series

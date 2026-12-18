@@ -286,3 +286,117 @@ test_that("sapflow() takes the pulse duration from the logger file over a preset
   expect_equal(z$tree$probe$heat_pulse_duration, 3)
   expect_equal(own$heat_pulse_duration, 3)
 })
+
+test_that("a block with a damaged sample rate takes the file's rate", {
+  blocks <- lapply(1:3, function(i) {
+    sfm_block("R1-4", t0 + (i - 1) * 1800, sfm_temps(6), rate = if (i == 2) NaN else 4,
+              salt_seed = i)
+  })
+  f <- write_sfm_file(blocks)
+  expect_warning(raw <- read_sfm_bin(f), "1 block\\(s\\).*usual rate of 4 Hz")
+  expect_equal(raw$blocks$sample_rate_hz, c(4, 4, 4))
+  second <- raw$values$datetime[raw$values$block == 2]
+  expect_equal(as.numeric(second - (t0 + 1800), units = "secs"), (0:5) / 4)
+})
+
+# Three parts of one record, written to their own folder.
+write_sfm_parts <- function(n_parts = 3, per_part = 2, serials = "SFM0A001", overlap = FALSE,
+                            dir = withr::local_tempdir(.local_envir = parent.frame())) {
+  serials <- rep_len(serials, n_parts)
+  for (p in seq_len(n_parts)) {
+    idx <- (p - 1) * per_part + seq_len(per_part)
+    if (overlap && p > 1) idx <- c(min(idx) - 1, idx)
+    blocks <- lapply(idx, function(i) {
+      sfm_block("R1-5", t0 + (i - 1) * 1800, sfm_temps(4, offset = i), serial = serials[p],
+                salt_seed = i)
+    })
+    writeBin(unlist(blocks), file.path(dir, sprintf("SFM0A001_part%d.bin", p)))
+  }
+  dir
+}
+
+test_that("find_file_parts() lists a split file's parts in order", {
+  dir <- write_sfm_parts(3)
+  file.create(file.path(dir, c("other_part1.bin", "SFM0A001_part1.csv", "notes.txt")))
+  parts <- find_file_parts(file.path(dir, "SFM0A001_part2.bin"))
+  expect_identical(basename(parts), sprintf("SFM0A001_part%d.bin", 1:3))
+
+  plain <- file.path(dir, "notes.txt")
+  expect_identical(find_file_parts(plain), plain)
+
+  file.remove(file.path(dir, "SFM0A001_part2.bin"))
+  expect_warning(parts <- find_file_parts(file.path(dir, "SFM0A001_part3.bin")),
+                 "Part\\(s\\) 2 of 'SFM0A001.bin' not found")
+  expect_length(parts, 2)
+  expect_error(find_file_parts(file.path(dir, "nothing_part1.bin")), "File not found")
+})
+
+test_that("the parts of a split .bin read as one record", {
+  dir <- write_sfm_parts(3)
+  parts <- find_file_parts(file.path(dir, "SFM0A001_part1.bin"))
+  expect_message(one <- read_heat_pulse(parts[2]), "part 2 of a split file; 3 parts")
+  expect_equal(nrow(one$diagnostics), 2)
+
+  # Given in any order, the pulses come out in time order, numbered through.
+  hp <- read_heat_pulse(rev(parts))
+  d <- hp$diagnostics
+  expect_equal(d$pulse_id, 1:6)
+  expect_equal(d$datetime, t0 + (0:5) * 1800)
+  expect_identical(d$source_file, rep(sprintf("SFM0A001_part%d.bin", 1:3), each = 2))
+  m <- hp$measurements
+  expect_equal(as.vector(table(m$pulse_id)), rep(4, 6))
+  expect_equal(m$do[m$pulse_id == 4], sfm_temps(4, offset = 4)$do)
+
+  expect_identical(hp$metadata$file_name, basename(rev(parts)))
+  expect_equal(hp$metadata$n_pulses, 6)
+  expect_equal(hp$metadata$files$n_pulses, c(2, 2, 2))
+  expect_equal(hp$metadata$device$blocks$block, 1:6)
+  expect_identical(hp$metadata$device$serial, "SFM0A001")
+
+  # The recorded call reads all the files again.
+  call <- attr(hp, "sapfluxr_call")
+  expect_identical(eval(call$file), rev(parts))
+})
+
+test_that("joined parts keep one copy of a repeated pulse", {
+  dir <- write_sfm_parts(2, per_part = 3, overlap = TRUE)
+  parts <- find_file_parts(file.path(dir, "SFM0A001_part1.bin"))
+  expect_message(hp <- read_heat_pulse(parts), "Dropped 1 pulse")
+  expect_equal(hp$diagnostics$datetime, t0 + (0:5) * 1800)
+  expect_equal(hp$diagnostics$source_file[3], "SFM0A001_part1.bin")
+  expect_equal(nrow(hp$measurements), 6 * 4)
+})
+
+test_that("parts from different loggers or with gaps in numbering are reported", {
+  dir <- write_sfm_parts(2, serials = c("SFM0A001", "SFM0A999"))
+  parts <- find_file_parts(file.path(dir, "SFM0A001_part1.bin"))
+  expect_error(read_heat_pulse(parts), "different loggers \\(SFM0A001, SFM0A999\\)")
+
+  dir <- write_sfm_parts(3)
+  parts <- file.path(dir, sprintf("SFM0A001_part%d.bin", c(1, 3)))
+  expect_warning(hp <- read_heat_pulse(parts), "Part\\(s\\) 2 of 'SFM0A001.bin' not found")
+  expect_equal(nrow(hp$diagnostics), 4)
+  expect_error(read_heat_pulse(c(parts[1], NA)), "non-empty character vector")
+})
+
+test_that("the split Coolibah record reads as one (local only)", {
+  dir <- Sys.getenv("SAPFLUXR_SPLIT_BIN_DIR",
+                    "C:/Users/neez/OneDrive/Documents/Uni/VLS550/Files from Tim/Coolibah data")
+  first <- file.path(dir, "SFM1B70P_part1.bin")
+  skip_on_cran()
+  skip_if_not(file.exists(first), "Local split .bin files not available")
+
+  parts <- find_file_parts(first)
+  expect_length(parts, 5)
+  hp <- suppressWarnings(read_heat_pulse(parts))
+  d <- hp$diagnostics
+  expect_equal(nrow(d), 4380)
+  expect_false(is.unsorted(d$datetime))
+  expect_equal(hp$metadata$files$n_pulses, c(922, 921, 921, 922, 694))
+  # Apart from the first pulse, every pulse follows the last by 30 minutes
+  # (to within the second or so the logger clock wavers).
+  expect_true(all(round(as.numeric(diff(d$datetime[-1]), units = "mins")) == 30))
+  # No pulse runs into the next one (a damaged rate would stretch it).
+  last_time <- tapply(as.numeric(hp$measurements$datetime), hp$measurements$pulse_id, max)
+  expect_true(all(last_time[-length(last_time)] < as.numeric(d$datetime[-1])))
+})
