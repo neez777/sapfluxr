@@ -36,6 +36,10 @@
 #'   configuration in the package defaults).
 #' @param sampling_interval Numeric. Seconds between consecutive measurements.
 #'   Required when \code{method = "mean_3s"}; ignored otherwise.
+#' @param short_window_seconds Numeric. Length of the \code{"mean_3s"} window,
+#'   s. Default: \code{NULL} (reads \code{baseline.short_window_seconds} from
+#'   the package defaults); callers with a \code{sapflow} object pass its
+#'   setting.
 #'
 #' @return Named list with one scalar baseline value per sensor:
 #'   \code{list(do = ..., di = ..., uo = ..., ui = ...)}.
@@ -45,7 +49,8 @@
 calculate_baseline <- function(pulse_data,
                                pre_pulse_rows,
                                method            = NULL,
-                               sampling_interval = NULL) {
+                               sampling_interval = NULL,
+                               short_window_seconds = NULL) {
 
   if (is.null(method))
     method <- get_analysis_param("baseline.method")
@@ -75,7 +80,8 @@ calculate_baseline <- function(pulse_data,
     if (is.null(sampling_interval) || sampling_interval <= 0) {
       stop("sampling_interval must be a positive number when method = 'mean_3s'.")
     }
-    short_secs   <- get_analysis_param("baseline.short_window_seconds")
+    short_secs   <- short_window_seconds %||%
+      get_analysis_param("baseline.short_window_seconds")
     short_rows   <- max(1L, as.integer(round(short_secs / sampling_interval)))
     window_start <- max(1L, end_row - short_rows + 1L)
     window_data  <- pre_data[seq(window_start, end_row), , drop = FALSE]

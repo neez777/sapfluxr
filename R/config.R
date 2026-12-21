@@ -155,3 +155,85 @@ resolve_arg <- function(value, x, path) {
 get_analysis_param <- function(key) {
   config_value(config_defaults(), key)
 }
+
+#' A short checksum of a settings list
+#'
+#' Hashes the settings written as R code (17 significant digits), so the
+#' same settings give the same checksum on any computer.
+#'
+#' @param settings Nested list.
+#' @return Eight hexadecimal characters.
+#' @keywords internal
+#' @noRd
+settings_hash <- function(settings) {
+  text <- paste(deparse(settings, control = c("keepNA", "keepInteger", "niceNames",
+                                               "showAttributes", "digits17")),
+                collapse = "\n")
+  path <- tempfile(fileext = ".txt")
+  on.exit(unlink(path))
+  writeBin(charToRaw(enc2utf8(text)), path)
+  substr(unname(tools::md5sum(path)), 1, 8)
+}
+
+#' Check that a script runs with the settings it was written for
+#'
+#' [write_script()] puts a call to this function at the top of every script.
+#' It warns when the installed sapfluxr is a different version from the one
+#' the analysis was run with, or when the package's default analysis settings
+#' have changed since. Settings written in the script, or in its settings
+#' file, are still used as written; anything else comes from the installed
+#' package, so the results may differ. To reproduce them exactly, install the
+#' sapfluxr version named in the warning.
+#'
+#' @param version The sapfluxr version the analysis was run with.
+#' @param defaults Checksum of the package default settings at that time.
+#' @param settings_file Optional path of the script's settings file. When
+#'   given, the warning names the settings the file lacks, which then come
+#'   from the installed defaults, and those it has that the installed version
+#'   no longer uses.
+#' @return `TRUE` (invisibly) when the version and defaults match, otherwise
+#'   `FALSE` (invisibly) after a warning.
+#' @seealso [write_script()]
+#' @export
+#'
+#' @examples
+#' # A script written today checks cleanly:
+#' check_settings(version = as.character(utils::packageVersion("sapfluxr")),
+#'                defaults = sapfluxr:::settings_hash(sapfluxr:::config_defaults()))
+check_settings <- function(version, defaults, settings_file = NULL) {
+  if (!is.character(version) || length(version) != 1L || is.na(version)) {
+    stop("`version` must be a single version number, such as \"1.0.0\".", call. = FALSE)
+  }
+  if (!is.character(defaults) || length(defaults) != 1L || is.na(defaults)) {
+    stop("`defaults` must be the checksum written by write_script().", call. = FALSE)
+  }
+  installed <- as.character(utils::packageVersion("sapfluxr"))
+  problems <- character()
+  if (!identical(version, installed)) {
+    problems <- c(problems, sprintf(
+      "it was written for sapfluxr %s, and %s is installed", version, installed
+    ))
+  }
+  if (!identical(defaults, settings_hash(config_defaults()))) {
+    detail <- "the package's default settings have changed since it was written"
+    if (!is.null(settings_file) && file.exists(settings_file)) {
+      pinned <- yaml::read_yaml(settings_file)
+      missing_keys <- unknown_keys(config_defaults(), pinned)
+      unused_keys <- unknown_keys(pinned, config_defaults())
+      if (length(missing_keys) > 0) {
+        detail <- paste0(detail, "; not in ", basename(settings_file),
+                         ", so taken from the installed defaults: ",
+                         paste(missing_keys, collapse = ", "))
+      }
+      if (length(unused_keys) > 0) {
+        detail <- paste0(detail, "; in ", basename(settings_file),
+                         " but no longer used: ", paste(unused_keys, collapse = ", "))
+      }
+    }
+    problems <- c(problems, detail)
+  }
+  if (length(problems) == 0) return(invisible(TRUE))
+  warning("This script may not reproduce the original analysis: ",
+          paste(problems, collapse = "; and "), ".", call. = FALSE)
+  invisible(FALSE)
+}

@@ -374,7 +374,11 @@ pulse_plot_data <- function(x, pulse_id = NULL) {
 
   baselines <- if (all(needles %in% names(sub))) {
     calculate_baseline(sub, pre_pulse_rows, method = baseline_method,
-                       sampling_interval = interval)
+                       sampling_interval = interval,
+                       short_window_seconds = config_value(
+                         x, "baseline.short_window_seconds",
+                         default = get_analysis_param("baseline.short_window_seconds")
+                       ))
   } else {
     pre_idx <- seq_len(min(pre_pulse_rows, n))
     stats::setNames(lapply(present, function(nd) mean(sub[[nd]][pre_idx], na.rm = TRUE)),

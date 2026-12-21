@@ -291,7 +291,8 @@ ratio_velocity <- function(ratio, k, x) {
 #' @noRd
 trace_settings <- function(x) {
   list(pre_pulse = config_value(x, "pulse.pre_pulse_seconds"),
-       short_window = get_analysis_param("baseline.short_window_seconds"),
+       short_window = config_value(x, "baseline.short_window_seconds",
+                                  default = get_analysis_param("baseline.short_window_seconds")),
        hrm_start = config_value(x, "hrm.start_seconds"),
        hrm_end = config_value(x, "hrm.end_seconds"))
 }

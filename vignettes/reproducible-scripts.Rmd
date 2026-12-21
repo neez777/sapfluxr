@@ -35,8 +35,8 @@ x <- sapflow(pulses = pulses, probe = "symmetrical",
 
 ## The processing record
 
-`steps()` lists the steps applied, in order, with the settings each one used.
-Only the settings you changed from the defaults are shown:
+`steps()` lists the steps applied, in order, with the settings each one was
+given:
 
 ```{r steps}
 steps(x)
@@ -44,15 +44,19 @@ steps(x)
 
 ## Writing the script
 
-`write_script()` turns the record into R code. The import lines come first,
+`write_script()` turns the record into R code. It starts with
+`check_settings()`, which warns if the script is later run with a different
+sapfluxr version or changed package defaults. The import lines come next,
 including the clock offset and trimming applied before `sapflow()`, then the
-steps as one pipe:
+steps as one pipe, each with every setting it used:
 
 ```{r script}
 write_script(x)
 ```
 
-Give `file` to save it:
+Give `file` to save it. The analysis settings are saved next to it, in
+`jarrah_1_analysis_settings.yaml`, and the script reads them from there, so
+run it from that folder:
 
 ```{r save, eval = FALSE}
 write_script(x, file = "jarrah_1_analysis.R")
@@ -86,8 +90,9 @@ head(velocity(y)[, c("datetime", "sensor_position", "vh_raw_cm_hr",
 
 Defaults come from the package settings file. Override them for one analysis
 with a list or a YAML file given to `sapflow(config = )`, or per step with the
-function's arguments. The resolved settings are stored in the object, and the
-script records any you changed:
+function's arguments. The resolved settings are stored in the object. A saved
+script pins all of them in its settings file; a printed one lists those that
+differ from the package defaults:
 
 ```{r config}
 z <- sapflow(pulses = pulses, probe = "symmetrical",

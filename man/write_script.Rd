@@ -5,14 +5,21 @@
 \alias{print.sapflow_script}
 \title{Write the analysis as an R script}
 \usage{
-write_script(x, file = NULL)
+write_script(x, file = NULL, settings_file = NULL)
 
 \method{print}{sapflow_script}(x, ...)
 }
 \arguments{
 \item{x}{A \code{sapflow} object.}
 
-\item{file}{Optional path. When given, the script is written there.}
+\item{file}{Optional path. When given, the script is written there, and
+the settings next to it (see \code{settings_file}).}
+
+\item{settings_file}{Optional path for the analysis settings, written as
+YAML. The script refers to it by its file name, so run the script from
+the folder that holds it. Defaults to the script's name with
+\verb{_settings.yaml} in place of \code{.R} when \code{file} is given; with neither, no
+file is written.}
 
 \item{...}{Unused.}
 }
@@ -23,10 +30,9 @@ The script as a character vector of class \code{sapflow_script}
 \description{
 Turns the processing history of a \code{sapflow} object into a script that
 repeats the analysis from the original files: the import calls, the
-\code{\link[=sapflow]{sapflow()}} call, then each step with the settings used. Settings left at
-their defaults are omitted, and steps that were undone by rerunning an
-earlier step do not appear. The Shiny app exports its scripts with this
-function too.
+\code{\link[=sapflow]{sapflow()}} call, then each step with the settings used. Steps that were
+undone by rerunning an earlier step do not appear. The Shiny app exports
+its scripts with this function too.
 }
 \details{
 Probe and wood objects are written as the \code{\link[=load_probe_config]{load_probe_config()}} or
@@ -37,6 +43,16 @@ call and compared with the one the analysis used. An object changed after
 loading (for example \code{probe$heat_pulse_duration <- 3}), or built in code,
 can't be rebuilt that way: the script then has \code{NULL} in its place with a
 comment saying why, and \code{write_script()} warns.
+
+Every setting a step recorded is written, including those equal to the
+function's defaults, so a later change of default can't change a rerun.
+The analysis settings (the package defaults merged with \code{sapflow(config = )},
+as held in the object) are pinned too: with a settings file, all of them
+are written to it and the script reads it with \code{sapflow(config = )};
+without one, the script lists only the settings that differ from the
+installed package defaults. The script starts with \code{\link[=check_settings]{check_settings()}},
+which warns when the installed sapfluxr version or its default settings
+differ from those the analysis was run with.
 }
 \examples{
 vh <- data.frame(

@@ -13,12 +13,15 @@
 #' \deqn{k = a_0 + a_1 T + a_2 T^2}
 #'
 #' with default coefficients \eqn{a_0 = 0.400}, \eqn{a_1 = 0.00214},
-#' \eqn{a_2 = -0.000006} (\eqn{T} in degrees Celsius). Coefficients are read from
+#' \eqn{a_2 = -0.000006} (\eqn{T} in degrees Celsius). Coefficients come from
 #' the analysis configuration keys \code{becker_edwards.a0/a1/a2} so they can be
 #' overridden via a custom YAML.
 #'
 #' @param temperature Numeric vector of wood temperatures (degrees Celsius).
 #'   Intended for the physiologically relevant range 0-50 degC.
+#' @param coefficients List with \code{a0}, \code{a1} and \code{a2}: the
+#'   analysis's \code{becker_edwards} settings. \code{NULL} reads the package
+#'   defaults.
 #'
 #' @return Numeric vector of heat-capacity coefficients \eqn{k}, the same length
 #'   as \code{temperature}.
@@ -40,14 +43,12 @@
 #' @family flux density functions
 #' @keywords internal
 #' @noRd
-calc_becker_edwards_k <- function(temperature) {
+calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
   if (!is.numeric(temperature)) {
     stop("temperature must be numeric (degrees Celsius)")
   }
-  a0 <- get_analysis_param("becker_edwards.a0")
-  a1 <- get_analysis_param("becker_edwards.a1")
-  a2 <- get_analysis_param("becker_edwards.a2")
-  a0 + a1 * temperature + a2 * temperature^2
+  coefficients <- coefficients %||% get_analysis_param("becker_edwards")
+  coefficients$a0 + coefficients$a1 * temperature + coefficients$a2 * temperature^2
 }
 
 #' Temperature-Dependent Sap Flux Conversion Factor
@@ -78,6 +79,8 @@ calc_becker_edwards_k <- function(temperature) {
 #' @param wood_properties WoodProperties R6 object with derived properties
 #'   (run \code{\link{calculate_wood_properties}} first).
 #' @param temperature Numeric vector of wood temperatures (degrees Celsius).
+#' @param coefficients The analysis's \code{becker_edwards} settings, passed to
+#'   \code{calc_becker_edwards_k()}.
 #'
 #' @return Numeric vector of conversion factors \eqn{Z(T)}, the same length as
 #'   \code{temperature}.
@@ -85,7 +88,8 @@ calc_becker_edwards_k <- function(temperature) {
 #' @family flux density functions
 #' @keywords internal
 #' @noRd
-sap_flux_conversion_factor_at_temp <- function(wood_properties, temperature) {
+sap_flux_conversion_factor_at_temp <- function(wood_properties, temperature,
+                                               coefficients = NULL) {
   if (!inherits(wood_properties, "WoodProperties")) {
     stop("wood_properties must be a WoodProperties R6 object")
   }
@@ -101,7 +105,7 @@ sap_flux_conversion_factor_at_temp <- function(wood_properties, temperature) {
          "density constant. Run calculate_wood_properties() first.")
   }
 
-  k_T <- calc_becker_edwards_k(temperature)
+  k_T <- calc_becker_edwards_k(temperature, coefficients)
   (rho_dw / rho_s) * (k_T + mc)
 }
 

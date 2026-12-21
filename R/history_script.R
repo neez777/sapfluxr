@@ -271,10 +271,9 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
 #'
 #' Turns the processing history of a `sapflow` object into a script that
 #' repeats the analysis from the original files: the import calls, the
-#' [sapflow()] call, then each step with the settings used. Settings left at
-#' their defaults are omitted, and steps that were undone by rerunning an
-#' earlier step do not appear. The Shiny app exports its scripts with this
-#' function too.
+#' [sapflow()] call, then each step with the settings used. Steps that were
+#' undone by rerunning an earlier step do not appear. The Shiny app exports
+#' its scripts with this function too.
 #'
 #' Probe and wood objects are written as the [load_probe_config()] or
 #' [load_wood_properties()] call that made them, with a bundled preset named
@@ -285,8 +284,24 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
 #' can't be rebuilt that way: the script then has `NULL` in its place with a
 #' comment saying why, and `write_script()` warns.
 #'
+#' Every setting a step recorded is written, including those equal to the
+#' function's defaults, so a later change of default can't change a rerun.
+#' The analysis settings (the package defaults merged with `sapflow(config = )`,
+#' as held in the object) are pinned too: with a settings file, all of them
+#' are written to it and the script reads it with `sapflow(config = )`;
+#' without one, the script lists only the settings that differ from the
+#' installed package defaults. The script starts with [check_settings()],
+#' which warns when the installed sapfluxr version or its default settings
+#' differ from those the analysis was run with.
+#'
 #' @param x A `sapflow` object.
-#' @param file Optional path. When given, the script is written there.
+#' @param file Optional path. When given, the script is written there, and
+#'   the settings next to it (see `settings_file`).
+#' @param settings_file Optional path for the analysis settings, written as
+#'   YAML. The script refers to it by its file name, so run the script from
+#'   the folder that holds it. Defaults to the script's name with
+#'   `_settings.yaml` in place of `.R` when `file` is given; with neither, no
+#'   file is written.
 #' @return The script as a character vector of class `sapflow_script`
 #'   (invisibly when `file` is given).
 #' @seealso [steps()]
@@ -300,23 +315,31 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
 #' )
 #' x <- sapflow(velocity = vh, tree_id = "demo")
 #' write_script(x)
-write_script <- function(x, file = NULL) {
+write_script <- function(x, file = NULL, settings_file = NULL) {
   check_sapflow(x)
   history <- x$history
   if (length(history) == 0 || history[[1]]$step != "sapflow") {
     stop("The object has no recorded history to write.", call. = FALSE)
   }
 
-  version <- history[[1]]$version
+  if (!is.null(file) && is.null(settings_file)) {
+    settings_file <- paste0(sub("\\.[Rr]$", "", file), "_settings.yaml")
+  }
+
+  creation <- history[[1]]
+  version <- creation$version
+  defaults_hash <- creation$defaults %||% settings_hash(config_defaults())
+  check_args <- list(version = version, defaults = defaults_hash)
+  if (!is.null(settings_file)) check_args$settings_file <- basename(settings_file)
   lines <- c(
     paste0("# sapfluxr ", version, " analysis script for tree ", x$tree$tree_id),
     paste0("# Generated ", format(Sys.time(), "%Y-%m-%d %H:%M"),
            " from the object's processing history."),
     "library(sapfluxr)",
+    strip_attributes(format_call("check_settings", check_args)),
     ""
   )
 
-  creation <- history[[1]]
   inputs <- creation$inputs %||% list()
   for (name in names(inputs)) {
     call <- inputs[[name]]
@@ -336,15 +359,34 @@ write_script <- function(x, file = NULL) {
 
   input_args <- as.list(names(inputs))
   names(input_args) <- names(inputs)
-  sapflow_args <- c(input_args, non_default_args("sapflow", creation$args))
+  creation_args <- recorded_args(creation$args)
+  creation_args$config <- NULL
+  config_line <- NULL
+  if (!is.list(x$config)) {
+    # An object without resolved settings: keep what sapflow() was given.
+    creation_args$config <- creation$args$config
+  } else if (!is.null(settings_file)) {
+    yaml::write_yaml(x$config, settings_file)
+    creation_args$config <- basename(settings_file)
+    config_line <- paste0("# The analysis settings are in ", basename(settings_file),
+                          ": run this script from the folder that holds it.")
+  } else {
+    changes <- settings_changes(x$config, config_defaults())
+    if (length(changes) > 0) {
+      creation_args$config <- changes
+      config_line <- paste0("# config: the settings that differ from the defaults of ",
+                            "sapfluxr ", utils::packageVersion("sapfluxr"), ".")
+    }
+  }
+  sapflow_args <- c(input_args, creation_args)
   sapflow_call <- format_call("sapflow", sapflow_args, symbols = names(inputs))
   notes <- attr(sapflow_call, "notes")
-  lines <- c(lines, notes, paste0("x <- ", strip_attributes(sapflow_call)))
+  lines <- c(lines, config_line, notes, paste0("x <- ", strip_attributes(sapflow_call)))
 
   later <- history[-1]
   if (length(later) > 0) {
     formatted <- lapply(later, function(e) {
-      format_call(e$step, non_default_args(e$step, e$args))
+      format_call(e$step, recorded_args(e$args))
     })
     calls <- vapply(formatted, strip_attributes, character(1))
     step_notes <- unlist(lapply(formatted, attr, "notes"))
@@ -374,36 +416,44 @@ print.sapflow_script <- function(x, ...) {
   invisible(x)
 }
 
-#' Drop arguments that equal the step function's defaults
+#' The arguments a step recorded, for its call in a script
 #'
-#' @param step Step (function) name.
+#' Every recorded value is written, including one equal to the function's
+#' default, so a later change of default can't change a rerun. `NULL` values
+#' are dropped: they mean "use the analysis settings", which the script pins
+#' separately.
+#'
 #' @param args Named list of argument values.
-#' @return The arguments that differ from the defaults, with `NULL` values
-#'   dropped.
+#' @return `args` without its `NULL` values.
 #' @keywords internal
 #' @noRd
-non_default_args <- function(step, args) {
-  args <- args[!vapply(args, is.null, logical(1))]
-  fn <- get0(step, envir = asNamespace("sapfluxr"), mode = "function",
-             inherits = FALSE)
-  if (is.null(fn) || length(args) == 0) return(args)
+recorded_args <- function(args) {
+  if (length(args) == 0) return(list())
+  args[!vapply(args, is.null, logical(1))]
+}
 
-  defaults <- formals(fn)
-  keep <- vapply(names(args), function(name) {
-    if (!name %in% names(defaults)) return(TRUE)
-    if (identical(defaults[[name]], quote(expr = ))) return(TRUE)
+#' Settings that differ from the defaults
+#'
+#' @param settings Nested list of analysis settings.
+#' @param defaults Nested list of default settings.
+#' @return Nested list holding only the settings in `settings` whose value is
+#'   not identical to the default, or that the defaults do not have.
+#' @keywords internal
+#' @noRd
+settings_changes <- function(settings, defaults) {
+  out <- list()
+  for (name in names(settings)) {
+    value <- settings[[name]]
     default <- defaults[[name]]
-    if (is.null(default)) return(TRUE)
-    value <- args[[name]]
-    if (is.atomic(default)) return(!identical(default, value))
-    if (is.call(default) && identical(default[[1]], as.name("c"))) {
-      choices <- tryCatch(eval(default, baseenv()), error = function(e) NULL)
-      if (is.null(choices)) return(TRUE)
-      return(!(identical(choices, value) || identical(choices[1], value)))
+    if (is.list(value) && is.list(default) && length(default) > 0 &&
+        !is.null(names(default))) {
+      inner <- settings_changes(value, default)
+      if (length(inner) > 0) out[[name]] <- inner
+    } else if (!name %in% names(defaults) || !identical(value, default)) {
+      out[name] <- list(value)
     }
-    TRUE
-  }, logical(1))
-  args[keep]
+  }
+  out
 }
 
 #' Format one function call as a string

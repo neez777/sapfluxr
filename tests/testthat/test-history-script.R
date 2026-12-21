@@ -97,14 +97,21 @@ test_that("write_script() rebuilds the sapflow call and the step chain", {
   expect_true('velocity <- read_velocity("data/sfm1.csv", preset = "ict_sfm1")' %in% script)
   expect_true('x <- sapflow(velocity = velocity, tree_id = "SX01")' %in% script)
   expect_true("x <- x |>" %in% script)
-  # approach = "stable" is the default, so it is left out.
-  expect_true('  find_zero_flow(sources = c("velocity", "soil")) |>' %in% script)
+  # Every recorded setting is written, defaults included.
+  expect_true('  find_zero_flow(approach = "stable", sources = c("velocity", "soil")) |>'
+              %in% script)
   expect_identical(utils::tail(unclass(script), 1), '  correct_spacing(model = "gradient")')
 
+  # Written to a file, the settings go next to it.
   path <- tempfile(fileext = ".R")
-  on.exit(unlink(path))
-  write_script(x, file = path)
-  expect_identical(readLines(path), unclass(script))
+  settings <- sub("\\.R$", "_settings.yaml", path)
+  on.exit(unlink(c(path, settings)))
+  written <- write_script(x, file = path)
+  expect_identical(readLines(path), unclass(written))
+  expect_true(file.exists(settings))
+  expect_true(any(grepl(paste0('config = "', basename(settings), '"'), readLines(path),
+                        fixed = TRUE)))
+  expect_identical(yaml::read_yaml(settings), x$config)
   expect_output(print(script), "library\\(sapfluxr\\)")
 })
 
@@ -112,7 +119,10 @@ test_that("write_script() marks data that was not imported by sapfluxr", {
   x <- make_sapflow()
   script <- write_script(x)
   expect_true(any(grepl("^# velocity <- \\.\\.\\.", script)))
-  expect_false(any(grepl("tree_id = \"tree\"", script)))
+  # Every setting given to sapflow() is written.
+  expect_true(any(grepl("tree_id = \"test\"", script)))
+  expect_true(any(grepl('tree_id = "tree"', write_script(sapflow(velocity = make_velocity())),
+                        fixed = TRUE)))
 })
 
 test_that("a written script reproduces the object", {
@@ -150,10 +160,11 @@ test_that("deparse_arg() writes values that read back identically", {
   expect_identical(sapfluxr:::deparse_arg(NULL), "NULL")
 })
 
-test_that("arguments equal to the function defaults are left out", {
+test_that("every recorded argument is written except NULL", {
   args <- list(tree_id = "tree", probe = "symmetrical", wood = NULL)
-  kept <- sapfluxr:::non_default_args("sapflow", args)
-  expect_identical(names(kept), "probe")
+  expect_identical(sapfluxr:::recorded_args(args),
+                   list(tree_id = "tree", probe = "symmetrical"))
+  expect_identical(sapfluxr:::recorded_args(list()), list())
 })
 
 # Probe and wood objects in scripts ------------------------------------------
@@ -305,4 +316,130 @@ test_that("hardcoded defaults are not written as a file path", {
   expect_warning(script <- unclass(write_script(x)), "built in code")
   expect_false(any(grepl("hardcoded_defaults", script)))
   expect_true(any(grepl("probe = NULL", script, fixed = TRUE)))
+})
+
+# Pinned settings and check_settings() ---------------------------------------
+
+# Replaces the package defaults for the rest of the calling test.
+local_changed_defaults <- function(change, env = parent.frame()) {
+  cache <- sapfluxr:::.sapfluxr_cache
+  old <- sapfluxr:::config_defaults()
+  cache$config_defaults <- change(old)
+  withr::defer(cache$config_defaults <- old, envir = env)
+}
+
+test_that("a printed script lists only the settings that differ from the defaults", {
+  x <- sapflow(velocity = make_velocity(),
+               config = list(hrm = list(averaging = "ratio_of_means"),
+                             gap_filling = list(max_gap_readings = 2)))
+  script <- unclass(write_script(x))
+  expect_true(any(grepl(
+    'config = list(hrm = list(averaging = "ratio_of_means"), gap_filling = list(max_gap_readings = 2))',
+    script, fixed = TRUE)))
+  expect_true(any(grepl("^# config: the settings that differ", script)))
+  expect_true(any(grepl('^check_settings\\(version = "[0-9.]+", defaults = "[0-9a-f]{8}"\\)$',
+                        script)))
+
+  # Nothing changed, nothing listed.
+  expect_false(any(grepl("config =", write_script(sapflow(velocity = make_velocity())))))
+
+  expect_identical(
+    sapfluxr:::settings_changes(list(a = list(b = 1, c = 2), d = "x"),
+                                list(a = list(b = 1, c = 3), d = "x")),
+    list(a = list(c = 2))
+  )
+})
+
+test_that("a script with a settings file reruns with the settings it was written with", {
+  dir <- withr::local_tempdir()
+  vh <- make_velocity()
+  data_path <- file.path(dir, "vh.rds")
+  saveRDS(vh, data_path)
+  attr(vh, "sapfluxr_call") <- call("readRDS", "vh.rds")
+  x <- sapflow(velocity = vh) |> fill_gaps()
+  write_script(x, file = file.path(dir, "tree.R"))
+  expect_true(file.exists(file.path(dir, "tree_settings.yaml")))
+  script <- readLines(file.path(dir, "tree.R"))
+  expect_true(any(grepl('settings_file = "tree_settings.yaml"', script, fixed = TRUE)))
+
+  # The defaults change after the script was written: a new default gap
+  # length, and a new setting the file doesn't have.
+  local_changed_defaults(function(d) {
+    d$gap_filling$max_gap_readings <- 3L
+    d$hrm$new_setting <- 1
+    d
+  })
+  withr::local_dir(dir)
+  env <- new.env(parent = asNamespace("sapfluxr"))
+  expect_warning(
+    eval(parse(text = setdiff(script, "library(sapfluxr)")), envir = env),
+    "default settings have changed.*taken from the installed defaults: hrm.new_setting"
+  )
+  # The pinned value is used, not the new default.
+  expect_identical(env$x$config$gap_filling$max_gap_readings,
+                   x$config$gap_filling$max_gap_readings)
+  expect_identical(velocity(env$x), velocity(x))
+})
+
+test_that("check_settings() warns about another version or changed defaults", {
+  version <- as.character(utils::packageVersion("sapfluxr"))
+  hash <- sapfluxr:::settings_hash(sapfluxr:::config_defaults())
+  expect_silent(ok <- check_settings(version, hash))
+  expect_true(ok)
+
+  expect_warning(ok <- check_settings("0.9.3", hash),
+                 paste0("written for sapfluxr 0.9.3, and ", version, " is installed"),
+                 fixed = TRUE)
+  expect_false(ok)
+  expect_warning(check_settings(version, "00000000"), "default settings have changed")
+
+  # The settings file names what is missing and what is no longer used.
+  path <- withr::local_tempfile(fileext = ".yaml")
+  pinned <- sapfluxr:::config_defaults()
+  pinned$baseline$method <- NULL
+  pinned$retired <- list(a = 1)
+  yaml::write_yaml(pinned, path)
+  expect_warning(check_settings(version, "00000000", settings_file = path),
+                 "taken from the installed defaults: baseline.method; .*no longer used: retired")
+
+  expect_error(check_settings(1, hash), "version")
+  expect_error(check_settings(version, NA_character_), "checksum")
+})
+
+test_that("the checksum is the same for the same settings", {
+  a <- sapfluxr:::settings_hash(list(x = 0.1, y = list(z = "a")))
+  expect_match(a, "^[0-9a-f]{8}$")
+  expect_identical(sapfluxr:::settings_hash(list(x = 0.1, y = list(z = "a"))), a)
+  expect_false(identical(sapfluxr:::settings_hash(list(x = 0.2, y = list(z = "a"))), a))
+  expect_identical(steps(sapflow(velocity = make_velocity()))$step, "sapflow")
+  expect_identical(sapflow(velocity = make_velocity())$history[[1]]$defaults,
+                   sapfluxr:::settings_hash(sapfluxr:::config_defaults()))
+})
+
+test_that("settings read during a step come from the object, not the package", {
+  # The short baseline window used by mean_3s.
+  traces <- data.frame(do = c(1, 1, 1, 2, 2, 2), di = 1, uo = 1, ui = 1)
+  three <- sapfluxr:::calculate_baseline(traces, 6, "mean_3s", sampling_interval = 1,
+                                         short_window_seconds = 3)
+  six <- sapfluxr:::calculate_baseline(traces, 6, "mean_3s", sampling_interval = 1,
+                                       short_window_seconds = 6)
+  expect_equal(three$do, 2)
+  expect_equal(six$do, 1.5)
+  hp <- data.frame(datetime = as.POSIXct("2024-10-03", tz = "UTC") + 0:1,
+                   pulse_id = 1L, do = 1, di = 1, uo = 1, ui = 1)
+  x <- sapflow(pulses = hp, config = list(baseline = list(short_window_seconds = 5)))
+  expect_equal(sapfluxr:::trace_settings(x)$short_window, 5)
+
+  # The Becker and Edwards coefficients.
+  wood <- load_wood_properties(system.file("extdata", "Sample_Wood_Config.yml",
+                                           package = "sapfluxr"))
+  vh <- make_velocity()
+  vh$prepulse_temp_c <- 20
+  default <- flux(calc_flux_density(sapflow(velocity = vh, wood = wood),
+                                    temperature = "static", temperature_c = 20), "density")
+  changed <- flux(calc_flux_density(
+    sapflow(velocity = vh, wood = wood,
+            config = list(becker_edwards = list(a0 = 0.5))),
+    temperature = "static", temperature_c = 20), "density")
+  expect_false(isTRUE(all.equal(changed$jv_cm3_cm2_hr, default$jv_cm3_cm2_hr)))
 })

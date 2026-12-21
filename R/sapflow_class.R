@@ -545,6 +545,8 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
                    args = list(probe = probe, wood = wood, site = site,
                                tree_id = tree_id, config = config),
                    inputs = inputs)
+  # The defaults the settings were resolved from, for check_settings().
+  x$history[[length(x$history)]]$defaults <- settings_hash(config_defaults())
   validate_sapflow(x)
 }
 

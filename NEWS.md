@@ -43,6 +43,24 @@ for scripts written against it. The table at the end of this entry maps every
   Bundled presets are written by name rather than as a path inside the R
   library, so scripts run on other computers. A YAML file of your own,
   loaded unchanged, is still written as its path.
+* **Scripts no longer depend on defaults.** `write_script()` writes every
+  setting each step recorded, including those equal to the function's
+  default, and pins the analysis settings: `write_script(x, file = )` also
+  writes them all to a settings file next to the script
+  (`<name>_settings.yaml`, or `settings_file =`), which the script reads with
+  `sapflow(config = )`; a printed script lists only the settings that differ
+  from the installed defaults. Every script starts with the new
+  `check_settings()`, which warns when the installed sapfluxr version, or its
+  default settings, differ from those the analysis was run with. Scripts
+  written by earlier builds of 1.0.0 have none of this: settings they leave
+  out follow the defaults installed when they are run, so they may not
+  reproduce the original results. For example, the HRM averaging default
+  changed from `ratio_of_means` to `mean_of_ratios` on 15 December 2026.
+* **Settings from the object.** The short baseline window
+  (`baseline.short_window_seconds`) and the Becker and Edwards coefficients
+  (`becker_edwards`) are now read from the analysis settings, so a project
+  YAML or `sapflow(config = )` changes them; they were read from the package
+  defaults.
 * **Re-running a step clears the steps after it.** A warning says which
   results were removed.
 * **Quality flags** have two columns: `quality_flag` is one of `"OK"`,

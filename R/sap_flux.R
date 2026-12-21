@@ -120,7 +120,8 @@ calc_flux_density <- function(x,
         call. = FALSE
       )
     }
-    z <- sap_flux_conversion_factor_at_temp(wood, temperature_c)
+    z <- sap_flux_conversion_factor_at_temp(wood, temperature_c,
+                                            config_value(x, "becker_edwards"))
     if (is.null(z) || length(z) != 1L || !is.numeric(z) || !is.finite(z)) {
       stop(
         "The sap flux conversion factor is not available: ",
@@ -139,7 +140,8 @@ calc_flux_density <- function(x,
     z <- if (nrow(vel) == 0L) {
       numeric(0)
     } else {
-      sap_flux_conversion_factor_at_temp(wood, vel$prepulse_temp_c)
+      sap_flux_conversion_factor_at_temp(wood, vel$prepulse_temp_c,
+                                         config_value(x, "becker_edwards"))
     }
   }
 
