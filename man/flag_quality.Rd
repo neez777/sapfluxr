@@ -63,10 +63,14 @@ rows that only carry a \code{WARNING}, such as \code{extreme_velocity}.
 standard deviations from the mean of the surrounding
 \code{2 * outlier_window + 1} values.
 \item \strong{rapid change} (\code{SUSPECT}, \code{rapid_change}): a change of more than
-\code{max_change} cm hr^-1^ per reading from the previous usable value. Where
+\code{max_change} cm hr^-1^ per reading from the last usable value. Where
 readings between the two are missing or already flagged, the change is
 spread over the readings it spans: across one missing reading, up to
-\code{2 * max_change} is allowed.
+\code{2 * max_change} is allowed. A reading flagged here is not used for the
+next comparison, so the reading after a lone spike is compared with the
+one before the spike. When a flagged reading is followed by one within
+\code{max_change} of it, the series has stepped to a new level: that
+reading is kept and the comparisons carry on from it.
 \item \strong{negative} (\code{SUSPECT}, \code{negative_velocity}), when \code{flag_negative}:
 reverse flow can be real, so these are marked for checking rather than
 removed.

@@ -10,9 +10,24 @@ test_that("flag_quality() flags the same rows as legacy", {
 
   legacy_outlier <- m$legacy$quality_flag == "DATA_OUTLIER"
   new_outlier <- grepl("outlier|rapid_change", m$new$flag_reason)
-  expect_identical(new_outlier, legacy_outlier)
   expect_true(all(m$new$quality_flag[new_outlier] == "SUSPECT"))
-  expect_identical(m$new$quality_flag == "OK", m$legacy$quality_flag == "OK")
+  # Everything flagged was flagged by 0.9.3 as well.
+  expect_false(any(new_outlier & !legacy_outlier))
+  expect_identical(m$new$quality_flag[!legacy_outlier] == "OK",
+                   m$legacy$quality_flag[!legacy_outlier] == "OK")
+
+  # 0.9.3 compared each reading with the one before it, even when that one
+  # had just been flagged, so it also flagged the reading after a spike. Only
+  # those readings are now left unflagged.
+  v <- velocity(x)
+  v <- v[order(v$method, v$sensor_position, v$datetime), ]
+  same_series <- c(FALSE, v$method[-1] == v$method[-nrow(v)] &
+                     v$sensor_position[-1] == v$sensor_position[-nrow(v)])
+  after_flag <- same_series & c(FALSE, grepl("outlier|rapid_change", v$flag_reason[-nrow(v)]))
+  key <- function(d) paste(d$datetime, d$method, d$sensor_position)
+  dropped <- m$new[legacy_outlier & !new_outlier, ]
+  expect_gt(nrow(dropped), 0)
+  expect_true(all(key(dropped) %in% key(v[after_flag, ])))
   expect_identical(steps(x)$step, c("sapflow", "calc_velocity", "flag_quality"))
 })
 
@@ -59,7 +74,11 @@ test_that("fill_gaps() interpolates the same values as legacy", {
   expect_true(all(m$new$quality_flag[interpolated] == "WARNING"))
   expect_true(all(grepl("interpolated", m$new$flag_reason[interpolated])))
 
-  large <- m$legacy$quality_flag == "LARGE_GAP" & !filled
+  # Readings 0.9.3 flagged only for following a spike are no longer flagged,
+  # so they are not part of a gap.
+  large <- m$legacy$quality_flag == "LARGE_GAP" & !filled &
+    grepl("outlier|rapid_change", m$new$flag_reason)
+  expect_true(any(large))
   expect_true(all(grepl("gap_too_long", m$new$flag_reason[large])))
 
   # The original values are untouched.
@@ -149,12 +168,36 @@ test_that("one suspect hourly reading is filled", {
   expect_match(v$flag_reason[11], "interpolated")
 })
 
+test_that("the reading after a spike is compared with the reading before it", {
+  d <- hourly_velocity(c(10, 10.5, 11, 40, 11.5, 12, 12.5))
+  v <- velocity(flag_quality(sapflow(velocity = d), max_change = 4,
+                             flag_negative = FALSE, check_position = FALSE))
+  expect_identical(v$flag_reason[4], "rapid_change")
+  expect_identical(v$quality_flag[c(5, 6)], c("OK", "OK"))
+  # One reading to fill, at the default gap length.
+  expect_equal(velocity(fill_gaps(flag_quality(sapflow(velocity = d), max_change = 4,
+                                               flag_negative = FALSE,
+                                               check_position = FALSE)))$vh_cm_hr[4], 11.25)
+
+  # A step to a new level flags only the reading where it happened.
+  d <- hourly_velocity(c(20, 20, 20, 5, 5.5, 5, 6, 5.5))
+  v <- velocity(flag_quality(sapflow(velocity = d), max_change = 4,
+                             flag_negative = FALSE, check_position = FALSE))
+  expect_identical(which(v$quality_flag != "OK"), 4L)
+
+  # A spike followed by a real drop: the drop is still too fast.
+  d <- hourly_velocity(c(12, 12.4, 50.9, 3.9, 4.3, 4.5))
+  v <- velocity(flag_quality(sapflow(velocity = d), max_change = 4,
+                             flag_negative = FALSE, check_position = FALSE))
+  expect_identical(which(v$quality_flag != "OK"), c(3L, 4L))
+})
+
 test_that("empty readings are filled only when missing_value is chosen", {
   vh <- hourly_velocity(c(rep(2, 10), NA, rep(4, 9)))
   vh$vh_raw_cm_hr[5] <- 40
   x <- flag_quality(sapflow(velocity = vh), check_position = FALSE)
 
-  # Rows 5 and 6 are flagged rapid_change: a gap of two.
+  # Row 5 is flagged rapid_change; row 6 is compared with row 4, so it passes.
   v <- velocity(fill_gaps(x, reasons = c("outlier", "rapid_change"), max_gap_readings = 2))
   expect_true(is.na(v$vh_cm_hr[11]))
   expect_false(grepl("interpolated|gap_too_long|flagged_neighbour", v$flag_reason[11]))

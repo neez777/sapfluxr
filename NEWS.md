@@ -322,6 +322,14 @@ for scripts written against it. The table at the end of this entry maps every
   twice the change. It used to be judged as one step, which flagged the
   reading after the gap and left the gap unfilled (`flagged_neighbour`). The
   check is now plain R; the C++ kernel is gone.
+* **Rapid changes after a spike.** `flag_quality()` compares each reading
+  with the last reading it has not flagged, as its help said. 0.9.3 compared
+  it with the reading just before, even one just flagged, so a lone spike
+  flagged the reading after it as well, and the gap of two was too long to
+  fill. A reading that fails but is close to the flagged one just before it
+  marks a step to a new level: it is kept, so one real step flags one
+  reading. On the 0.9.3 test data, the only readings no longer flagged are
+  ones that followed a spike.
 * **Choosing empty readings.** Rows with no velocity are filled only when
   `"missing_value"` is one of `fill_gaps(reasons = )`, as it is by default;
   0.9.3 always filled them. `"missing_pulse"` is read as `"missing_value"`.

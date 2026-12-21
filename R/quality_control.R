@@ -21,10 +21,14 @@
 #'   standard deviations from the mean of the surrounding
 #'   `2 * outlier_window + 1` values.
 #' * **rapid change** (`SUSPECT`, `rapid_change`): a change of more than
-#'   `max_change` cm hr^-1^ per reading from the previous usable value. Where
+#'   `max_change` cm hr^-1^ per reading from the last usable value. Where
 #'   readings between the two are missing or already flagged, the change is
 #'   spread over the readings it spans: across one missing reading, up to
-#'   `2 * max_change` is allowed.
+#'   `2 * max_change` is allowed. A reading flagged here is not used for the
+#'   next comparison, so the reading after a lone spike is compared with the
+#'   one before the spike. When a flagged reading is followed by one within
+#'   `max_change` of it, the series has stepped to a new level: that
+#'   reading is kept and the comparisons carry on from it.
 #' * **negative** (`SUSPECT`, `negative_velocity`), when `flag_negative`:
 #'   reverse flow can be real, so these are marked for checking rather than
 #'   removed.
@@ -117,20 +121,16 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   x <- flag(x, outlier, "SUSPECT", "outlier")
   ok <- ok & !outlier
 
-  # The change from the previous usable value, per reading interval: a gap
-  # of missing or flagged readings spreads the change over the readings it
+  # The change from the last usable value, per reading interval: a gap of
+  # missing or flagged readings spreads the change over the readings it
   # spans, as filling the gap would.
   rapid <- rep(FALSE, nrow(v))
   for (rows in groups) {
     interval <- typical_interval(as.numeric(v$datetime[rows]))
     rows <- rows[ok[rows] & !is.na(vh[rows])]
     if (length(rows) < 2) next
-    spans <- if (is.finite(interval)) {
-      pmax(1, round(diff(as.numeric(v$datetime[rows])) / interval))
-    } else {
-      1
-    }
-    hits <- which(abs(diff(vh[rows])) > max_change * spans) + 1L
+    hits <- rapid_change_hits(vh[rows], as.numeric(v$datetime[rows]), interval,
+                              max_change)
     rapid[rows[hits]] <- TRUE
   }
   x <- flag(x, rapid, "SUSPECT", "rapid_change")
@@ -155,6 +155,46 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
 
   x <- record_step(x, "flag_quality", args = args)
   validate_sapflow(x)
+}
+
+#' Readings that change too fast from the last accepted reading
+#'
+#' Walks the series in time order and compares each reading with the last
+#' reading accepted, allowing `max_change` for each reading interval between
+#' them. A reading that fails is flagged and left out of later comparisons,
+#' so the reading after a lone spike is compared with the reading before the
+#' spike, not with the spike. A reading that fails but is within
+#' `max_change` of the flagged reading just before it starts a new level:
+#' the series has stepped, so it is accepted and the comparisons carry on
+#' from it, and one real step flags only the reading where it happened.
+#'
+#' @param vh Velocities, in time order, none missing.
+#' @param t Times of `vh`, seconds.
+#' @param interval The usual time between readings, seconds; when not
+#'   finite, every pair of readings counts as one interval apart.
+#' @param max_change Largest change allowed per reading interval.
+#' @return Integer positions in `vh` of the readings flagged.
+#' @keywords internal
+#' @noRd
+rapid_change_hits <- function(vh, t, interval, max_change) {
+  n <- length(vh)
+  hit <- logical(n)
+  if (n < 2L) return(integer(0))
+  spans <- function(a, b) {
+    if (is.finite(interval)) max(1, round((t[b] - t[a]) / interval)) else 1
+  }
+  last <- 1L
+  for (j in 2:n) {
+    if (abs(vh[j] - vh[last]) <= max_change * spans(last, j)) {
+      last <- j
+    } else if (hit[j - 1L] &&
+               abs(vh[j] - vh[j - 1L]) <= max_change * spans(j - 1L, j)) {
+      last <- j
+    } else {
+      hit[j] <- TRUE
+    }
+  }
+  which(hit)
 }
 
 #' Readings far from the mean of their neighbours
