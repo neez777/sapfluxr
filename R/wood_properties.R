@@ -19,6 +19,10 @@
 #' @field derived_properties List of calculated properties (populated by calculate_wood_properties())
 #' @field yaml_source Path to source YAML file (if loaded from file)
 #' @field yaml_data Raw YAML data (if loaded from file)
+#' @field source_call The [load_wood_properties()] call that made the object
+#'   (preset name or file, `overrides` and `tree_overrides`), or `NULL` when
+#'   it was built in code. [write_script()] writes this call when the object
+#'   still holds the values it gives.
 #'
 #' @export
 WoodProperties <- R6::R6Class(
@@ -36,6 +40,7 @@ WoodProperties <- R6::R6Class(
     derived_properties = NULL,
     yaml_source = NULL,
     yaml_data = NULL,
+    source_call = NULL,
 
     #' @description
     #' Initialize a new WoodProperties object
@@ -666,6 +671,11 @@ load_wood_properties <- function(config_name = NULL,
 
   # Calculate moisture content, densities, the measured thermal diffusivity and
   # the Y and Z factors when the wood measurements allow it.
-  derive_wood(wood_config)
+  wood_config <- derive_wood(wood_config)
+  wood_config$source_call <- settings_load_call(
+    "load_wood_properties", "wood", config_name,
+    overrides = overrides, tree_overrides = tree_overrides
+  )
+  wood_config
 }
 

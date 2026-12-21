@@ -31,6 +31,18 @@ for scripts written against it. The table at the end of this entry maps every
   clock offset, drift correction and trimming applied before `sapflow()`.
   The Shiny app uses this to export its script, so the script and the
   analysis can no longer drift apart.
+* **Probe and wood objects in scripts.** `load_probe_config()` and
+  `load_wood_properties()` record the call that made the object
+  (`source_call`), and `write_script()` writes that call, so a probe loaded
+  with `custom_params` or wood loaded with `overrides` or `tree_overrides`
+  is rebuilt with the same values. Before, the script named only the file it
+  came from, and the rerun silently lost the changes. Each object is first
+  rebuilt from its call and compared with the one the analysis used: a
+  setting changed on the object afterwards (`probe$heat_pulse_duration <- 3`)
+  is written as `NULL` with a comment naming it, and `write_script()` warns.
+  Bundled presets are written by name rather than as a path inside the R
+  library, so scripts run on other computers. A YAML file of your own,
+  loaded unchanged, is still written as its path.
 * **Re-running a step clears the steps after it.** A warning says which
   results were removed.
 * **Quality flags** have two columns: `quality_flag` is one of `"OK"`,

@@ -96,6 +96,10 @@ get_hardcoded_probe_defaults <- function(config_name = "symmetrical") {
 #' @field required_parameters List of required parameters for each method
 #' @field yaml_source Path to source YAML file (if loaded from file)
 #' @field yaml_data Raw YAML data (if loaded from file)
+#' @field source_call The [load_probe_config()] call that made the object
+#'   (preset name or file, and `custom_params`), or `NULL` when it was built
+#'   in code. [write_script()] writes this call when the object still holds
+#'   the values it gives.
 #'
 #' @export
 ProbeConfiguration <- R6::R6Class(
@@ -113,6 +117,7 @@ ProbeConfiguration <- R6::R6Class(
     required_parameters = NULL,
     yaml_source = NULL,
     yaml_data = NULL,
+    source_call = NULL,
 
     #' @description
     #' Initialize a new ProbeConfiguration
@@ -439,7 +444,7 @@ load_probe_config <- function(config_name = NULL, custom_params = NULL) {
   priority_order <- if (!is.null(methods$priority_order)) methods$priority_order else
                     if (!is.null(methods$recommended)) methods$recommended else compatible_methods
 
-  ProbeConfiguration$new(
+  probe_config <- ProbeConfiguration$new(
     config_name = config_data$metadata$config_name,
     config_type = ifelse(x_upstream == x_downstream, "symmetric", "asymmetric"),
     heater_position = probe$heater_position,
@@ -453,5 +458,9 @@ load_probe_config <- function(config_name = NULL, custom_params = NULL) {
     yaml_source = yaml_source,
     yaml_data = config_data
   )
+  probe_config$source_call <- settings_load_call(
+    "load_probe_config", "probe", config_name, custom_params = custom_params
+  )
+  probe_config
 }
 

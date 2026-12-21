@@ -33,6 +33,11 @@ and method compatibility checking.
     \item{\code{yaml_source}}{Path to source YAML file (if loaded from file)}
 
     \item{\code{yaml_data}}{Raw YAML data (if loaded from file)}
+
+    \item{\code{source_call}}{The \code{\link[=load_probe_config]{load_probe_config()}} call that made the object
+(preset name or file, and \code{custom_params}), or \code{NULL} when it was built
+in code. \code{\link[=write_script]{write_script()}} writes this call when the object still holds
+the values it gives.}
   }
   \if{html}{\out{</div>}}
 }

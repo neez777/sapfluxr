@@ -28,6 +28,16 @@ their defaults are omitted, and steps that were undone by rerunning an
 earlier step do not appear. The Shiny app exports its scripts with this
 function too.
 }
+\details{
+Probe and wood objects are written as the \code{\link[=load_probe_config]{load_probe_config()}} or
+\code{\link[=load_wood_properties]{load_wood_properties()}} call that made them, with a bundled preset named
+rather than given as a path inside the R library, and a YAML file of your
+own written as its path. Before writing, each object is rebuilt from that
+call and compared with the one the analysis used. An object changed after
+loading (for example \code{probe$heat_pulse_duration <- 3}), or built in code,
+can't be rebuilt that way: the script then has \code{NULL} in its place with a
+comment saying why, and \code{write_script()} warns.
+}
 \examples{
 vh <- data.frame(
   datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:1 * 1800,

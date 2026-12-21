@@ -276,6 +276,15 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
 #' earlier step do not appear. The Shiny app exports its scripts with this
 #' function too.
 #'
+#' Probe and wood objects are written as the [load_probe_config()] or
+#' [load_wood_properties()] call that made them, with a bundled preset named
+#' rather than given as a path inside the R library, and a YAML file of your
+#' own written as its path. Before writing, each object is rebuilt from that
+#' call and compared with the one the analysis used. An object changed after
+#' loading (for example `probe$heat_pulse_duration <- 3`), or built in code,
+#' can't be rebuilt that way: the script then has `NULL` in its place with a
+#' comment saying why, and `write_script()` warns.
+#'
 #' @param x A `sapflow` object.
 #' @param file Optional path. When given, the script is written there.
 #' @return The script as a character vector of class `sapflow_script`
@@ -329,8 +338,8 @@ write_script <- function(x, file = NULL) {
   names(input_args) <- names(inputs)
   sapflow_args <- c(input_args, non_default_args("sapflow", creation$args))
   sapflow_call <- format_call("sapflow", sapflow_args, symbols = names(inputs))
-  lines <- c(lines, attr(sapflow_call, "notes"),
-             paste0("x <- ", strip_attributes(sapflow_call)))
+  notes <- attr(sapflow_call, "notes")
+  lines <- c(lines, notes, paste0("x <- ", strip_attributes(sapflow_call)))
 
   later <- history[-1]
   if (length(later) > 0) {
@@ -338,9 +347,15 @@ write_script <- function(x, file = NULL) {
       format_call(e$step, non_default_args(e$step, e$args))
     })
     calls <- vapply(formatted, strip_attributes, character(1))
-    notes <- unlist(lapply(formatted, attr, "notes"))
-    lines <- c(lines, notes, "x <- x |>",
+    step_notes <- unlist(lapply(formatted, attr, "notes"))
+    notes <- c(notes, step_notes)
+    lines <- c(lines, step_notes, "x <- x |>",
                paste0("  ", calls, c(rep(" |>", length(calls) - 1), "")))
+  }
+
+  if (length(notes) > 0) {
+    warning("The script can't rebuild everything the analysis used:\n",
+            paste(sub("^# ", "* ", notes), collapse = "\n"), call. = FALSE)
   }
 
   script <- structure(lines, class = "sapflow_script")
@@ -448,16 +463,7 @@ backtick_name <- function(name) {
 deparse_arg <- function(value) {
   if (is.null(value)) return("NULL")
 
-  if (inherits(value, "R6")) {
-    source <- tryCatch(value$yaml_source, error = function(e) NULL)
-    if (is.character(source) && length(source) == 1 && !is.na(source) &&
-        nzchar(source)) {
-      return(deparse_arg(source))
-    }
-    return(structure("NULL", note = paste0(
-      "the ", class(value)[1], " object was built in code, not read from a ",
-      "file; recreate it before running this script")))
-  }
+  if (inherits(value, "R6")) return(deparse_settings_object(value))
 
   if (inherits(value, "POSIXct")) {
     tz <- attr(value, "tzone")
@@ -491,6 +497,134 @@ deparse_arg <- function(value) {
 
   stop("Can't write a value of class '", class(value)[1], "' as R code.",
        call. = FALSE)
+}
+
+#' The call that loads a probe or wood object, for scripts
+#'
+#' A bundled preset is written by name, so the script does not depend on
+#' where the package is installed; anything else is written as given. `NULL`
+#' arguments are left out.
+#'
+#' @param loader `"load_probe_config"` or `"load_wood_properties"`.
+#' @param kind `"probe"` or `"wood"`, the preset type.
+#' @param config_name The name or path given to the loader (`NULL` already
+#'   replaced by the default preset).
+#' @param ... The loader's other arguments.
+#' @return A call.
+#' @keywords internal
+#' @noRd
+settings_load_call <- function(loader, kind, config_name, ...) {
+  args <- list(...)
+  args <- args[!vapply(args, is.null, logical(1))]
+  as.call(c(list(as.name(loader), preset_or_path(config_name, kind)), args))
+}
+
+#' A bundled preset's name, given its name or the path of its file
+#'
+#' @param config_name Name or path.
+#' @param kind `"probe"` or `"wood"`.
+#' @return The preset name when `config_name` is a bundled preset's file,
+#'   otherwise `config_name` unchanged.
+#' @keywords internal
+#' @noRd
+preset_or_path <- function(config_name, kind) {
+  if (!is.character(config_name) || length(config_name) != 1L ||
+      is.na(config_name) || !file.exists(config_name)) {
+    return(config_name)
+  }
+  presets <- list_presets(kind)
+  hit <- normalizePath(presets$file, winslash = "/", mustWork = FALSE) ==
+    normalizePath(config_name, winslash = "/", mustWork = FALSE)
+  if (any(hit)) presets$name[which(hit)[1]] else config_name
+}
+
+#' Write a probe or wood object as R code
+#'
+#' Rebuilds the object from the call that loaded it (or, for objects saved
+#' before calls were recorded, from its YAML file) and compares every setting.
+#' When they agree, writes that call; a user's own YAML file loaded with no
+#' changes is written as its path, as [sapflow()] reads a path the same way.
+#' When they disagree, or the object was built in code, writes `"NULL"` with
+#' a `note`, so the script never rebuilds different values without saying so.
+#'
+#' A preset name alone is never written for an object: [sapflow()] replaces a
+#' preset's heat pulse duration with the logger's, but not an object's, so
+#' the script writes the loader call to keep the object's duration.
+#'
+#' @param value A `ProbeConfiguration` or `WoodProperties` object (any other
+#'   R6 object gets a note).
+#' @return Single string of R code, with attribute `note` when it is `"NULL"`.
+#' @keywords internal
+#' @noRd
+deparse_settings_object <- function(value) {
+  class_name <- class(value)[1]
+  kind <- switch(class_name, ProbeConfiguration = "probe", WoodProperties = "wood", NULL)
+  loader <- switch(class_name, ProbeConfiguration = "load_probe_config",
+                   WoodProperties = "load_wood_properties", NULL)
+  cannot <- function(why) {
+    structure("NULL", note = paste0("the ", class_name, " object ", why,
+                                    "; recreate it before running this script"))
+  }
+  if (is.null(loader)) return(cannot("can't be written as code"))
+
+  call <- tryCatch(value$source_call, error = function(e) NULL)
+  if (is.null(call)) {
+    source <- tryCatch(value$yaml_source, error = function(e) NULL)
+    if (is.character(source) && length(source) == 1L && !is.na(source) &&
+        file.exists(source)) {
+      call <- as.call(list(as.name(loader), preset_or_path(source, kind)))
+    }
+  }
+  # Only a loader call with plain values is run here.
+  if (!is.call(call) || !identical(call[[1]], as.name(loader)) ||
+      any(vapply(as.list(call)[-1], is.language, logical(1)))) {
+    return(cannot("was built in code, not loaded from a file"))
+  }
+
+  code <- paste(deparse(call, width.cutoff = 500L), collapse = " ")
+  fresh <- tryCatch(suppressMessages(suppressWarnings(
+    eval(call, asNamespace("sapfluxr"))
+  )), error = function(e) e)
+  if (inherits(fresh, "error")) {
+    return(cannot(paste0("could not be rebuilt with ", code, " (",
+                         conditionMessage(fresh), ")")))
+  }
+  changed <- settings_differences(fresh, value)
+  if (length(changed) > 0) {
+    return(cannot(paste0("holds settings that ", code, " does not give (",
+                         paste(changed, collapse = ", "), ")")))
+  }
+
+  first <- if (length(call) >= 2L) call[[2]] else NULL
+  if (length(call) == 2L && is.character(first) &&
+      !first %in% list_presets(kind)$name) {
+    return(deparse_atomic(first))
+  }
+  code
+}
+
+#' Settings that differ between two probe or wood objects
+#'
+#' Compares every field except where the object came from (`yaml_source`,
+#' `source_call`); methods and calculated (active) fields are skipped.
+#'
+#' @param a,b R6 objects of the same class.
+#' @return Names of the fields that are not identical.
+#' @keywords internal
+#' @noRd
+settings_differences <- function(a, b) {
+  settings_fields <- function(obj) {
+    nms <- ls(obj)
+    keep <- vapply(nms, function(n) {
+      !bindingIsActive(n, obj) && !is.function(get(n, envir = obj))
+    }, logical(1))
+    setdiff(nms[keep], c("yaml_source", "source_call"))
+  }
+  fields <- union(settings_fields(a), settings_fields(b))
+  fields[!vapply(fields, function(n) {
+    identical(get0(n, envir = a, inherits = FALSE),
+              get0(n, envir = b, inherits = FALSE))
+  }, logical(1))]
 }
 
 #' Write an atomic vector as R code that recreates it exactly

@@ -32,6 +32,11 @@ tree measurements, and quality thresholds.
     \item{\code{yaml_source}}{Path to source YAML file (if loaded from file)}
 
     \item{\code{yaml_data}}{Raw YAML data (if loaded from file)}
+
+    \item{\code{source_call}}{The \code{\link[=load_wood_properties]{load_wood_properties()}} call that made the object
+(preset name or file, \code{overrides} and \code{tree_overrides}), or \code{NULL} when
+it was built in code. \code{\link[=write_script]{write_script()}} writes this call when the object
+still holds the values it gives.}
   }
   \if{html}{\out{</div>}}
 }
