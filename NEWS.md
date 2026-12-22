@@ -1,11 +1,8 @@
 # sapfluxr 1.0.0
 
-This release rebuilds sapfluxr around a single analysis object, and it is not
-backwards compatible. The maths is carried over: every pipeline stage was
-checked against the 0.9.3 results on the bundled example. The way you call the
-package has changed. Version 0.9.3 stays available (git tag `legacy-0.9.3`)
-for scripts written against it. The table at the end of this entry maps every
-0.9.3 function to its replacement.
+This release rebuilds sapfluxr around a single analysis object. The maths is
+carried over: every pipeline stage was checked against the 0.9.3 results on the
+bundled example.
 
 ## One object, one history
 
@@ -370,38 +367,6 @@ for scripts written against it. The table at the end of this entry maps every
   and the normalisation helpers), which expected a column nothing produced.
 * `apply_zero_flow_offset()`, superseded by the spacing-correction offset.
 * Interactive `readline()` prompts.
-
-## Old functions and their replacements
-
-| 0.9.3 | Now |
-|---|---|
-| `read_heat_pulse_data()` | `read_heat_pulse()` |
-| `read_vh_summary()`, `select_deployment()`, `summarise_deployments()` | `read_velocity()`, then `find_deployments()` and `select_deployment()` |
-| `read_weather_data()` | `read_weather()` |
-| `read_dendrometer_data()`, `read_soil_moisture_data()`, `select_series()`, `summarise_logger_series()` | `read_series(variable = , series = )` |
-| `subset_heat_pulse_data()` | `trim_to_days(from = , to = )` |
-| `calc_heat_pulse_velocity()`, `recalc_vh_with_k()` | `calc_velocity()` |
-| `flag_vh_quality()` | `flag_quality()` |
-| `filter_and_interpolate_vh()`, `preview_interpolation_changes()` | `fill_gaps()` (`dry_run = TRUE` to preview) |
-| `detect_changepoints()`, `find_dual_stable_periods()`, `detect_vpd_changepoints()`, `find_stable_vh_dates()`, `detect_stable_vpd_periods()` | `find_zero_flow(approach = )` |
-| `apply_spacing_correction()`, `apply_gradient_offset_correction()` | `correct_spacing(model = "segment" / "gradient")` |
-| `apply_wound_correction()`, `calc_wound_diameter()` | `correct_wound()` |
-| `compare_methods_segmented()`, `calibrate_method_to_primary()`, `transform_multiple_methods()`, `calibrate_multiple_methods()` | `calibrate_methods()` |
-| `apply_sdma_processing()`, `recalculate_peclet()` | `apply_sdma()` (Peclet from `correct_wound()`) |
-| `calc_sap_flux_density()` | `calc_flux_density()` |
-| `calc_sapwood_areas()`, `apply_sap_flux_integration()` | `integrate_flux()` |
-| `aggregate_daily_flux()` | `aggregate_flux()` |
-| `estimate_k_from_tmax()`, `plot_k_estimation_summary()` | `estimate_from_tmax()`, `plot()` |
-| `list_available_probe_configs()`, `list_available_wood_properties()` | `list_presets("probe")`, `list_presets("wood")` |
-| `create_custom_probe_config()`, `create_custom_wood_properties()` | `ProbeConfiguration$new()`, `WoodProperties$new()` |
-| `get_analysis_param()`, `set_analysis_param()`, `load_analysis_config()`, `reset_analysis_config()` | `sapflow(config = )` |
-| `plot_heat_pulse_trace()`, `plot_temperature_traces()` | `plot_pulse()` |
-| `plot_vh_timeseries()` | `plot_velocity()` |
-| `plot_zero_flow_periods()`, `plot_changepoints_interactive()` | `plot_zero_flow()` (interactive plots are in the app) |
-| `plot_correction_steps()`, `plot_spacing_correction_comparison()`, `plot_burgess_coefficients()` and other correction plots | `plot_corrections()` |
-| `plot_method_comparison()` | `plot_calibration()` |
-| `plot_sap_flux_timeseries()`, `plot_daily_timeseries()`, `plot_diurnal_pattern()` | `plot_flux()` |
-| `read_silo_data()`, `download_silo_weather()` | removed |
 
 # sapfluxr 0.9.3
 
