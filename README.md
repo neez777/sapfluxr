@@ -71,8 +71,6 @@ skip `calc_velocity()`.
 * [Reproducible scripts](vignettes/reproducible-scripts.Rmd): the processing
   record and `write_script()`.
 
-Moving from 0.9.3? `NEWS.md` maps every old function to its replacement.
-
 ## Installation
 
 ### Install sapfluxr
