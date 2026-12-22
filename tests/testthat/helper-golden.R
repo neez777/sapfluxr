@@ -60,6 +60,21 @@ golden_flagged <- local({
   }
 })
 
+# The same with legacy's rapid-change flags. flag_quality() no longer flags the
+# reading after a spike, which legacy did, so later stages have a few more
+# readings to work with. Tests of those stages against legacy start from
+# legacy's flags, so they test only their own step.
+golden_legacy_flagged <- function() {
+  x <- golden_flagged()
+  m <- match_legacy_rows(x$velocity, golden_stage("qc_flags"))
+  extra <- m$index[m$legacy$quality_flag == "DATA_OUTLIER" & m$new$quality_flag == "OK"]
+  rapid <- which(x$velocity$flag_reason == "rapid_change")[1]
+  for (col in c("quality_flag", "flag_reason")) {
+    x$velocity[[col]][extra] <- x$velocity[[col]][rapid]
+  }
+  x
+}
+
 # The example run through every step, to daily totals.
 golden_full <- local({
   cache <- NULL

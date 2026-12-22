@@ -232,7 +232,7 @@ test_that("rerunning flag_quality() undoes gap filling", {
   expect_warning(y <- flag_quality(x, max_change = 6), "fill_gaps")
   expect_false("vh_filled_cm_hr" %in% names(velocity(y)))
   expect_false(any(grepl("interpolated", velocity(y)$flag_reason)))
-  expect_true(any(grepl("flag_quality\\(max_change = 6\\)", write_script(y))))
+  expect_true(any(grepl("flag_quality\\(.*max_change = 6[,)]", write_script(y))))
 })
 
 test_that("a step across a removed reading is judged per reading, so the gap fills", {

@@ -2,7 +2,7 @@ golden_wounded <- local({
   cache <- NULL
   function() {
     if (is.null(cache)) {
-      base <- golden_flagged()
+      base <- golden_legacy_flagged()
       first_day <- as.Date(min(base$velocity$datetime), tz = "Australia/Perth")
       x <- find_zero_flow(base, approach = "manual", dates = first_day)
       x <- correct_spacing(x, model = "segment", math = "burgess")

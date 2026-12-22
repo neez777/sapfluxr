@@ -92,5 +92,5 @@ test_that("rerunning spacing correction undoes wound correction and Peclet", {
   expect_warning(y <- correct_spacing(x, model = "segment", math = "linear"),
                  "removed the results of: correct_wound.", fixed = TRUE)
   expect_false(any(c("vh_wound_cm_hr", "peclet", "wound_b") %in% names(velocity(y))))
-  expect_true(any(grepl("correct_wound\\(\\)", write_script(x))))
+  expect_true(any(grepl("correct_wound\\(math = \"linear\"\\)", write_script(x))))
 })

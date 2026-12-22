@@ -150,7 +150,7 @@ test_that("aggregation options and reruns behave", {
                  "removed the results of: aggregate_flux.", fixed = TRUE)
   expect_null(y$flux$daily)
   expect_false(is.null(y$flux$density))
-  expect_true(any(grepl('integrate_flux\\(method = "constant_velocity"\\)', write_script(y))))
+  expect_true(any(grepl('integrate_flux\\(method = "constant_velocity"[,)]', write_script(y))))
 
   outer_only <- integrate_flux(calc_flux_density(golden_through_sdma()), sensors = "outer")
   expect_true(all(flux(outer_only, "tree")$q_inner_cm3_hr == 0))
@@ -168,7 +168,7 @@ test_that("the whole pipeline runs end to end and its script reproduces it", {
       "integrate_flux", "aggregate_flux")
   )
   script <- write_script(x)
-  expect_true(any(grepl("aggregate_flux()", script, fixed = TRUE)))
+  expect_true(any(grepl("aggregate_flux(", script, fixed = TRUE)))
   expect_output(print(x), "Steps:")
 })
 
