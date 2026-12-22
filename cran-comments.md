@@ -7,15 +7,13 @@
   Hatton, Kluitenberg), method names (Savitzky-Golay, Peclet number), "et al.",
   "dendrometer" (an instrument that measures stem diameter), "pre" (from
   "pre-pulse") and "selectable". All are spelled correctly.
-* On win-builder the check of https://www.gnu.org/licenses/gpl-3.0 timed out
-  connecting to www.gnu.org. The link is valid and passed the local remote URL
-  check.
 
 ## Test environments
 
-* Windows 11 (local), R 4.6.2, Rtools 4.5: `R CMD check --as-cran` with the
-  CRAN incoming checks, including the remote ones.
-* win-builder, R-devel.
+* Windows 11 (local), R 4.6.2: `R CMD check --as-cran` with the CRAN incoming
+  checks, including the remote ones.
+* win-builder, R-release (R 4.6.2).
+* win-builder, R-devel (2026-12-21 r91136).
 
 ## Notes for the reviewer
 
