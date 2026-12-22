@@ -9,7 +9,9 @@ test_that("wound coefficient lookup tables are valid", {
  coef_5mm <- sapfluxr:::wound_coefficients_5mm
  expect_s3_class(coef_5mm, "data.frame")
  expect_true(all(c("wound_diameter_cm", "b", "c", "d", "B_linear", "r_squared") %in% names(coef_5mm)))
- expect_equal(nrow(coef_5mm), 14)
+ # The widths in Burgess et al. (2001) Table 1
+ widths <- c(0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.26, 0.28, 0.30)
+ expect_equal(coef_5mm$wound_diameter_cm, widths)
 
  # Check values are reasonable
  expect_true(all(coef_5mm$wound_diameter_cm >= 0.15 & coef_5mm$wound_diameter_cm <= 0.35))
@@ -19,7 +21,7 @@ test_that("wound coefficient lookup tables are valid", {
  # Check 6mm table
  coef_6mm <- sapfluxr:::wound_coefficients_6mm
  expect_s3_class(coef_6mm, "data.frame")
- expect_equal(nrow(coef_6mm), 14)
+ expect_equal(coef_6mm$wound_diameter_cm, widths)
 })
 
 test_that("get_wound_correction_coefficient returns correct values", {
@@ -35,6 +37,9 @@ test_that("get_wound_correction_coefficient returns correct values", {
  # Interpolation between table values
  B_interp <- sapfluxr:::get_wound_correction_coefficient(0.195, "5mm")
  expect_true(B_interp$B > 1.8568 && B_interp$B < 1.9216)  # Between 0.19 and 0.20
+
+ # 0.25 cm is not a published width: midway between 0.24 and 0.26
+ expect_equal(sapfluxr:::get_wound_correction_coefficient(0.25, "5mm")$B, (2.1825 + 2.3176) / 2)
 
  # Edge cases - should warn and return boundary values
  expect_warning(

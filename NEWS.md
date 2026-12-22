@@ -278,6 +278,12 @@ bundled example.
   squared and cubed the products (`(c * Vh)^2 + (d * Vh)^3`), which made those
   terms vanishingly small, so the correction was close to `b * Vh`. The
   default linear correction is unchanged.
+* **Published wound widths only.** The 5 and 6 mm wound tables had rows for
+  0.25, 0.27 and 0.29 cm that are not in Burgess et al. (2001). They are
+  removed, and `correct_wound()` interpolates between the published widths
+  there. Only wounds between 0.24 and 0.30 cm change: the default linear
+  correction by up to 0.5%, the polynomial one by up to 2% at velocities to
+  20 cm/hr and 5% at 40 cm/hr.
 * **Wound growth with some removal diameters missing.** When some
   reinstallations had a measured wound and others did not, 0.9.3 gave the
   installations without one no growth at all. They now grow at the last
