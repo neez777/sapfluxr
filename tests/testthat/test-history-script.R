@@ -83,6 +83,12 @@ test_that("undoing velocity calculation on raw data removes the velocities", {
   expect_null(y$integrity$vh_raw_signature)
 })
 
+# A script's lines but the one attaching the package, for tests run on the source.
+without_library <- function(script) {
+  lines <- unclass(script)
+  lines[lines != "library(sapfluxr)"]
+}
+
 test_that("write_script() rebuilds the sapflow call and the step chain", {
   vh <- make_velocity()
   attr(vh, "sapfluxr_call") <- quote(read_velocity("data/sfm1.csv", preset = "ict_sfm1"))
@@ -135,7 +141,7 @@ test_that("a written script reproduces the object", {
                site = list(latitude = -31.95, longitude = 115.86,
                            tz = "Australia/Perth"))
 
-  code <- setdiff(unclass(write_script(x)), "library(sapfluxr)")
+  code <- without_library(write_script(x))
   env <- new.env(parent = asNamespace("sapfluxr"))
   eval(parse(text = code), envir = env)
 
@@ -171,7 +177,7 @@ test_that("every recorded argument is written except NULL", {
 
 # Runs a written script and returns the object it builds.
 rerun_script <- function(x) {
-  code <- setdiff(unclass(write_script(x)), "library(sapfluxr)")
+  code <- without_library(write_script(x))
   env <- new.env(parent = asNamespace("sapfluxr"))
   suppressMessages(eval(parse(text = code), envir = env))
   env$x
@@ -198,7 +204,7 @@ test_that("a probe with custom settings is rebuilt with the same values", {
   x <- sapflow(pulses = pulses, probe = probe, wood = "generic_sw", tree_id = "demo") |>
     calc_velocity()
 
-  script <- unclass(write_script(x))
+  script <- one_line(write_script(x))
   expect_true(any(grepl(
     'probe = load_probe_config("symmetrical", custom_params = list(heat_pulse_duration = 2.68, upstream_distance = 6, downstream_distance = 6))',
     script, fixed = TRUE)))
@@ -223,7 +229,7 @@ test_that("wood with overrides and tree overrides is rebuilt with the same value
     calc_velocity() |>
     calc_flux_density()
 
-  script <- unclass(write_script(x))
+  script <- one_line(write_script(x))
   expect_true(any(grepl(paste0("wood = load_wood_properties(", deparse(wood_file),
                                ", overrides = list("), script, fixed = TRUE)))
   expect_true(any(grepl("tree_overrides = list(dbh = 45.2", script, fixed = TRUE)))
@@ -243,7 +249,7 @@ test_that("a setting changed on the object is noted, never written as the file",
   expect_warning(script <- unclass(write_script(x)), "can't rebuild everything")
   expect_true(any(grepl("^# sapflow\\(probe\\): .*\\(heat_pulse_duration\\)", script)))
   expect_true(any(grepl("^# sapflow\\(wood\\): .*\\(wood_constants\\)", script)))
-  expect_true(any(grepl("probe = NULL, wood = NULL", script, fixed = TRUE)))
+  expect_true(grepl("probe = NULL, wood = NULL", one_line(script), fixed = TRUE))
   expect_false(any(grepl("\\.yaml", script)))
 })
 
@@ -297,7 +303,7 @@ test_that("a probe or wood file of the user's own is written as its path", {
                wood = load_wood_properties(wood_file, tree_overrides = list(dbh = 30)))
   expect_true(any(grepl(paste0("wood = load_wood_properties(", deparse(wood_file),
                                ", tree_overrides = list(dbh = 30))"),
-                        write_script(x), fixed = TRUE)))
+                        one_line(write_script(x)), fixed = TRUE)))
 })
 
 test_that("hardcoded defaults are not written as a file path", {
@@ -335,7 +341,7 @@ test_that("a printed script lists only the settings that differ from the default
   script <- unclass(write_script(x))
   expect_true(any(grepl(
     'config = list(hrm = list(averaging = "ratio_of_means"), gap_filling = list(max_gap_readings = 2))',
-    script, fixed = TRUE)))
+    one_line(script), fixed = TRUE)))
   expect_true(any(grepl("^# config: the settings that differ", script)))
   expect_true(any(grepl('^check_settings\\(version = "[0-9.]+", defaults = "[0-9a-f]{8}"\\)$',
                         script)))
@@ -372,7 +378,7 @@ test_that("a script with a settings file reruns with the settings it was written
   withr::local_dir(dir)
   env <- new.env(parent = asNamespace("sapfluxr"))
   expect_warning(
-    eval(parse(text = setdiff(script, "library(sapfluxr)")), envir = env),
+    eval(parse(text = without_library(script)), envir = env),
     "default settings have changed.*taken from the installed defaults: hrm.new_setting"
   )
   # The pinned value is used, not the new default.
@@ -442,4 +448,127 @@ test_that("settings read during a step come from the object, not the package", {
             config = list(becker_edwards = list(a0 = 0.5))),
     temperature = "static", temperature_c = 20), "density")
   expect_false(isTRUE(all.equal(changed$jv_cm3_cm2_hr, default$jv_cm3_cm2_hr)))
+})
+
+# Settings used, changed settings and layout ----------------------------------
+
+test_that("a script shows the settings each step used", {
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path))
+  pulses <- saved_pulses(path)
+  x <- sapflow(pulses = pulses, probe = "symmetrical", wood = "generic_sw",
+               tree_id = "demo",
+               config = list(hrm = list(averaging = "ratio_of_means"),
+                             quality_calculation = list(max_change_cm_hr = 6))) |>
+    calc_velocity(methods = "HRM") |>
+    flag_quality()
+  script <- one_line(write_script(x))
+  expect_match(script, paste0(
+    'calc_velocity(methods = "HRM", baseline = "mean_30s", ',
+    'hrm_averaging = "ratio_of_means", hrm_timing = "pulse_end", smoothing = "none")'
+  ), fixed = TRUE)
+  expect_match(script, "outlier_window = 5, outlier_threshold = 3, max_change = 6",
+               fixed = TRUE)
+  # Only settings the step used: no smoothing window, no cross-sensor limit.
+  expect_no_match(script, "sg_window")
+  expect_no_match(script, "cross_sensor_threshold")
+
+  # steps() says the same, and the history keeps what was given.
+  expect_match(steps(x)$arguments[2], 'hrm_averaging = "ratio_of_means"', fixed = TRUE)
+  expect_null(x$history[[2]]$args$hrm_averaging)
+
+  y <- rerun_script(x)
+  expect_identical(velocity(y), velocity(x))
+})
+
+test_that("used_args() fills only the settings a step used", {
+  used <- function(x, step, args) {
+    sapfluxr:::used_args(x, list(step = step, args = args))
+  }
+  x <- make_sapflow()
+  spacing <- list(model = "segment", math = "burgess", measurement_time = NULL,
+                  segment_percentile = NULL)
+  expect_equal(used(x, "correct_spacing", spacing)$measurement_time, 80)
+  expect_equal(used(x, "correct_spacing", spacing)$segment_percentile, 0)
+  spacing$model <- "gradient"
+  spacing$math <- "linear"
+  expect_null(used(x, "correct_spacing", spacing)$measurement_time)
+  expect_null(used(x, "correct_spacing", spacing)$segment_percentile)
+
+  # Zero-flow criteria for the sources used, with the ones given kept.
+  zero <- list(approach = "stable", sources = c("velocity", "vpd"), penalty = NULL,
+               criteria = list(velocity = list(mean_max = 1)), min_n_points = NULL)
+  filled <- used(x, "find_zero_flow", zero)
+  expect_equal(filled$criteria, list(velocity = list(mean_max = 1, sd_max = 0.5),
+                                     vpd = list(mean_max = 0.2, sd_max = 0.1)))
+  expect_equal(filled$min_n_points, 4)
+  expect_null(filled$penalty)
+  # A limit taken away stays away.
+  zero$criteria <- list(velocity = list(sd_max = NULL))
+  expect_identical(used(x, "find_zero_flow", zero)$criteria, zero$criteria)
+
+  # A given threshold needs no regression.
+  cal <- list(threshold = NULL, regression = NULL, fit = NULL)
+  expect_identical(used(x, "calibrate_methods", cal)$regression, "segmented")
+  cal$threshold <- 10
+  expect_null(used(x, "calibrate_methods", cal)$regression)
+
+  # Velocities from a logger have no baseline.
+  expect_null(used(x, "calc_velocity", list(methods = "HRM", baseline = NULL))$baseline)
+
+  # The calibration windows of the methods fitted.
+  x$calibration <- list(fits = data.frame(sensor_position = c("outer", "inner"),
+                                          method = "MHR_SG"))
+  expect_identical(used(x, "calibrate_methods", list(window = NULL))$window,
+                   list(MHR_SG = c("0.3", "threshold")))
+  one <- used(x, "calibrate_methods",
+              list(window = list(outer_MHR_SG = c(0.1, 1))))$window
+  expect_identical(names(one), c("outer_MHR_SG", "MHR_SG"))
+  expect_identical(used(x, "calibrate_methods", list(window = c(0, 1)))$window, c(0, 1))
+})
+
+test_that("a saved script lists the settings changed from the defaults", {
+  dir <- withr::local_tempdir()
+  x <- sapflow(velocity = make_velocity(),
+               config = list(hrm = list(averaging = "ratio_of_means"),
+                             gap_filling = list(max_gap_readings = 2)))
+  script <- unclass(write_script(x, file = file.path(dir, "tree.R")))
+  expect_true(any(grepl("^# Settings changed from the defaults of sapfluxr", script)))
+  expect_true(paste0('#   hrm.averaging = "ratio_of_means"  ',
+                     '(default "mean_of_ratios")') %in% script)
+  expect_true("#   gap_filling.max_gap_readings = 2  (default 1)" %in% script)
+
+  script <- unclass(write_script(sapflow(velocity = make_velocity()),
+                                 file = file.path(dir, "tree.R")))
+  expect_true(any(grepl("^# Every setting in that file is the default of sapfluxr", script)))
+})
+
+test_that("long calls are wrapped without changing them", {
+  wrap <- sapfluxr:::wrap_call
+  same <- function(code, ...) {
+    lines <- wrap(code, ...)
+    expect_identical(parse(text = lines, keep.source = FALSE)[[1]],
+                     parse(text = code, keep.source = FALSE)[[1]])
+    lines
+  }
+  expect_identical(wrap("f(a = 1)"), "f(a = 1)")
+  expect_identical(wrap("f(a = 1)", indent = 2L), "  f(a = 1)")
+  expect_identical(
+    same('f(first = "one, (two", second = g(x = 1, y = "a \\" b"), third = 3)', width = 30L),
+    c("f(", '  first = "one, (two",', "  second = g(", "    x = 1,", '    y = "a \\" b"', "  ),",
+      "  third = 3", ")")
+  )
+  # Values in c() are packed, several to a line.
+  dates <- paste0("c(", paste0('"2024-11-', 10:29, '"', collapse = ", "), ")")
+  lines <- same(dates)
+  expect_true(all(nchar(lines) <= 90))
+  expect_lt(length(lines), 8)
+  same(paste0("tibble::tibble(`odd name` = c(1, 2), x = list(a = 'b)', d = NULL), ",
+              "note = \"\u00b0C, (a)\", other = NULL)"), width = 20L)
+  # Text that can't be wrapped is left alone.
+  long <- paste0('"', strrep("a = f(b, ", 20), '"')
+  expect_identical(wrap(long), long)
+  expect_identical(sapfluxr:::split_arguments(""), character(0))
+  expect_identical(sapfluxr:::split_arguments("a = 1, b = c(1, 2), '(,'"),
+                   c("a = 1", "b = c(1, 2)", "'(,'"))
 })

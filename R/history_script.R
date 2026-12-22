@@ -284,13 +284,15 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
 #' can't be rebuilt that way: the script then has `NULL` in its place with a
 #' comment saying why, and `write_script()` warns.
 #'
-#' Every setting a step recorded is written, including those equal to the
-#' function's defaults, so a later change of default can't change a rerun.
-#' The analysis settings (the package defaults merged with `sapflow(config = )`,
-#' as held in the object) are pinned too: with a settings file, all of them
-#' are written to it and the script reads it with `sapflow(config = )`;
-#' without one, the script lists only the settings that differ from the
-#' installed package defaults. The script starts with [check_settings()],
+#' Each step is written with the settings it used, whether they were given or
+#' came from the analysis settings, so the script shows what was done and a
+#' later change of default can't change a rerun. The analysis settings (the
+#' package defaults merged with `sapflow(config = )`, as held in the object)
+#' are pinned too, because some have no argument of their own: with a settings
+#' file, all of them are written to it, the script reads it with
+#' `sapflow(config = )`, and a comment lists those that differ from the
+#' installed package defaults; without one, the script gives only those that
+#' differ. The script starts with [check_settings()],
 #' which warns when the installed sapfluxr version or its default settings
 #' differ from those the analysis was run with.
 #'
@@ -336,7 +338,7 @@ write_script <- function(x, file = NULL, settings_file = NULL) {
     paste0("# Generated ", format(Sys.time(), "%Y-%m-%d %H:%M"),
            " from the object's processing history."),
     "library(sapfluxr)",
-    strip_attributes(format_call("check_settings", check_args)),
+    wrap_call(strip_attributes(format_call("check_settings", check_args))),
     ""
   )
 
@@ -344,13 +346,7 @@ write_script <- function(x, file = NULL, settings_file = NULL) {
   for (name in names(inputs)) {
     call <- inputs[[name]]
     if (is.language(call)) {
-      chain <- input_call_lines(call)
-      chain[1] <- paste0(name, " <- ", chain[1])
-      if (length(chain) > 1) {
-        chain <- c(paste0(chain[1], " |>"),
-                   paste0("  ", chain[-1], c(rep(" |>", length(chain) - 2), "")))
-      }
-      lines <- c(lines, chain)
+      lines <- c(lines, pipe_lines(input_call_lines(call), paste0(name, " <- ")))
     } else {
       lines <- c(lines, paste0("# ", name, " <- ...  (supply this data: it was not ",
                                "imported with a sapfluxr reader)"))
@@ -368,8 +364,12 @@ write_script <- function(x, file = NULL, settings_file = NULL) {
   } else if (!is.null(settings_file)) {
     yaml::write_yaml(x$config, settings_file)
     creation_args$config <- basename(settings_file)
-    config_line <- paste0("# The analysis settings are in ", basename(settings_file),
-                          ": run this script from the folder that holds it.")
+    config_line <- c(
+      paste0("# The analysis settings are in ", basename(settings_file),
+             ": run this script from the folder that holds it."),
+      "# A setting given in a step below is used instead of the one in that file.",
+      changed_settings_lines(x$config, config_defaults())
+    )
   } else {
     changes <- settings_changes(x$config, config_defaults())
     if (length(changes) > 0) {
@@ -381,18 +381,18 @@ write_script <- function(x, file = NULL, settings_file = NULL) {
   sapflow_args <- c(input_args, creation_args)
   sapflow_call <- format_call("sapflow", sapflow_args, symbols = names(inputs))
   notes <- attr(sapflow_call, "notes")
-  lines <- c(lines, config_line, notes, paste0("x <- ", strip_attributes(sapflow_call)))
+  lines <- c(lines, if (length(inputs) > 0) "", config_line, notes,
+             pipe_lines(strip_attributes(sapflow_call), "x <- "))
 
   later <- history[-1]
   if (length(later) > 0) {
     formatted <- lapply(later, function(e) {
-      format_call(e$step, recorded_args(e$args))
+      format_call(e$step, recorded_args(used_args(x, e)))
     })
     calls <- vapply(formatted, strip_attributes, character(1))
     step_notes <- unlist(lapply(formatted, attr, "notes"))
     notes <- c(notes, step_notes)
-    lines <- c(lines, step_notes, "x <- x |>",
-               paste0("  ", calls, c(rep(" |>", length(calls) - 1), "")))
+    lines <- c(lines, "", step_notes, pipe_lines(c("x", calls), "x <- "))
   }
 
   if (length(notes) > 0) {
@@ -432,6 +432,154 @@ recorded_args <- function(args) {
   args[!vapply(args, is.null, logical(1))]
 }
 
+#' A step's arguments, with the settings it used in place of `NULL`
+#'
+#' Steps record `NULL` for an argument left to the analysis settings. For
+#' reading, in a script or in [steps()], each is filled in from the object's
+#' settings, so the call says what the step did. Only arguments the step
+#' really used are filled: the smoothing window only when smoothing was on,
+#' the wind criteria only when wind was a source, and so on. A `NULL` that
+#' means something else (a diffusivity from the wood settings, a threshold
+#' found from the data) stays `NULL`.
+#'
+#' @param x A `sapflow` object.
+#' @param entry One entry of `x$history`.
+#' @return The entry's `args`, in the same order.
+#' @keywords internal
+#' @noRd
+used_args <- function(x, entry) {
+  args <- entry$args
+  if (length(args) == 0 || !is.list(x$config)) return(args)
+  used <- step_settings(x, entry$step, args)
+  for (name in names(used)) {
+    if (name %in% names(args) && is.null(args[[name]]) && !is.null(used[[name]])) {
+      args[[name]] <- used[[name]]
+    }
+  }
+  if (identical(entry$step, "find_zero_flow") && identical(args$approach, "stable") &&
+      "criteria" %in% names(args) && !holds_null(args$criteria)) {
+    # Criteria given for some sources or limits only are completed.
+    defaults <- setting(x, "zero_flow.criteria")[args$sources]
+    args$criteria <- utils::modifyList(defaults, args$criteria %||% list())
+  }
+  if (identical(entry$step, "calibrate_methods") && "window" %in% names(args)) {
+    args$window <- used_windows(x, args$window)
+  }
+  args
+}
+
+#' The settings a step reads for arguments left `NULL`
+#'
+#' @param x A `sapflow` object.
+#' @param step Step name.
+#' @param args The step's recorded arguments.
+#' @return Named list of values by argument name.
+#' @keywords internal
+#' @noRd
+step_settings <- function(x, step, args) {
+  paths <- switch(
+    step,
+    calc_velocity = if (!identical(x$capabilities$input_type, "velocity")) {
+      smoothing <- args$smoothing %||% setting(x, "smoothing.method")
+      c(baseline = "baseline.method",
+        if ("HRM" %in% args$methods) c(hrm_averaging = "hrm.averaging",
+                                       hrm_timing = "hrm.timing"),
+        smoothing = "smoothing.method",
+        if (identical(smoothing, "sg")) c(sg_window = "smoothing.sg_window_s",
+                                          sg_order = "smoothing.sg_order"))
+    },
+    flag_quality = c(
+      hard_max = "quality_calculation.hard_max_vh_cm_hr",
+      outlier_window = "quality_calculation.rolling_window_size",
+      outlier_threshold = "quality_calculation.rolling_outlier_threshold",
+      max_change = "quality_calculation.max_change_cm_hr",
+      if (isTRUE(args$cross_sensor)) {
+        c(cross_sensor_threshold = "quality_calculation.cross_sensor_threshold")
+      }),
+    fill_gaps = c(max_gap_readings = "gap_filling.max_gap_readings"),
+    find_zero_flow = switch(
+      args$approach %||% "",
+      stable = c(predawn_window = "predawn.window", predawn_mode = "predawn.mode",
+                 min_n_points = "zero_flow.min_n_points",
+                 min_segment_days = "zero_flow.min_segment_days"),
+      changepoint = c(min_segment_days = "zero_flow.min_segment_days",
+                      penalty = "zero_flow.changepoint_penalty"),
+      manual = c(predawn_window = "predawn.window", predawn_mode = "predawn.mode"),
+      cut_stem = c(settle_hours = "zero_flow.cut_stem_settle_hours")),
+    correct_spacing = c(
+      if (!identical(args$math, "linear")) {
+        c(measurement_time = "burgess.default_midpoint_time_s")
+      },
+      if (identical(args$model, "segment") && !identical(args$math, "tmax_geometry")) {
+        c(segment_percentile = "spacing.segment_percentile")
+      }),
+    calibrate_methods = c(
+      if (is.null(args$threshold)) c(regression = "calibration.regression"),
+      fit = "calibration.fit", min_points = "calibration.min_points"),
+    apply_sdma = c(threshold = "sdma.peclet_threshold")
+  )
+  lapply(paths, function(path) setting(x, path))
+}
+
+#' A setting as it reads best in a script
+#'
+#' YAML whole numbers are integers in R, which would be written as `5L`.
+#'
+#' @param x A `sapflow` object.
+#' @param path Dotted path of the setting.
+#' @return The value, or `NULL` when the object has no such setting.
+#' @keywords internal
+#' @noRd
+setting <- function(x, path) {
+  plain_numbers(config_value(x, path, default = NULL))
+}
+
+#' Integers as ordinary numbers, inside lists too
+#'
+#' @param value Any value.
+#' @return `value` with integer vectors made double.
+#' @keywords internal
+#' @noRd
+plain_numbers <- function(value) {
+  if (is.list(value) && !is.data.frame(value)) return(lapply(value, plain_numbers))
+  if (is.integer(value) && !is.factor(value)) storage.mode(value) <- "double"
+  value
+}
+
+#' Whether a list holds `NULL`, at any depth
+#'
+#' @param value Any value.
+#' @return `TRUE` when `value` is a list with a `NULL` in it.
+#' @keywords internal
+#' @noRd
+holds_null <- function(value) {
+  is.list(value) && any(vapply(value, function(v) is.null(v) || holds_null(v), logical(1)))
+}
+
+#' The calibration windows used, by method
+#'
+#' @param x A calibrated `sapflow` object.
+#' @param window The `window` argument given to [calibrate_methods()].
+#' @return `window`, with the configured window of each method it leaves out.
+#' @keywords internal
+#' @noRd
+used_windows <- function(x, window) {
+  fits <- x$calibration$fits
+  config <- setting(x, "calibration.window")
+  by_method <- is.null(window) || (is.list(window) && !is.null(names(window)))
+  if (is.null(fits) || is.null(config) || !by_method) return(window)
+
+  for (method in unique(fits$method)) {
+    pairs <- paste0(fits$sensor_position[fits$method == method], "_", method)
+    if (method %in% names(window) || all(pairs %in% names(window))) next
+    key <- intersect(c(method, sub("_SG$", "", method), "default"), names(config))[1]
+    if (is.na(key)) next
+    # c(0.3, "threshold") is text throughout, as the user would write it.
+    window[[method]] <- unlist(config[[key]], use.names = FALSE)
+  }
+  window
+}
+
 #' Settings that differ from the defaults
 #'
 #' @param settings Nested list of analysis settings.
@@ -454,6 +602,63 @@ settings_changes <- function(settings, defaults) {
     }
   }
   out
+}
+
+#' Comment lines naming the settings that differ from the defaults
+#'
+#' @param settings Nested list of analysis settings.
+#' @param defaults Nested list of default settings.
+#' @return Character vector: one line per changed setting with its default, or
+#'   a line saying there are none.
+#' @keywords internal
+#' @noRd
+changed_settings_lines <- function(settings, defaults) {
+  version <- paste("sapfluxr", utils::packageVersion("sapfluxr"))
+  flatten <- function(values, prefix = "") {
+    out <- list()
+    for (name in names(values)) {
+      value <- values[[name]]
+      if (is.list(value) && !is.null(names(value))) {
+        out <- c(out, flatten(value, paste0(prefix, name, ".")))
+      } else {
+        out[paste0(prefix, name)] <- list(value)
+      }
+    }
+    out
+  }
+  changed <- flatten(settings_changes(settings, defaults))
+  if (length(changed) == 0) {
+    return(paste0("# Every setting in that file is the default of ", version, "."))
+  }
+  one <- function(value) truncate_text(strip_attributes(deparse_arg(plain_numbers(value))), 60)
+  lines <- vapply(names(changed), function(path) {
+    default <- config_value(defaults, path, default = NULL)
+    paste0("#   ", path, " = ", one(changed[[path]]),
+           if (!is.null(default)) paste0("  (default ", one(default), ")"))
+  }, character(1))
+  c(paste0("# Settings changed from the defaults of ", version, ":"), unname(lines))
+}
+
+#' Lines of a pipe
+#'
+#' @param calls Character vector: the first value, then each step, each on one
+#'   line.
+#' @param assign Text put before the first, such as `"x <- "`.
+#' @return Character vector of lines, long calls wrapped.
+#' @keywords internal
+#' @noRd
+pipe_lines <- function(calls, assign) {
+  last <- length(calls)
+  blocks <- lapply(seq_along(calls), function(i) {
+    indent <- if (i == 1L) 0L else 2L
+    room <- (if (i == 1L) nchar(assign) else 0L) + (if (i < last) 3L else 0L)
+    block <- wrap_call(calls[i], indent = indent, room = room)
+    if (i < last) block[length(block)] <- paste0(block[length(block)], " |>")
+    block
+  })
+  lines <- unlist(blocks)
+  lines[1] <- paste0(assign, lines[1])
+  lines
 }
 
 #' Format one function call as a string
@@ -631,9 +836,9 @@ deparse_settings_object <- function(value) {
     return(cannot("was built in code, not loaded from a file"))
   }
 
-  code <- paste(deparse(call, width.cutoff = 500L), collapse = " ")
+  code <- loader_code(call)
   fresh <- tryCatch(suppressMessages(suppressWarnings(
-    eval(call, asNamespace("sapfluxr"))
+    eval(str2lang(code), asNamespace("sapfluxr"))
   )), error = function(e) e)
   if (inherits(fresh, "error")) {
     return(cannot(paste0("could not be rebuilt with ", code, " (",
@@ -651,6 +856,22 @@ deparse_settings_object <- function(value) {
     return(deparse_atomic(first))
   }
   code
+}
+
+#' A loader call as text that reads back exactly
+#'
+#' @param call A call to a loader with plain values.
+#' @return Single string.
+#' @keywords internal
+#' @noRd
+loader_code <- function(call) {
+  args <- vapply(as.list(call)[-1], function(v) strip_attributes(deparse_arg(v)),
+                 character(1))
+  named <- names(args)
+  if (!is.null(named)) {
+    args <- ifelse(nzchar(named), paste0(backtick_name(named), " = ", args), args)
+  }
+  paste0(as.character(call[[1]]), "(", paste(args, collapse = ", "), ")")
 }
 
 #' Settings that differ between two probe or wood objects

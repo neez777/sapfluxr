@@ -69,10 +69,15 @@ test_that("calc_velocity() records itself and can be rerun", {
   expect_identical(steps(y)$step, c("sapflow", "calc_velocity"))
   expect_identical(sort(unique(y$velocity$method)), c("HRM", "MHR"))
 
-  # The methods are written to the script, defaults included.
-  expect_true('  calc_velocity(methods = c("HRM", "MHR"))' %in% write_script(y))
+  # The methods are written to the script, defaults included, with the settings
+  # the step used.
+  expect_match(one_line(write_script(y)),
+               'calc_velocity(methods = c("HRM", "MHR"), baseline = "mean_30s", hrm_averaging',
+               fixed = TRUE)
   z <- suppressWarnings(calc_velocity(y, methods = "MHR", baseline = "mean_3s"))
-  expect_true('  calc_velocity(methods = "MHR", baseline = "mean_3s")' %in% write_script(z))
+  expect_match(one_line(write_script(z)),
+               'calc_velocity(methods = "MHR", baseline = "mean_3s", smoothing = "none")',
+               fixed = TRUE)
 })
 
 test_that("calc_velocity() checks its inputs", {

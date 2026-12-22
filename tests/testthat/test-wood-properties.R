@@ -63,11 +63,11 @@ test_that("load_wood_properties() respects tree_overrides", {
   wood <- load_wood_properties("eucalyptus",
                                tree_overrides = list(
                                  dbh = 45.2,
-                                 sapwood_depth = 3.5
+                                 sapwood_thickness = 3.5
                                ))
 
   expect_equal(wood$tree_measurements$dbh, 45.2)
-  expect_equal(wood$tree_measurements$sapwood_depth, 3.5)
+  expect_equal(wood$tree_measurements$sapwood_thickness, 3.5)
   # Unspecified measurements should still be NULL
   expect_null(wood$tree_measurements$bark_thickness_dbh)
   expect_null(wood$tree_measurements$bark_thickness_probe)
@@ -217,7 +217,7 @@ test_that("Tree measurements can be NULL (optional)", {
   # Tree measurements should exist as list but values should be NULL
   expect_type(wood$tree_measurements, "list")
   expect_null(wood$tree_measurements$dbh)
-  expect_null(wood$tree_measurements$sapwood_depth)
+  expect_null(wood$tree_measurements$sapwood_thickness)
   expect_null(wood$derived_properties$sapwood_area_cm2)
 })
 
@@ -649,4 +649,50 @@ test_that("calc_wound_diameter() follows the calendar, not the span of the times
   expect_lt(in_window[18], 0.34)
   # Over 18 days it changes by about 18/342 of the 1.0 mm total growth, not all of it
   expect_lt(diff(range(in_window)), 0.01)
+})
+
+test_that("overrides reach every section of a wood file", {
+  path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  wood <- load_wood_properties(path, overrides = list(
+    temperature = 18, species = "Banksia menziesii", latitude = -32.5,
+    final_diameter_mm = 2.9, max_velocity_cm_hr = 150, dbh = 40,
+    final_date = NULL, config_name = "Renamed"
+  ), tree_overrides = list(dbh = 41))
+  expect_equal(wood$wood_property$temperature, 18)
+  expect_identical(wood$wood_property$species, "Banksia menziesii")
+  expect_equal(wood$site_location$latitude, -32.5)
+  expect_equal(wood$wound_correction$final_diameter_mm, 2.9)
+  expect_null(wood$wound_correction$final_date)
+  expect_equal(wood$quality_thresholds$max_velocity_cm_hr, 150)
+  expect_identical(wood$config_name, "Renamed")
+  # tree_overrides come last; everything else is the file's.
+  expect_equal(wood$tree_measurements$dbh, 41)
+  expect_equal(wood$tree_measurements$sapwood_thickness, 2)
+})
+
+test_that("a changed wood measurement recalculates the derived properties", {
+  stored <- load_wood_properties("generic_sw")
+  denser <- load_wood_properties("generic_sw", overrides = list(density_dry_kg_m3 = 640))
+  expect_equal(denser$derived_properties$rho_dw_kg_m3, 640)
+  expect_false(isTRUE(all.equal(denser$derived_properties$sap_flux_conversion_factor,
+                                stored$derived_properties$sap_flux_conversion_factor)))
+  # The same densities give the stored values, which are rounded.
+  again <- load_wood_properties("generic_sw", overrides = list(density_dry_kg_m3 = 540))
+  expect_equal(again$derived_properties$sap_flux_conversion_factor,
+               stored$derived_properties$sap_flux_conversion_factor, tolerance = 1e-5)
+  # A tree measurement leaves them as they are.
+  tree <- load_wood_properties("generic_sw", overrides = list(dbh = 30))
+  expect_identical(tree$derived_properties$sap_flux_conversion_factor,
+                   stored$derived_properties$sap_flux_conversion_factor)
+})
+
+test_that("a name that isn't a wood setting is an error with a suggestion", {
+  expect_error(load_wood_properties(overrides = list(thermal_diffusivity = 0.003)),
+               "thermal_diffusivity. Did you mean thermal_diffusivity_default_cm2_s?",
+               fixed = TRUE)
+  expect_error(load_wood_properties(tree_overrides = list(sapwood_depth = 3)),
+               "sapwood_thickness")
+  expect_error(load_wood_properties(overrides = list(0.003)), "named list")
+  # Calculated values can't be set.
+  expect_error(load_wood_properties(overrides = list(mc_kg_kg = 0.8)), "Unknown setting")
 })

@@ -11,8 +11,10 @@ load_probe_config(config_name = NULL, custom_params = NULL)
 ("symmetrical", "asymmetrical") or path to custom YAML file.
 If NULL, uses default ("symmetrical").}
 
-\item{custom_params}{Named list of parameters to override from YAML.
-For example: \code{list(heat_pulse_duration = 3, upstream_distance = 6)}}
+\item{custom_params}{Named list of settings to change, by the name each has
+in the YAML file. For example
+\code{list(heat_pulse_duration = 3, upstream_distance = 6)} (distances in mm).
+\code{NULL} removes a setting. A name that isn't a probe setting is an error.}
 }
 \value{
 ProbeConfiguration R6 object with fields:
@@ -33,7 +35,7 @@ Built-in configurations include:
 \item{asymmetrical}{CHPM optimized (5mm upstream, 10mm downstream)}
 }
 
-Custom parameters can override any probe specification from the YAML file.
+\code{custom_params} can change any setting in the YAML file.
 The function automatically converts distances from mm to cm for calculations.
 }
 \examples{

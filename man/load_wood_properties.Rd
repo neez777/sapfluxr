@@ -16,11 +16,15 @@ load_wood_properties(
 If NULL, uses default ("generic_sw"). A name that is neither a preset
 nor an existing file is an error, as is a file that cannot be read.}
 
-\item{overrides}{Named list of wood property parameters to override from YAML.
-For example: list(thermal_diffusivity = 0.003, moisture_content = 35)}
+\item{overrides}{Named list of settings to change, by the name each has in
+the YAML file, from any section of it. For example
+\code{list(density_dry_kg_m3 = 610, temperature = 18, final_diameter_mm = 2.9)}.
+\code{NULL} removes a setting. A name that isn't a wood setting is an error.
+Changing a wood measurement or constant recalculates the derived
+properties, replacing any the file holds.}
 
-\item{tree_overrides}{Named list of tree measurement parameters to override.
-For example: list(dbh = 45.2, sapwood_thickness = 3.2)}
+\item{tree_overrides}{Named list of tree measurements to change, applied
+after \code{overrides}. For example \code{list(dbh = 45.2, sapwood_thickness = 3.2)}.}
 }
 \value{
 WoodProperties R6 object. When the wood measurements allow it (core
@@ -46,6 +50,10 @@ wood$tree_measurements$dbh
 # Your own YAML file, here the bundled example tree
 path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
 wood <- load_wood_properties(path)
+
+# The same file with a wound width measured later
+wood <- load_wood_properties(path, overrides = list(final_diameter_mm = 2.9))
+wood$wound_correction$final_diameter_mm
 
 }
 \concept{wood property functions}

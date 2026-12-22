@@ -44,13 +44,15 @@ loading (for example \code{probe$heat_pulse_duration <- 3}), or built in code,
 can't be rebuilt that way: the script then has \code{NULL} in its place with a
 comment saying why, and \code{write_script()} warns.
 
-Every setting a step recorded is written, including those equal to the
-function's defaults, so a later change of default can't change a rerun.
-The analysis settings (the package defaults merged with \code{sapflow(config = )},
-as held in the object) are pinned too: with a settings file, all of them
-are written to it and the script reads it with \code{sapflow(config = )};
-without one, the script lists only the settings that differ from the
-installed package defaults. The script starts with \code{\link[=check_settings]{check_settings()}},
+Each step is written with the settings it used, whether they were given or
+came from the analysis settings, so the script shows what was done and a
+later change of default can't change a rerun. The analysis settings (the
+package defaults merged with \code{sapflow(config = )}, as held in the object)
+are pinned too, because some have no argument of their own: with a settings
+file, all of them are written to it, the script reads it with
+\code{sapflow(config = )}, and a comment lists those that differ from the
+installed package defaults; without one, the script gives only those that
+differ. The script starts with \code{\link[=check_settings]{check_settings()}},
 which warns when the installed sapfluxr version or its default settings
 differ from those the analysis was run with.
 }

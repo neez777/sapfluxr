@@ -31,9 +31,12 @@ test_that("write_script writes the import, preparation and sapflow lines", {
 
   start <- grep("^velocity <- read_velocity\\(", script)
   expect_length(start, 1)
-  expect_match(script[start], "|>$")
-  expect_match(script[start + 1], "^  apply_clock_offset\\(utc_offset = 8, tz = \"Etc/GMT-8\"\\) \\|>$")
-  expect_match(script[start + 2], "^  trim_to_days\\(dates = as.Date\\(c\\(\"2028-07-15\", \"2028-07-16\"\\)\\)")
+  # The reader, then each preparation step, in one pipe.
+  expect_match(one_line(script[start:length(script)]), paste0(
+    "^velocity <- read_velocity\\([^)]*\\) \\|> ",
+    "apply_clock_offset\\(utc_offset = 8, tz = \"Etc/GMT-8\"\\) \\|> ",
+    "trim_to_days\\(dates = as.Date\\(c\\(\"2028-07-15\", \"2028-07-16\"\\)\\)"
+  ))
   expect_true(any(grepl("^weather <- read_weather\\(", script)))
 
   # the written script rebuilds the same object

@@ -346,3 +346,24 @@ test_that("ProbeConfiguration required_parameters work correctly", {
 
 # Integration Tests with YAML Loading ----
 
+
+test_that("custom_params reaches every probe setting", {
+  probe <- load_probe_config("symmetrical", custom_params = list(
+    upstream_distance = 7, downstream_distance = 8, needle_diameter = 1.5,
+    diameter = 1.6, inner_sensor = 10, compatible = c("HRM", "MHR"),
+    config_name = "Field probe"
+  ))
+  expect_equal(probe$probe_diameter, 1.6)
+  expect_identical(probe$compatible_methods, c("HRM", "MHR"))
+  expect_identical(probe$config_name, "Field probe")
+  expect_identical(probe$config_type, "asymmetric")
+  expect_equal(probe$required_parameters$x, 0.75)
+  # The sapwood areas and the wound correction read these.
+  expect_equal(probe$yaml_data$probe$inner_sensor, 10)
+  expect_equal(probe$yaml_data$probe$needle_diameter, 1.5)
+  expect_equal(probe$yaml_data$probe$upstream_distance, 7)
+  expect_equal(probe$yaml_data$probe$outer_sensor, 22.5)
+
+  expect_error(load_probe_config("symmetrical", custom_params = list(needle_spacing = 6)),
+               "Unknown setting(s) in `custom_params`: needle_spacing", fixed = TRUE)
+})

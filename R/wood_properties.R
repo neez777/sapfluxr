@@ -451,10 +451,14 @@ WoodProperties <- R6::R6Class(
 #'   ("generic_sw", "eucalyptus", "pine") or path to custom YAML file.
 #'   If NULL, uses default ("generic_sw"). A name that is neither a preset
 #'   nor an existing file is an error, as is a file that cannot be read.
-#' @param overrides Named list of wood property parameters to override from YAML.
-#'   For example: list(thermal_diffusivity = 0.003, moisture_content = 35)
-#' @param tree_overrides Named list of tree measurement parameters to override.
-#'   For example: list(dbh = 45.2, sapwood_thickness = 3.2)
+#' @param overrides Named list of settings to change, by the name each has in
+#'   the YAML file, from any section of it. For example
+#'   `list(density_dry_kg_m3 = 610, temperature = 18, final_diameter_mm = 2.9)`.
+#'   `NULL` removes a setting. A name that isn't a wood setting is an error.
+#'   Changing a wood measurement or constant recalculates the derived
+#'   properties, replacing any the file holds.
+#' @param tree_overrides Named list of tree measurements to change, applied
+#'   after `overrides`. For example `list(dbh = 45.2, sapwood_thickness = 3.2)`.
 #'
 #' @return WoodProperties R6 object. When the wood measurements allow it (core
 #'   weights and volume, or dry and fresh densities), `derived_properties` holds
@@ -474,6 +478,10 @@ WoodProperties <- R6::R6Class(
 #' # Your own YAML file, here the bundled example tree
 #' path <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
 #' wood <- load_wood_properties(path)
+#'
+#' # The same file with a wound width measured later
+#' wood <- load_wood_properties(path, overrides = list(final_diameter_mm = 2.9))
+#' wood$wound_correction$final_diameter_mm
 #'
 #' @family wood property functions
 #' @export
@@ -527,11 +535,35 @@ load_wood_properties <- function(config_name = NULL,
          call. = FALSE)
   }
 
+  if (!is.null(tree_overrides) && "bark_thickness" %in% names(tree_overrides) &&
+      !all(c("bark_thickness_dbh", "bark_thickness_probe") %in% names(tree_overrides))) {
+    stop(
+      "Legacy 'bark_thickness' key in tree_overrides. Use 'bark_thickness_dbh' and ",
+      "'bark_thickness_probe' instead."
+    )
+  }
+
+  # The changes asked for, by the section of the file they belong to. Each is
+  # applied once a section missing from the file has been given its defaults.
+  known <- wood_file_settings()
+  changes <- overrides_by_section(overrides, known, config_data, "overrides")
+  tree_changes <- overrides_by_section(tree_overrides, known["tree_measurements"],
+                                       config_data["tree_measurements"],
+                                       "tree_overrides")
+  with_changes <- function(values, section) {
+    if (is.null(changes[[section]])) return(values)
+    utils::modifyList(values, changes[[section]])
+  }
+
+  title <- with_changes(list(config_name = config_data$metadata$config_name),
+                        "metadata")$config_name
+
   # Extract site location
   site_loc <- config_data$site_location
   if (is.null(site_loc)) {
     site_loc <- list(latitude = NULL, longitude = NULL, timezone = NULL)
   }
+  site_loc <- with_changes(site_loc, "site_location")
 
   # Extract wood measurements
   wood_meas <- config_data$wood_measurements
@@ -543,6 +575,7 @@ load_wood_properties <- function(config_name = NULL,
       density_dry_kg_m3 = NULL
     )
   }
+  wood_meas <- with_changes(wood_meas, "wood_measurements")
 
   # Extract wood constants
   wood_const <- config_data$wood_constants
@@ -557,10 +590,7 @@ load_wood_properties <- function(config_name = NULL,
     )
   }
 
-  # Apply overrides to wood constants (if provided)
-  if (!is.null(overrides)) {
-    wood_const <- utils::modifyList(wood_const, overrides)
-  }
+  wood_const <- with_changes(wood_const, "wood_constants")
 
   # Extract wood property section
   wood_prop <- config_data$wood_property
@@ -572,6 +602,7 @@ load_wood_properties <- function(config_name = NULL,
       comments = NULL
     )
   }
+  wood_prop <- with_changes(wood_prop, "wood_property")
 
   # Extract tree measurements
   tree_meas <- config_data$tree_measurements
@@ -604,8 +635,9 @@ load_wood_properties <- function(config_name = NULL,
   }
 
   # Apply tree measurement overrides
-  if (!is.null(tree_overrides)) {
-    tree_meas <- utils::modifyList(tree_meas, tree_overrides)
+  tree_meas <- with_changes(tree_meas, "tree_measurements")
+  if (length(tree_changes) > 0) {
+    tree_meas <- utils::modifyList(tree_meas, tree_changes$tree_measurements)
   }
   # The sapwood area is calculated from the other measurements (derive_wood()),
   # so a value in an older YAML file is ignored.
@@ -622,6 +654,7 @@ load_wood_properties <- function(config_name = NULL,
       final_diameter_mm = NULL
     )
   }
+  wound_corr <- with_changes(wound_corr, "wound_correction")
 
   # Extract quality thresholds
   quality <- config_data$quality_thresholds
@@ -632,9 +665,15 @@ load_wood_properties <- function(config_name = NULL,
       temperature_range = c(-10, 60)
     )
   }
+  quality <- with_changes(quality, "quality_thresholds")
 
-  # Extract derived properties (if they exist in YAML)
+  # Extract derived properties (if they exist in YAML). Values worked out from
+  # measurements or constants that have since been changed no longer apply, so
+  # they are calculated again below.
   deriv_props <- config_data$derived_properties
+  if (any(c("wood_measurements", "wood_constants") %in% names(changes))) {
+    deriv_props <- NULL
+  }
   if (is.null(deriv_props)) {
     deriv_props <- list(
       mc_kg_kg = NULL,
@@ -656,7 +695,7 @@ load_wood_properties <- function(config_name = NULL,
 
   # Create WoodProperties object
   wood_config <- WoodProperties$new(
-    config_name = config_data$metadata$config_name,
+    config_name = title,
     site_location = site_loc,
     wood_measurements = wood_meas,
     wood_constants = wood_const,

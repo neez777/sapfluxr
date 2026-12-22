@@ -11,7 +11,8 @@ steps(x)
 }
 \value{
 A tibble with one row per step: \code{step}, \code{time} and \code{arguments}
-(a one-line summary of the settings given).
+(a one-line summary of the settings used, given or taken from the
+analysis settings).
 }
 \description{
 List the processing steps applied

@@ -208,7 +208,7 @@ test_that("correct_wound() takes a table of the user's own", {
   expect_identical(y$tree$wound$coefficients, "table")
   expect_identical(y$tree$wound$coefficients_source, "user-supplied table")
   expect_true(any(grepl("coefficients = tibble::tibble(wound_diameter_cm = c(0.35, 0.25, 0.3)",
-                        write_script(y), fixed = TRUE)))
+                        one_line(write_script(y)), fixed = TRUE)))
 
   own$spacing_mm <- 10
   own$needle_diameter_mm <- 1.3

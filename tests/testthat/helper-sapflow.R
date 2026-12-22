@@ -21,3 +21,9 @@ fake_step <- function(x, step, args = list()) {
   x <- sapfluxr:::record_step(x, step, args = args)
   x
 }
+
+# A script with its wrapped calls joined up, for matching whole calls.
+one_line <- function(script) {
+  text <- gsub("\n *", " ", paste(unclass(script), collapse = "\n"))
+  gsub(" )", ")", gsub("( ", "(", text, fixed = TRUE), fixed = TRUE)
+}

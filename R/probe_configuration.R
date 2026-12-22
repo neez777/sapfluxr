@@ -329,8 +329,10 @@ ProbeConfiguration <- R6::R6Class(
 #' @param config_name Character string specifying configuration name
 #'   ("symmetrical", "asymmetrical") or path to custom YAML file.
 #'   If NULL, uses default ("symmetrical").
-#' @param custom_params Named list of parameters to override from YAML.
-#'   For example: \code{list(heat_pulse_duration = 3, upstream_distance = 6)}
+#' @param custom_params Named list of settings to change, by the name each has
+#'   in the YAML file. For example
+#'   `list(heat_pulse_duration = 3, upstream_distance = 6)` (distances in mm).
+#'   `NULL` removes a setting. A name that isn't a probe setting is an error.
 #'
 #' @return ProbeConfiguration R6 object with fields:
 #'   \item{config_name}{Name of the configuration}
@@ -345,7 +347,7 @@ ProbeConfiguration <- R6::R6Class(
 #'   \item{asymmetrical}{CHPM optimized (5mm upstream, 10mm downstream)}
 #' }
 #'
-#' Custom parameters can override any probe specification from the YAML file.
+#' `custom_params` can change any setting in the YAML file.
 #' The function automatically converts distances from mm to cm for calculations.
 #'
 #' @examples
@@ -416,6 +418,14 @@ load_probe_config <- function(config_name = NULL, custom_params = NULL) {
     yaml_source <- "hardcoded_defaults"
   }
 
+  # Changed settings replace the file's, in the section they belong to.
+  changes <- overrides_by_section(custom_params, probe_file_settings(), config_data,
+                                  "custom_params")
+  for (section in names(changes)) {
+    config_data[[section]] <- utils::modifyList(config_data[[section]] %||% list(),
+                                                changes[[section]])
+  }
+
   probe <- config_data$probe
   x_upstream <- probe$upstream_distance / 10
   x_downstream <- probe$downstream_distance / 10
@@ -424,20 +434,6 @@ load_probe_config <- function(config_name = NULL, custom_params = NULL) {
                           upstream_outer = -x_upstream, downstream_outer = x_downstream)
 
   heat_pulse_duration <- if (!is.null(probe$heat_pulse_duration)) probe$heat_pulse_duration else 2
-
-  if (!is.null(custom_params)) {
-    if (!is.null(custom_params$heat_pulse_duration)) heat_pulse_duration <- custom_params$heat_pulse_duration
-    if (!is.null(custom_params$upstream_distance)) {
-      x_upstream <- custom_params$upstream_distance / 10
-      sensor_positions$upstream_inner <- -x_upstream
-      sensor_positions$upstream_outer <- -x_upstream
-    }
-    if (!is.null(custom_params$downstream_distance)) {
-      x_downstream <- custom_params$downstream_distance / 10
-      sensor_positions$downstream_inner <- x_downstream
-      sensor_positions$downstream_outer <- x_downstream
-    }
-  }
 
   methods <- config_data$methods
   compatible_methods <- if (!is.null(methods$compatible)) methods$compatible else c("HRM", "MHR", "DMA")

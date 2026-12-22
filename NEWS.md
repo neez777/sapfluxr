@@ -40,13 +40,27 @@ bundled example.
   Bundled presets are written by name rather than as a path inside the R
   library, so scripts run on other computers. A YAML file of your own,
   loaded unchanged, is still written as its path.
-* **Scripts no longer depend on defaults.** `write_script()` writes every
-  setting each step recorded, including those equal to the function's
-  default, and pins the analysis settings: `write_script(x, file = )` also
-  writes them all to a settings file next to the script
-  (`<name>_settings.yaml`, or `settings_file =`), which the script reads with
-  `sapflow(config = )`; a printed script lists only the settings that differ
-  from the installed defaults. Every script starts with the new
+* **Change any setting of a probe or wood file as it is loaded.**
+  `load_wood_properties(overrides = )` and `load_probe_config(custom_params = )`
+  take any setting by its name in the YAML file, such as
+  `overrides = list(density_dry_kg_m3 = 610, temperature = 18)`. Before,
+  `overrides` reached only the wood constants and `custom_params` only the
+  pulse duration and the two needle distances. A name that isn't a setting is
+  now an error that suggests the right one; it used to be ignored. Changing a
+  wood measurement or constant recalculates the derived properties, so a
+  bundled preset no longer keeps the sap flux conversion factor and thermal
+  diffusivity stored for its original densities.
+* **Scripts show what was done.** `write_script()` writes each step with the
+  settings it used, including those that came from the analysis settings
+  (`calc_velocity(methods = "HRM", baseline = "mean_30s", hrm_averaging =
+  "mean_of_ratios", ...)`), and lays long calls out one argument to a line.
+  `steps()` lists the same settings.
+* **Scripts no longer depend on defaults.** `write_script()` also pins the
+  analysis settings: `write_script(x, file = )` writes them all to a settings
+  file next to the script (`<name>_settings.yaml`, or `settings_file =`), which
+  the script reads with `sapflow(config = )`, with a comment listing those that
+  differ from the defaults; a printed script gives only the settings that
+  differ from the installed defaults. Every script starts with the new
   `check_settings()`, which warns when the installed sapfluxr version, or its
   default settings, differ from those the analysis was run with. Scripts
   written by earlier builds of 1.0.0 have none of this: settings they leave

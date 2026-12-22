@@ -889,7 +889,8 @@ flux <- function(x, level = c("tree", "density", "daily", "hourly")) {
 #'
 #' @param x A `sapflow` object.
 #' @return A tibble with one row per step: `step`, `time` and `arguments`
-#'   (a one-line summary of the settings given).
+#'   (a one-line summary of the settings used, given or taken from the
+#'   analysis settings).
 #' @seealso [write_script()]
 #' @export
 #'
@@ -910,7 +911,8 @@ steps <- function(x) {
   tibble::tibble(
     step = vapply(history, function(e) e$step, character(1)),
     time = do.call(c, lapply(history, function(e) e$time)),
-    arguments = vapply(history, function(e) summarise_args(e$args), character(1))
+    arguments = vapply(history, function(e) summarise_args(used_args(x, e)),
+                       character(1))
   )
 }
 

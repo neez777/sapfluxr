@@ -65,7 +65,7 @@ test_that("a manual threshold reproduces the legacy inner calibration", {
   # HRM rows are not calibrated.
   v <- velocity(x)
   expect_true(all(is.na(v$vh_cal_cm_hr[v$method == "HRM"])))
-  expect_true(any(grepl("threshold = c\\(outer_MHR = ", write_script(x))))
+  expect_true(any(grepl("threshold = c\\(outer_MHR = ", one_line(write_script(x)))))
 })
 
 test_that("sDMA picks HRM below Pe 1 and the calibrated secondary above", {
