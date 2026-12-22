@@ -194,8 +194,7 @@ read_heat_pulse_data <- function(file_path,
     n_measurements = nrow(result$measurements),
     chunk_size = chunk_size,
     r_version = R.version.string,
-    package_version = tryCatch(utils::packageVersion("sapFluxR"),
-                               error = function(e) "dev")
+    package_version = as.character(utils::packageVersion("sapfluxr"))
   )
   if (!is.null(device)) result$metadata$device <- device
 

@@ -279,6 +279,8 @@ test_that("read_heat_pulse_data generates correct metadata", {
 
   expect_equal(result$metadata$n_pulses, 3)
   expect_equal(result$metadata$n_measurements, 90)
+  expect_identical(result$metadata$package_version,
+                   as.character(utils::packageVersion("sapfluxr")))
   expect_equal(basename(result$metadata$file_path), basename(temp_file))
 })
 

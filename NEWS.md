@@ -359,6 +359,8 @@ for scripts written against it. The table at the end of this entry maps every
   that time. The placeholder rows also no longer add five empty columns
   (`battery_voltage`, `battery_current`, `temp_logger`, `sensor_1`,
   `sensor_2`) to the diagnostics. `example_heat_pulse` was rebuilt.
+* Imported heat pulse data record the sapfluxr version that read them
+  (`metadata$package_version`). It was always recorded as "dev".
 
 ## Removed
 

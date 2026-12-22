@@ -323,15 +323,10 @@ test_that("load_probe_config() handles both name and path inputs", {
 
   # Load by full path (construct path to built-in YAML)
   yaml_path <- system.file("configurations", "probe_symmetrical.yaml",
-                          package = "sapFluxR")
-
-  if (file.exists(yaml_path) && nchar(yaml_path) > 0) {
-    config2 <- load_probe_config(yaml_path)
-    expect_s3_class(config2, "ProbeConfiguration")
-    expect_equal(config1$config_name, config2$config_name)
-  } else {
-    skip("Package not installed, cannot test path-based loading")
-  }
+                          package = "sapfluxr", mustWork = TRUE)
+  config2 <- load_probe_config(yaml_path)
+  expect_s3_class(config2, "ProbeConfiguration")
+  expect_equal(config1$config_name, config2$config_name)
 })
 
 test_that("ProbeConfiguration required_parameters work correctly", {
