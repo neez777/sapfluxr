@@ -283,7 +283,9 @@ bundled example.
   removed, and `correct_wound()` interpolates between the published widths
   there. Only wounds between 0.24 and 0.30 cm change: the default linear
   correction by up to 0.5%, the polynomial one by up to 2% at velocities to
-  20 cm/hr and 5% at 40 cm/hr.
+  20 cm/hr and 5% at 40 cm/hr. Six *b* values in the 6 mm table, 0.0001 below
+  the paper's, are corrected; they change the polynomial correction by less
+  than 0.01%.
 * **Wound growth with some removal diameters missing.** When some
   reinstallations had a measured wound and others did not, 0.9.3 gave the
   installations without one no growth at all. They now grow at the last

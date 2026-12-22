@@ -22,6 +22,7 @@ test_that("wound coefficient lookup tables are valid", {
  coef_6mm <- sapfluxr:::wound_coefficients_6mm
  expect_s3_class(coef_6mm, "data.frame")
  expect_equal(coef_6mm$wound_diameter_cm, widths)
+ expect_equal(coef_6mm$b, c(1.6565, 1.7077, 1.7701, 1.8292, 1.8909, 1.9554, 2.0226, 2.0685, 2.1932, 2.3448, 2.4908))
 })
 
 test_that("get_wound_correction_coefficient returns correct values", {
