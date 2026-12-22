@@ -133,8 +133,7 @@ for scripts written against it. The table at the end of this entry maps every
 * **Outlier check in R.** `flag_quality()`'s rolling-mean outlier check is
   plain R, working on the whole series at once; the C++ kernel is gone. It
   sums each window in the same order the kernel did, so the same readings
-  are flagged. The only C++ left is the wound heat model behind
-  `model_wound_coefficients()`.
+  are flagged.
 * **Wood files that can't be found now stop.** `load_wood_properties()` (and
   `sapflow(wood = )`) stops when the name is neither a preset nor an existing
   file, saying where it looked and which presets exist, and when a file can't
@@ -197,18 +196,26 @@ for scripts written against it. The table at the end of this entry maps every
   in Peclet numbers. By default MHR is fitted from Pe 0.3 and the Tmax
   methods from Pe 0.7 to 1, where they respond to flow as HRM does; the
   windows are in the `calibration.window` settings.
-* `correct_wound()` has wound coefficients for needle spacings of 6.5 to
-  10 mm and needle diameters of 1.0 to 2.0 mm as well as the published 5 and
-  6 mm tables (Burgess et al. 2001). The new coefficients come from a
-  numerical model of the heat pulse in wounded sapwood, calibrated to
-  reproduce the published tables. They cover wounds from the needle diameter
-  (a wound no wider than the drilled hole) to 0.40 cm, and are interpolated
-  at the probe's spacing and needle diameter (`coefficients = ` and
+* `correct_wound()` has wound coefficients for needle spacings of 7.5 to 8 mm
+  and needle diameters of 1.0 to 2.0 mm as well as the published 5 and 6 mm
+  tables (Burgess et al. 2001). The new coefficients come from a numerical
+  model of the heat pulse in wounded sapwood, calibrated to reproduce the
+  published tables. They cover wounds from the needle diameter (a wound no
+  wider than the drilled hole) to 0.40 cm, and are interpolated at the
+  probe's spacing and needle diameter (`coefficients = ` and
   `needle_diameter = ` override them).
-* `model_wound_coefficients()` runs the same wound model for any symmetrical
-  probe, for spacings and needles outside those ranges, and returns a table
-  that `correct_wound(coefficients = )` accepts. `correct_wound()` points to
-  it when it has no coefficients for a probe.
+* **The wound model is now its own package,
+  [sapfluxrwound](https://github.com/neez777/sapfluxrwound)**, so sapfluxr has
+  no compiled code and installs without Rtools. `model_wound_coefficients()`
+  and the coefficients for other spacings from 6.5 to 10 mm, which earlier
+  builds of 1.0.0 had, moved there unchanged. For a probe sapfluxr doesn't
+  cover, sapfluxrwound saves a coefficient file that
+  `correct_wound(coefficients = "<file>.csv")` reads and checks against the
+  probe. `wound_coverage()` says whether a probe needs one, and gives the
+  commands. `read_wound_coefficients()` opens a file to look at.
+* `correct_wound()` warns when the published 5 and 6 mm tables, which are for
+  1.3 mm needles, are used with needles more than 0.2 mm thicker or thinner.
+  The results don't change.
 * `plot_figure()` draws figures common in sap flow papers: the mean diel
   course, a date by time-of-day fingerprint, seasonal sap flow with its
   drivers, night over day flow, hysteresis against VPD, the HRM window of one

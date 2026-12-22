@@ -19,9 +19,6 @@
 
 ## Notes for the reviewer
 
-* The package includes compiled C++ code (Rcpp) for one function,
-  `model_wound_coefficients()`, which solves a two-dimensional heat model.
-  Everything else is plain R.
 * The example data in `inst/extdata` are synthetic. The raw heat pulse example
   is stored gzipped, and `read_heat_pulse()` reads compressed files directly.
 * All vignettes are evaluated when the package is built; they run on the

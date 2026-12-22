@@ -22,9 +22,6 @@ Rplots.pdf
 # Build output
 /doc/
 /Meta/
-src/*.o
-src/*.so
-src/*.dll
 
 # Real field data and outputs derived from it: kept on disk for the local
 # legacy-comparison tests, never committed or shipped.

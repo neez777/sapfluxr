@@ -75,16 +75,6 @@ Moving from 0.9.3? `NEWS.md` maps every old function to its replacement.
 
 ## Installation
 
-### Prerequisites
-
-`sapfluxr` uses compiled C++ code (Rcpp). Before installing, make sure you have a working C++ toolchain:
-
-| Platform | Requirement |
-|---|---|
-| **Windows** | [Rtools](https://cran.r-project.org/bin/windows/Rtools/) — install the version matching your R version |
-| **macOS** | Xcode Command Line Tools: `xcode-select --install` |
-| **Linux** | `gcc` / `g++` — usually already present; install via your package manager if not |
-
 ### Install sapfluxr
 
 Once on CRAN:

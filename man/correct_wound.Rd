@@ -28,20 +28,21 @@ When \code{NULL} (the default), wound diameters are obtained from
 cm/hr). The polynomial's cubic term grows quickly at high velocities;
 \code{B} is the paper's linear approximation of it.}
 
-\item{coefficients}{Optional character string choosing the coefficients
-by needle spacing: \code{"5mm"} or \code{"6mm"} (published by Burgess et al.
-2001), or \code{"6.5mm"} to \code{"10mm"} in 0.5 mm steps (the package's numerical
-wound model; see Details). When \code{NULL} (the default), they are chosen
-from the probe needle spacing in \code{x}: the published table at 5 or 6 mm,
-otherwise the model at that spacing. For other probes, give a table made
-with \code{\link[=model_wound_coefficients]{model_wound_coefficients()}} (or any data frame with the columns
-\code{wound_diameter_cm}, \code{b}, \code{c}, \code{d} and \code{B_linear}).}
+\item{coefficients}{Optional wound coefficients. When \code{NULL} (the default),
+they are chosen from the probe's needle spacing: the published table at 5
+or 6 mm, the modelled coefficients from 7.5 to 8 mm, otherwise an error
+that says how to make them. Or give the path of a coefficient file made by
+sapfluxrwound (\code{"wound_7mm.csv"}), which is checked against the probe; a
+spacing to use whatever the probe's (\code{"5mm"}, \code{"6mm"}, \code{"7.5mm"} or
+\code{"8mm"}); or a data frame with the columns \code{wound_diameter_cm}, \code{b}, \code{c},
+\code{d} and \code{B_linear}.}
 
-\item{needle_diameter}{Optional needle diameter (mm) for the modelled
-coefficients. When \code{NULL} (the default), the probe configuration's
-needle diameter is used, or 1.3 mm when it has none. Diameters outside
-1.0 to 2.0 mm use the nearest end of that range, with a warning. Not used
-by the published 5 and 6 mm tables, which are for 1.3 mm needles.}
+\item{needle_diameter}{Optional needle diameter (mm). When \code{NULL} (the
+default), the probe configuration's needle diameter is used, or 1.3 mm
+when it has none. The modelled coefficients are interpolated to it;
+outside 1.0 to 2.0 mm the nearest end is used, with a warning. The
+published 5 and 6 mm tables are for 1.3 mm needles, and are used with a
+warning when the probe's are clearly different.}
 
 \item{reinstall_dates}{Optional times the probe was taken out and put in a
 fresh hole (\code{POSIXct}, or text such as \code{"2025-03-14 10:30"} in site
@@ -73,14 +74,15 @@ wound diameter (Swanson & Whitfield 1981, as tabulated by Burgess et al.
 }
 \details{
 Burgess et al. (2001) made their tables with a numerical model of a heat
-pulse in wounded sapwood. sapfluxr has its own version of that model: a
-band of zero sap flow along the probe line, stainless steel needles, and
-wood that conducts heat better along the grain than across it. It is
-calibrated so it reproduces both published tables, and it supplies
-coefficients for needle spacings of 6.5 to 10 mm and needle diameters of
-1.0 to 2.0 mm (2 s pulse). Between the modelled spacings and diameters the
-coefficients are interpolated. \code{x$tree$wound} records the table or model
-used (\code{coefficients_source}), the spacing and the needle diameter.
+pulse in wounded sapwood. The companion package
+\href{https://github.com/neez777/sapfluxrwound}{sapfluxrwound} has a version of
+that model, calibrated so it reproduces both published tables. sapfluxr
+includes its coefficients for needle spacings of 7.5 and 8 mm and needle
+diameters of 1.0 to 2.0 mm (2 s pulse), interpolated in between. For other
+symmetrical probes, sapfluxrwound saves a coefficient file to give as
+\code{coefficients}; \code{\link[=wound_coverage]{wound_coverage()}} says whether a probe needs one.
+\code{x$tree$wound} records the coefficients used (\code{coefficients},
+\code{coefficients_source}), the spacing and the needle diameter.
 
 The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 converted to cm/s) is calculated here from the reference-method velocity
@@ -128,5 +130,5 @@ velocity theory and practice. \emph{Journal of Experimental Botany} 32, 221-239.
 \doi{10.1093/jxb/32.1.221}
 }
 \seealso{
-\code{\link[=correct_spacing]{correct_spacing()}}, \code{\link[=model_wound_coefficients]{model_wound_coefficients()}}
+\code{\link[=correct_spacing]{correct_spacing()}}, \code{\link[=wound_coverage]{wound_coverage()}}, \code{\link[=read_wound_coefficients]{read_wound_coefficients()}}
 }

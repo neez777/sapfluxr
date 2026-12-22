@@ -75,7 +75,7 @@ test_that("wound settings come from the argument, the wood or an error", {
 
   expect_error(correct_wound(x, wound_diameter = -1), "positive number")
   expect_error(correct_wound(x, wound_diameter = 0.2, coefficients = "9.25mm"),
-               "one of \"5mm\", \"6mm\", \"6.5mm\"")
+               "one of \"5mm\", \"6mm\", \"7.5mm\"")
   expect_identical(y$tree$wound$coefficients_source, "Burgess et al. (2001)")
 
   wide <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",

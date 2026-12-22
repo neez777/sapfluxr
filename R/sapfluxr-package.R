@@ -3,8 +3,6 @@
 "_PACKAGE"
 
 ## usethis namespace: start
-#' @useDynLib sapfluxr, .registration = TRUE
-#' @importFrom Rcpp sourceCpp
 #' @importFrom R6 R6Class
 #' @importFrom stats approx coef lm median predict residuals sd setNames as.formula quantile fitted complete.cases runif cor ave
 #' @importFrom utils packageVersion head read.csv write.csv modifyList

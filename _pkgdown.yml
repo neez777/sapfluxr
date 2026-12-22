@@ -65,7 +65,8 @@ reference:
   - find_zero_flow
   - correct_spacing
   - correct_wound
-  - model_wound_coefficients
+  - wound_coverage
+  - read_wound_coefficients
   - calibrate_methods
   - apply_sdma
   - calc_flux_density

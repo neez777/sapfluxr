@@ -155,22 +155,23 @@ are chosen by the probe's needle spacing and needle diameter, or set with
 | Needle spacing | Source | Needles | Wounds (cm) |
 |---|---|---|---|
 | 5 and 6 mm (`"5mm"`, `"6mm"`) | Burgess et al. (2001) Table 1 | 1.3 mm | 0.17 to 0.30 |
-| 6.5 to 10 mm (`"6.5mm"` to `"10mm"`) | sapfluxr's wound model, 2 s pulse | 1.0 to 2.0 mm | the needle diameter to 0.40 |
+| 7.5 to 8 mm (`"7.5mm"`, `"8mm"`) | sapfluxrwound's model, 2 s pulse | 1.0 to 2.0 mm | the needle diameter to 0.40 |
 
-The modelled coefficients come from a grid of spacings (0.5 mm steps) and
-needle diameters (0.1 mm steps), and sapfluxr interpolates between them, so
-a 7.2 mm probe with 1.27 mm needles gets coefficients for exactly that. The
-needle diameter comes from the probe configuration (`needle_diameter`), or
-set it with `correct_wound(needle_diameter = )`. Thicker needles raise `B`
-slightly: about 4% from 1.0 to 2.0 mm at 6.5 mm spacing, and 1% at 10 mm.
+The modelled coefficients come from a grid of needle diameters (0.1 mm steps)
+at the two spacings, and sapfluxr interpolates between them, so a 7.7 mm probe
+with 1.27 mm needles gets coefficients for exactly that. The needle diameter
+comes from the probe configuration (`needle_diameter`), or set it with
+`correct_wound(needle_diameter = )`.
 The modelled coefficients start at a wound as wide as the drilled hole, so a
 wound given as the drill or needle size is covered; the published 5 and 6 mm
 tables start at 0.17 cm, as Burgess et al. published them.
 
 Burgess et al. made their tables with a numerical model of a heat pulse
-around a wound. sapfluxr's model is a version of it: a band of zero flow along
-the probe line, stainless steel needles, and wood that conducts heat 1.61
-times better along the grain than across it. That one setting was fitted so
+around a wound. The companion package
+[sapfluxrwound](https://github.com/neez777/sapfluxrwound) has a version of it:
+a band of zero flow along the probe line, stainless steel needles, and wood
+that conducts heat 1.61 times better along the grain than across it.
+That one setting was fitted so
 the model reproduces both published tables, to within about 2%. All the tables
 are for HRM over 60 to 100 s with k = 0.0025 cm^2/s, and they were made with
 the mean of the per-sample ratios from the start of the pulse (Burgess et al.
@@ -181,18 +182,20 @@ most about 0.7%, with a 3 s pulse). `x$tree$wound` records which
 coefficients were used (`coefficients_source`), with the spacing and needle
 diameter.
 
-**Other probes.** For a spacing or needle diameter outside these ranges,
-`model_wound_coefficients()` runs the same model for your probe and returns a
-table to give to `correct_wound()`. It is slow (about 12 s per model run on
-one core, 9 runs per wound width, so about 50 minutes for a full table on
-one core), so use `cores` and save the result:
+**Other probes.** `wound_coverage()` says whether sapfluxr has coefficients
+for a probe:
 
-```{r wound-own-model, eval = FALSE}
-own <- model_wound_coefficients(spacing = 12, needle_diameter = 2.4,
-                                pulse_duration = 3, cores = 8)
-write.csv(own, "wound_coefficients_12mm.csv", row.names = FALSE)
+```{r wound-coverage}
+vine <- wound_coverage(spacing = 7, needle_diameter = 1.3)
+vine$status
+cat(vine$code, sep = "\n")
+```
 
-x <- correct_wound(x, coefficients = own)
+Those commands install sapfluxrwound, make the coefficients and save them in a
+file. Give the file to `correct_wound()`, which checks it against the probe:
+
+```{r wound-own-file, eval = FALSE}
+x <- correct_wound(x, coefficients = "wound_7mm_needle_1.3mm.csv")
 ```
 
 **The wound width.** Give a fixed width in cm with `wound_diameter`, or let

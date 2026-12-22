@@ -13,14 +13,15 @@
 #' 2001 for 5 mm and 6 mm needle spacing).
 #'
 #' Burgess et al. (2001) made their tables with a numerical model of a heat
-#' pulse in wounded sapwood. sapfluxr has its own version of that model: a
-#' band of zero sap flow along the probe line, stainless steel needles, and
-#' wood that conducts heat better along the grain than across it. It is
-#' calibrated so it reproduces both published tables, and it supplies
-#' coefficients for needle spacings of 6.5 to 10 mm and needle diameters of
-#' 1.0 to 2.0 mm (2 s pulse). Between the modelled spacings and diameters the
-#' coefficients are interpolated. `x$tree$wound` records the table or model
-#' used (`coefficients_source`), the spacing and the needle diameter.
+#' pulse in wounded sapwood. The companion package
+#' [sapfluxrwound](https://github.com/neez777/sapfluxrwound) has a version of
+#' that model, calibrated so it reproduces both published tables. sapfluxr
+#' includes its coefficients for needle spacings of 7.5 and 8 mm and needle
+#' diameters of 1.0 to 2.0 mm (2 s pulse), interpolated in between. For other
+#' symmetrical probes, sapfluxrwound saves a coefficient file to give as
+#' `coefficients`; [wound_coverage()] says whether a probe needs one.
+#' `x$tree$wound` records the coefficients used (`coefficients`,
+#' `coefficients_source`), the spacing and the needle diameter.
 #'
 #' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 #' converted to cm/s) is calculated here from the reference-method velocity
@@ -41,19 +42,20 @@
 #'   (`b * vh + c * vh^2 + d * vh^3`, Burgess et al. 2001, Eq. 6, with `vh` in
 #'   cm/hr). The polynomial's cubic term grows quickly at high velocities;
 #'   `B` is the paper's linear approximation of it.
-#' @param coefficients Optional character string choosing the coefficients
-#'   by needle spacing: `"5mm"` or `"6mm"` (published by Burgess et al.
-#'   2001), or `"6.5mm"` to `"10mm"` in 0.5 mm steps (the package's numerical
-#'   wound model; see Details). When `NULL` (the default), they are chosen
-#'   from the probe needle spacing in `x`: the published table at 5 or 6 mm,
-#'   otherwise the model at that spacing. For other probes, give a table made
-#'   with [model_wound_coefficients()] (or any data frame with the columns
-#'   `wound_diameter_cm`, `b`, `c`, `d` and `B_linear`).
-#' @param needle_diameter Optional needle diameter (mm) for the modelled
-#'   coefficients. When `NULL` (the default), the probe configuration's
-#'   needle diameter is used, or 1.3 mm when it has none. Diameters outside
-#'   1.0 to 2.0 mm use the nearest end of that range, with a warning. Not used
-#'   by the published 5 and 6 mm tables, which are for 1.3 mm needles.
+#' @param coefficients Optional wound coefficients. When `NULL` (the default),
+#'   they are chosen from the probe's needle spacing: the published table at 5
+#'   or 6 mm, the modelled coefficients from 7.5 to 8 mm, otherwise an error
+#'   that says how to make them. Or give the path of a coefficient file made by
+#'   sapfluxrwound (`"wound_7mm.csv"`), which is checked against the probe; a
+#'   spacing to use whatever the probe's (`"5mm"`, `"6mm"`, `"7.5mm"` or
+#'   `"8mm"`); or a data frame with the columns `wound_diameter_cm`, `b`, `c`,
+#'   `d` and `B_linear`.
+#' @param needle_diameter Optional needle diameter (mm). When `NULL` (the
+#'   default), the probe configuration's needle diameter is used, or 1.3 mm
+#'   when it has none. The modelled coefficients are interpolated to it;
+#'   outside 1.0 to 2.0 mm the nearest end is used, with a warning. The
+#'   published 5 and 6 mm tables are for 1.3 mm needles, and are used with a
+#'   warning when the probe's are clearly different.
 #' @param reinstall_dates Optional times the probe was taken out and put in a
 #'   fresh hole (`POSIXct`, or text such as `"2025-03-14 10:30"` in site
 #'   standard time). The wound goes back to its starting size (drill bit plus
@@ -91,7 +93,7 @@
 #'   velocity theory and practice. *Journal of Experimental Botany* 32, 221-239.
 #'   \doi{10.1093/jxb/32.1.221}
 #'
-#' @seealso [correct_spacing()], [model_wound_coefficients()]
+#' @seealso [correct_spacing()], [wound_coverage()], [read_wound_coefficients()]
 #'
 #' @examples
 #' vh <- data.frame(
@@ -123,6 +125,10 @@ correct_wound <- function(x,
     stop("`needle_diameter` must be a single positive number (in mm).", call. = FALSE)
   }
   x <- begin_step(x, "correct_wound")
+  # The full path, so a script finds the file from any folder.
+  if (is_coefficient_file(coefficients)) {
+    coefficients <- normalizePath(coefficients, winslash = "/", mustWork = FALSE)
+  }
   args <- list(
     wound_diameter = wound_diameter,
     math = math,
@@ -152,7 +158,10 @@ correct_wound <- function(x,
                               reinstall_dates, reinstall_diameters)
 
   needle_mm <- needle_diameter %||% probe_needle_diameter(x$tree$probe) %||% 1.3
-  coefs <- wound_coefficients_for(diameter, vp$probe_spacing, needle_mm, coefficients)
+  coefs <- wound_coefficients_for(
+    diameter, vp$probe_spacing, needle_mm, coefficients,
+    tol = config_value(x, "wound_coefficients", default = wound_tolerances())
+  )
   if (math == "linear") {
     corrected <- coefs$B * ref_vh
     wound_b_val <- coefs$B

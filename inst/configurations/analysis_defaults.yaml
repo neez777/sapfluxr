@@ -35,21 +35,10 @@ hrm:
   timing: pulse_end             # pulse_end (ICT / Sap Flow Tool) or pulse_start
   averaging: mean_of_ratios     # mean_of_ratios (Burgess et al. 2001) or ratio_of_means (ICT / Sap Flow Tool)
 
-# Numerical wound model (Swanson & Whitfield 1981; Burgess et al. 2001), used
-# to derive wound coefficient tables for spacings with no published table.
-# anisotropy (axial / tangential wood conductivity) is calibrated so the model
-# reproduces the published 5 and 6 mm tables.
-wound_model:
-  diffusivity_cm2_s: 0.0025     # axial thermal diffusivity of the wood
-  wood_conductivity_x: 0.0076   # W cm-1 K-1, axial (Swanson & Whitfield 1981)
-  anisotropy: 1.61              # axial / tangential conductivity (calibrated, 2026-12-06)
-  needle_conductivity: 0.16     # W cm-1 K-1, stainless steel
-  needle_capacity: 4.0          # J cm-3 K-1, stainless steel
-  dx_cm: 0.01                   # axial grid step
-  dy_cm: 0.01                   # tangential grid step
-  dt_s: 0.1                     # time step
-  n_sigma: 5                    # domain half-width in diffusion lengths
-  fit_vc_cm_hr: [2, 5, 10, 15, 20, 25, 30, 35, 40]   # cm/hr; reproduces Burgess tables (fitted to about 45)
+# Matching wound coefficients to the probe (correct_wound, wound_coverage)
+wound_coefficients:
+  spacing_tolerance_mm: 0.05    # needle spacings this close count as the same
+  needle_tolerance_mm: 0.2      # needle diameters this close need no warning
 
 # Quality control  - computation thresholds (species-independent)
 # NOTE: species-specific physiological limits live in wood_*.yaml under quality_thresholds

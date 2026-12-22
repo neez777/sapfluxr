@@ -230,15 +230,14 @@ wound_coefficient_tables <- function() {
 
 #' Modelled wound coefficient grid
 #'
-#' Coefficients from the package's numerical wound model for needle spacings
-#' of 6.5 to 10 mm (0.5 mm steps) and needle diameters of 1.0 to 2.0 mm
+#' Coefficients from the sapfluxrwound package's numerical wound model for
+#' needle spacings of 7.5 and 8 mm and needle diameters of 1.0 to 2.0 mm
 #' (0.1 mm steps): stainless steel needles, a 2 s pulse, and wound widths from
-#' the needle diameter to 0.40 cm. Made by
-#' `data-raw/wound_coefficients_grid.R` and stored in
-#' `inst/extdata/wound_coefficients_grid.csv`.
+#' the needle diameter to 0.40 cm. Copied by `data-raw/wound_coefficients.R`
+#' to `inst/extdata/wound_coefficients_grid.csv`.
 #'
 #' @return Data frame with `spacing_mm`, `needle_diameter_mm`, `pulse_s`,
-#'   `wound_diameter_cm`, `b`, `c`, `d`, `B_linear` and `r_squared`.
+#'   `wound_diameter_cm`, `b`, `c`, `d`, `B_linear`, `r_squared` and `source`.
 #' @keywords internal
 #' @noRd
 wound_coefficient_grid <- function() {
@@ -370,120 +369,337 @@ modelled_wound_coefficients <- function(wound_diameter, spacing_mm, needle_mm) {
   out
 }
 
+#' Tolerances for matching coefficients to a probe
+#'
+#' @return List with `spacing_tolerance_mm` and `needle_tolerance_mm`.
+#' @keywords internal
+#' @noRd
+wound_tolerances <- function() get_analysis_param("wound_coefficients")
+
+#' Which wound coefficients a probe would use
+#'
+#' Tells you whether [correct_wound()] has coefficients for a needle spacing
+#' and needle diameter. sapfluxr has the published tables for 5 and 6 mm
+#' spacing (Burgess et al. 2001, 1.3 mm needles), and modelled coefficients
+#' for 7.5 to 8 mm spacing with 1.0 to 2.0 mm needles. For any other
+#' symmetrical probe, the companion package
+#' [sapfluxrwound](https://github.com/neez777/sapfluxrwound) makes a
+#' coefficient file, and `code` holds the commands to run.
+#'
+#' @param spacing Distance from the heater to each sensor needle, mm, or a
+#'   `sapflow` object, to check the probe spacing its velocities use.
+#' @param needle_diameter Needle diameter, mm. `NULL` takes the `sapflow`
+#'   object's probe's, or 1.3 mm.
+#'
+#' @return A list:
+#'   \describe{
+#'     \item{status}{`"covered"`; `"nearest needle"` when the spacing is
+#'       covered but only for needles of another diameter, which
+#'       [correct_wound()] uses with a warning; or `"not covered"`, when it
+#'       stops.}
+#'     \item{message}{What that means for this probe.}
+#'     \item{code}{R commands that make a coefficient file for the probe, or
+#'       `NULL` when it is covered.}
+#'   }
+#' @seealso [correct_wound()], [read_wound_coefficients()]
+#' @export
+#'
+#' @examples
+#' wound_coverage(5)$status
+#'
+#' vine <- wound_coverage(7, needle_diameter = 1.3)
+#' vine$message
+#' cat(vine$code, sep = "\n")
+wound_coverage <- function(spacing, needle_diameter = NULL) {
+  tol <- wound_tolerances()
+  if (inherits(spacing, "sapflow")) {
+    x <- spacing
+    tol <- config_value(x, "wound_coefficients", default = tol)
+    needle_diameter <- needle_diameter %||% probe_needle_diameter(x$tree$probe)
+    spacing_cm <- x$tree$velocity_parameters$probe_spacing %||%
+      x$tree$probe$required_parameters$x
+    if (is.null(spacing_cm)) {
+      stop("Probe spacing is unknown: supply `probe` to sapflow().", call. = FALSE)
+    }
+    spacing <- spacing_cm * 10
+  }
+  spacing <- positive_number(spacing, "spacing")
+  needle <- positive_number(needle_diameter %||% 1.3, "needle_diameter")
+  match <- match_wound_coefficients(spacing, needle, tol)
+  match[c("status", "message", "code")]
+}
+
+#' Match a probe geometry to the coefficients sapfluxr has
+#'
+#' @param spacing_mm,needle_mm Probe geometry, mm.
+#' @param tol Tolerances, as from `wound_tolerances()`.
+#' @return List with `status`, `message` and `code` (see [wound_coverage()]),
+#'   `table` (a published table's name, or `NULL`), and the `spacing_mm` and
+#'   `needle_mm` to read the coefficients at.
+#' @keywords internal
+#' @noRd
+match_wound_coefficients <- function(spacing_mm, needle_mm, tol = wound_tolerances()) {
+  code <- c(
+    'remotes::install_github("neez777/sapfluxrwound")',
+    sprintf("coefs <- sapfluxrwound::wound_coefficients(spacing = %s, needle_diameter = %s)",
+            format(round(spacing_mm, 2)), format(round(needle_mm, 2))),
+    sprintf('sapfluxrwound::save_wound_coefficients(coefs, "wound_%smm_needle_%smm.csv")',
+            format(round(spacing_mm, 2)), format(round(needle_mm, 2)))
+  )
+  sp <- paste(format(round(spacing_mm, 2)), "mm")
+  nd <- paste(format(round(needle_mm, 2)), "mm")
+  near <- function(a, b, by) abs(a - b) <= by + 1e-9
+  out <- function(status, message, table = NULL, spacing = spacing_mm, needle = needle_mm) {
+    list(status = status, message = message,
+         code = if (status == "covered") NULL else code,
+         table = table, spacing_mm = spacing, needle_mm = needle)
+  }
+
+  published <- wound_coefficient_tables()
+  at <- vapply(published, attr, numeric(1), "spacing_mm")
+  hit <- which(near(spacing_mm, at, tol$spacing_tolerance_mm))
+  if (length(hit) > 0L) {
+    name <- names(published)[hit[1]]
+    if (near(needle_mm, 1.3, tol$needle_tolerance_mm)) {
+      return(out("covered", sprintf(
+        "Needle spacing of %s uses the published coefficients (Burgess et al. 2001).", sp
+      ), table = name, needle = 1.3))
+    }
+    return(out("nearest needle", sprintf(
+      paste0("The published coefficients for %s needle spacing are for 1.3 mm needles, ",
+             "and these are %s. The sapfluxrwound package makes coefficients for them."),
+      sp, nd
+    ), table = name, needle = 1.3))
+  }
+
+  g <- wound_coefficient_grid()
+  spacings <- range(g$spacing_mm)
+  needles <- range(g$needle_diameter_mm)
+  if (spacing_mm < spacings[1] - tol$spacing_tolerance_mm - 1e-9 ||
+      spacing_mm > spacings[2] + tol$spacing_tolerance_mm + 1e-9) {
+    return(out("not covered", sprintf(
+      paste0("There are no wound coefficients for %s needle spacing: sapfluxr has them ",
+             "for 5, 6 and %g to %g mm. The sapfluxrwound package makes them for other ",
+             "symmetrical probes."),
+      sp, spacings[1], spacings[2]
+    )))
+  }
+  at_spacing <- min(max(spacing_mm, spacings[1]), spacings[2])
+  at_needle <- min(max(needle_mm, needles[1]), needles[2])
+  if (abs(at_needle - needle_mm) > 1e-9) {
+    return(out("nearest needle", sprintf(
+      paste0("The coefficients for %s needle spacing are for %.1f to %.1f mm needles, and ",
+             "these are %s, so those for %.1f mm are used. The sapfluxrwound package makes ",
+             "coefficients for them."),
+      sp, needles[1], needles[2], nd, at_needle
+    ), spacing = at_spacing, needle = at_needle))
+  }
+  out("covered", sprintf(
+    "Needle spacing of %s with %s needles uses modelled coefficients (sapfluxrwound).", sp, nd
+  ), spacing = at_spacing)
+}
+
 #' Wound coefficients for a probe geometry
 #'
 #' Chooses the published Burgess et al. (2001) table for 5 mm and 6 mm needle
 #' spacing, and the modelled grid, interpolated at the needle spacing and
-#' diameter, for 6.5 to 10 mm.
+#' diameter, for 7.5 to 8 mm.
 #'
 #' @param wound_diameter Wound widths, cm.
 #' @param spacing_cm Heater-to-sensor distance, cm.
-#' @param needle_mm Needle diameter, mm (used by the modelled coefficients).
+#' @param needle_mm Needle diameter, mm.
 #' @param coefficients `NULL` to choose from `spacing_cm`, a name from
-#'   wound_coefficient_choices() such as `"5mm"` or `"7.5mm"`, or a table
-#'   from model_wound_coefficients().
+#'   wound_coefficient_choices() such as `"5mm"` or `"7.5mm"`, the path of a
+#'   coefficient file, or a table.
+#' @param tol Tolerances, as from `wound_tolerances()`.
 #' @return List `b`, `c`, `d`, `B` and `info` (`coefficients`, `source`,
 #'   `spacing_mm`, `needle_diameter_mm`).
 #' @keywords internal
 #' @noRd
 wound_coefficients_for <- function(wound_diameter, spacing_cm, needle_mm,
-                                   coefficients = NULL) {
+                                   coefficients = NULL, tol = wound_tolerances()) {
   if (is.data.frame(coefficients)) {
-    return(own_wound_coefficients(wound_diameter, spacing_cm, coefficients))
+    return(own_wound_coefficients(wound_diameter, spacing_cm, needle_mm, coefficients,
+                                  tol = tol))
   }
-  published <- wound_coefficient_tables()
+  if (is_coefficient_file(coefficients)) {
+    return(own_wound_coefficients(wound_diameter, spacing_cm, needle_mm,
+                                  read_wound_coefficients(coefficients),
+                                  name = basename(coefficients), tol = tol))
+  }
   choices <- wound_coefficient_choices()
-  model_range <- range(wound_coefficient_grid()$spacing_mm)
   if (is.null(coefficients)) {
-    spacing_mm <- spacing_cm * 10
-    name <- paste0(round(spacing_mm, 1), "mm")
-    if (!name %in% names(published)) {
-      if (spacing_mm < model_range[1] - 0.05 || spacing_mm > model_range[2] + 0.05) {
-        stop(
-          "No wound coefficients for ", round(spacing_mm, 2), " mm needle spacing: ",
-          "the published tables cover 5 and 6 mm and the wound model ",
-          model_range[1], " to ", model_range[2], " mm. Give `coefficients` (\"",
-          choices[1], "\" to \"", choices[length(choices)], "\") to choose the nearest, ",
-          "or make coefficients for this probe with model_wound_coefficients(spacing = ",
-          round(spacing_mm, 2), ", needle_diameter = ", needle_mm, ").",
-          call. = FALSE
-        )
-      }
-      spacing_mm <- min(max(spacing_mm, model_range[1]), model_range[2])
-      name <- NULL
+    use <- match_wound_coefficients(spacing_cm * 10, needle_mm, tol)
+    how <- paste0("\n  ", paste(use$code, collapse = "\n  "),
+                  "\nthen give the file to correct_wound(coefficients = ).")
+    if (use$status == "not covered") {
+      stop(use$message, "\nTo use the nearest instead, give `coefficients` (one of ",
+           paste0("\"", choices, "\"", collapse = ", "), "). To make them, run:", how,
+           call. = FALSE)
+    }
+    if (use$status == "nearest needle") {
+      warning(use$message, " Run:", how, call. = FALSE)
     }
   } else {
     if (!is.character(coefficients) || length(coefficients) != 1L ||
         is.na(coefficients) || !(coefficients %in% choices)) {
-      stop("`coefficients` must be NULL, a table from model_wound_coefficients(), ",
-           "or one of ", paste0("\"", choices, "\"", collapse = ", "), ".", call. = FALSE)
+      stop("`coefficients` must be NULL, one of ",
+           paste0("\"", choices, "\"", collapse = ", "),
+           ", the path of a coefficient file (.csv) made by sapfluxrwound, or a table.",
+           call. = FALSE)
     }
-    name <- coefficients
     spacing_mm <- as.numeric(sub("mm$", "", coefficients))
+    if (coefficients %in% names(wound_coefficient_tables())) {
+      # A published table asked for by name is used as it is, for any needle.
+      use <- list(table = coefficients)
+    } else {
+      use <- match_wound_coefficients(spacing_mm, needle_mm, tol)
+      if (use$status == "nearest needle") warning(use$message, call. = FALSE)
+    }
   }
 
-  if (!is.null(name) && name %in% names(published)) {
-    out <- get_wound_correction_coefficient(wound_diameter, name)
-    out$info <- list(coefficients = name, source = attr(published[[name]], "source"),
-                     spacing_mm = attr(published[[name]], "spacing_mm"),
+  if (!is.null(use$table)) {
+    published <- wound_coefficient_tables()[[use$table]]
+    out <- get_wound_correction_coefficient(wound_diameter, use$table)
+    out$info <- list(coefficients = use$table, source = attr(published, "source"),
+                     spacing_mm = attr(published, "spacing_mm"),
                      needle_diameter_mm = 1.3)
     return(out)
   }
-
-  needles <- range(wound_coefficient_grid()$needle_diameter_mm)
-  if (needle_mm < needles[1] || needle_mm > needles[2]) {
-    used <- min(max(needle_mm, needles[1]), needles[2])
-    warning(sprintf(paste0("Needle diameter %g mm is outside the modelled %.1f to %.1f mm; ",
-                           "using the coefficients for %.1f mm. ",
-                           "model_wound_coefficients(spacing = %g, needle_diameter = %g) ",
-                           "makes coefficients for these needles."),
-                    needle_mm, needles[1], needles[2], used, round(spacing_mm, 2), needle_mm),
-            call. = FALSE)
-    needle_mm <- used
-  }
-  out <- modelled_wound_coefficients(wound_diameter, spacing_mm, needle_mm)
-  out$info <- list(coefficients = paste0(round(spacing_mm, 2), "mm"),
-                   source = "sapfluxr wound model",
-                   spacing_mm = spacing_mm, needle_diameter_mm = needle_mm)
+  out <- modelled_wound_coefficients(wound_diameter, use$spacing_mm, use$needle_mm)
+  out$info <- list(coefficients = paste0(round(use$spacing_mm, 2), "mm"),
+                   source = wound_coefficient_grid()$source[1],
+                   spacing_mm = use$spacing_mm, needle_diameter_mm = use$needle_mm)
   out
 }
 
-#' Coefficients from the user's own table
+#' Whether `coefficients` names a file rather than a built-in table
+#'
+#' @param coefficients The argument of [correct_wound()].
+#' @return `TRUE` or `FALSE`.
+#' @keywords internal
+#' @noRd
+is_coefficient_file <- function(coefficients) {
+  is.character(coefficients) && length(coefficients) == 1L && !is.na(coefficients) &&
+    !coefficients %in% wound_coefficient_choices() &&
+    (grepl("\\.csv$", coefficients, ignore.case = TRUE) || file.exists(coefficients))
+}
+
+#' Read a wound coefficient file
+#'
+#' Reads and checks a coefficient file saved by
+#' `sapfluxrwound::save_wound_coefficients()`. [correct_wound()] reads the
+#' file itself when given its path, so this is only needed to look at one.
+#'
+#' The file is a CSV text file with one row per wound width. It must have the
+#' columns `spacing_mm`, `needle_diameter_mm`, `wound_diameter_cm`, `b`, `c`,
+#' `d` and `B_linear`. Lines starting with `#` are comments. One file can hold
+#' coefficients for several probes.
+#'
+#' @param file Path of the file.
+#' @return A data frame.
+#' @seealso [correct_wound()], [wound_coverage()]
+#' @export
+#'
+#' @examples
+#' # A small file, as sapfluxrwound writes it
+#' file <- tempfile(fileext = ".csv")
+#' writeLines(c(
+#'   "# Wound correction coefficients for heat ratio method sap flow probes",
+#'   "spacing_mm,needle_diameter_mm,wound_diameter_cm,b,c,d,B_linear",
+#'   "12,2.4,0.24,1.92,-0.0011,0.00015,1.99",
+#'   "12,2.4,0.30,2.21,-0.0020,0.00027,2.31"
+#' ), file)
+#' read_wound_coefficients(file)
+read_wound_coefficients <- function(file) {
+  if (!is.character(file) || length(file) != 1L || is.na(file)) {
+    stop("`file` must be the path of a wound coefficient file.", call. = FALSE)
+  }
+  if (!file.exists(file)) {
+    stop("Can't find the wound coefficient file \"", file, "\".", call. = FALSE)
+  }
+  tbl <- tryCatch(
+    utils::read.csv(file, comment.char = "#", stringsAsFactors = FALSE),
+    error = function(e) NULL
+  )
+  cols <- c("spacing_mm", "needle_diameter_mm", "wound_diameter_cm", "b", "c", "d", "B_linear")
+  missing <- setdiff(cols, names(tbl))
+  if (length(missing) > 0L) {
+    stop("\"", basename(file), "\" is not a wound coefficient file: it has no ",
+         paste(missing, collapse = ", "), ". Make one with ",
+         "sapfluxrwound::save_wound_coefficients().", call. = FALSE)
+  }
+  ok <- vapply(tbl[cols], function(v) is.numeric(v) && all(is.finite(v)), logical(1))
+  if (!all(ok) || nrow(tbl) == 0L) {
+    stop("\"", basename(file), "\" has missing or unreadable numbers",
+         if (!all(ok)) paste0(" in ", paste(cols[!ok], collapse = ", ")), ".", call. = FALSE)
+  }
+  tbl
+}
+
+#' Coefficients from the user's own table or file
 #'
 #' @param wound_diameter Wound widths, cm.
 #' @param spacing_cm Probe needle spacing, cm.
+#' @param needle_mm Probe needle diameter, mm.
 #' @param tbl Data frame with `wound_diameter_cm`, `b`, `c`, `d` and
-#'   `B_linear`, such as one from model_wound_coefficients().
+#'   `B_linear`, and optionally `spacing_mm` and `needle_diameter_mm`. With
+#'   coefficients for several probes, the nearest to this one is used.
+#' @param name Name recorded for the coefficients.
+#' @param tol Tolerances, as from `wound_tolerances()`.
 #' @return List `b`, `c`, `d`, `B` and `info`.
 #' @keywords internal
 #' @noRd
-own_wound_coefficients <- function(wound_diameter, spacing_cm, tbl) {
+own_wound_coefficients <- function(wound_diameter, spacing_cm, needle_mm, tbl,
+                                   name = "table", tol = wound_tolerances()) {
+  what <- if (name == "table") "The `coefficients` table" else paste0("\"", name, "\"")
   cols <- c("wound_diameter_cm", "b", "c", "d", "B_linear")
   missing <- setdiff(cols, names(tbl))
   if (length(missing) > 0L) {
-    stop("The `coefficients` table needs the columns ", paste(cols, collapse = ", "),
-         " (as made by model_wound_coefficients()); it has no ",
+    stop(what, " needs the columns ", paste(cols, collapse = ", "),
+         " (as made by sapfluxrwound::wound_coefficients()); it has no ",
          paste(missing, collapse = ", "), ".", call. = FALSE)
   }
+  tbl <- as.data.frame(tbl)
+
+  spacing_mm <- spacing_cm * 10
+  geometry <- c("spacing_mm", "needle_diameter_mm")
+  found <- list(spacing_mm = NA_real_, needle_diameter_mm = NA_real_)
+  if (all(geometry %in% names(tbl))) {
+    probes <- unique(tbl[geometry])
+    nearest <- order(round(abs(probes$spacing_mm - spacing_mm), 6),
+                     abs(probes$needle_diameter_mm - needle_mm))[1]
+    found <- as.list(probes[nearest, ])
+    tbl <- tbl[tbl$spacing_mm == found$spacing_mm &
+                 tbl$needle_diameter_mm == found$needle_diameter_mm, , drop = FALSE]
+    if (abs(found$spacing_mm - spacing_mm) > tol$spacing_tolerance_mm + 1e-9) {
+      warning(sprintf("%s is for %g mm needle spacing, but the probe spacing is %g mm.",
+                      what, found$spacing_mm, round(spacing_mm, 2)), call. = FALSE)
+    }
+    if (abs(found$needle_diameter_mm - needle_mm) > tol$needle_tolerance_mm + 1e-9) {
+      warning(sprintf("%s is for %g mm needles, but the probe's are %g mm.",
+                      what, found$needle_diameter_mm, round(needle_mm, 2)), call. = FALSE)
+    }
+  }
+
   ok <- vapply(tbl[cols], function(v) is.numeric(v) && !anyNA(v) && all(is.finite(v)),
                logical(1))
   if (!all(ok) || nrow(tbl) < 2L || anyDuplicated(tbl$wound_diameter_cm) > 0L) {
-    stop("The `coefficients` table needs at least two rows of numbers, one per ",
-         "wound width.", call. = FALSE)
+    stop(what, " needs at least two rows of numbers for a probe, one per wound width.",
+         call. = FALSE)
   }
-  spacing_mm <- attr(tbl, "spacing_mm")
-  if (!is.null(spacing_mm) && abs(spacing_mm - spacing_cm * 10) > 0.05) {
-    warning(sprintf("These coefficients were modelled for %g mm needle spacing, but the probe spacing is %g mm.",
-                    spacing_mm, round(spacing_cm * 10, 2)), call. = FALSE)
-  }
-  plain <- as.data.frame(tbl)[order(tbl$wound_diameter_cm), cols]
+  plain <- tbl[order(tbl$wound_diameter_cm), cols]
   out <- table_coefficients(plain, wound_diameter)
   warn_wound_range(attr(out, "below"), attr(out, "above"),
                    min(plain$wound_diameter_cm), max(plain$wound_diameter_cm))
   attributes(out) <- list(names = names(out))
-  out$info <- list(coefficients = "table",
-                   source = attr(tbl, "source") %||% "user-supplied table",
-                   spacing_mm = spacing_mm %||% NA_real_,
-                   needle_diameter_mm = attr(tbl, "needle_diameter_mm") %||% NA_real_)
+  out$info <- list(coefficients = name,
+                   source = if (is.character(tbl$source)) {
+                     paste(unique(tbl$source), collapse = ", ")
+                   } else {
+                     "user-supplied table"
+                   },
+                   spacing_mm = found$spacing_mm,
+                   needle_diameter_mm = found$needle_diameter_mm)
   out
 }
