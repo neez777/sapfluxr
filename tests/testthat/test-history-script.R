@@ -13,7 +13,9 @@ test_that("begin_step() reports unmet prerequisites", {
   x <- make_sapflow()
   expect_error(sapfluxr:::begin_step(x, "correct_spacing"), "find_zero_flow")
   expect_error(sapfluxr:::begin_step(x, "calibrate_methods"), "two velocity methods")
-  expect_error(sapfluxr:::begin_step(x, "calc_flux_density"), "wood properties")
+  expect_error(sapfluxr:::begin_step(x, "calc_flux_density"), "tree settings are not set")
+  x$tree$settings <- load_tree(list(tree = list(dbh_cm = 40)))
+  expect_error(sapfluxr:::begin_step(x, "calc_flux_density"), "no complete wood sample")
   expect_error(sapfluxr:::begin_step(x, "no_such_step"), "Unknown step")
   expect_silent(sapfluxr:::begin_step(x, "find_zero_flow"))
 })
@@ -167,13 +169,13 @@ test_that("deparse_arg() writes values that read back identically", {
 })
 
 test_that("every recorded argument is written except NULL", {
-  args <- list(tree_id = "tree", probe = "symmetrical", wood = NULL)
+  args <- list(tree_id = "tree", probe = "symmetrical", tree = NULL)
   expect_identical(sapfluxr:::recorded_args(args),
                    list(tree_id = "tree", probe = "symmetrical"))
   expect_identical(sapfluxr:::recorded_args(list()), list())
 })
 
-# Probe and wood objects in scripts ------------------------------------------
+# Tree and probe settings in scripts -----------------------------------------
 
 # Runs a written script and returns the object it builds.
 rerun_script <- function(x) {
@@ -194,134 +196,131 @@ saved_pulses <- function(path, duration = NULL) {
   hp
 }
 
-test_that("a probe with custom settings is rebuilt with the same values", {
+test_that("a probe with changed settings is rebuilt with the same values", {
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path))
   pulses <- saved_pulses(path)
-  probe <- load_probe_config("symmetrical", custom_params = list(
-    heat_pulse_duration = 2.68, upstream_distance = 6, downstream_distance = 6
+  probe <- load_probe("symmetrical", overrides = list(
+    heat_pulse_duration_s = 2.68, upstream_distance_mm = 6, downstream_distance_mm = 6
   ))
-  x <- sapflow(pulses = pulses, probe = probe, wood = "generic_sw", tree_id = "demo") |>
+  x <- sapflow(pulses = pulses, probe = probe, tree = "generic", tree_id = "demo") |>
     calc_velocity()
 
-  script <- one_line(write_script(x))
-  expect_true(any(grepl(
-    'probe = load_probe_config("symmetrical", custom_params = list(heat_pulse_duration = 2.68, upstream_distance = 6, downstream_distance = 6))',
-    script, fixed = TRUE)))
+  expect_match(one_line(write_script(x)), paste0(
+    'probe = load_probe("symmetrical", overrides = list(upstream_distance_mm = 6, ',
+    'downstream_distance_mm = 6, heat_pulse_duration_s = 2.68))'), fixed = TRUE)
   y <- rerun_script(x)
-  expect_identical(sapfluxr:::settings_differences(y$tree$probe, x$tree$probe), character(0))
+  expect_identical(y$tree$probe, x$tree$probe)
   expect_identical(velocity(y)$vh_raw_cm_hr, velocity(x)$vh_raw_cm_hr)
 })
 
-test_that("wood with overrides and tree overrides is rebuilt with the same values", {
+test_that("a tree with changed settings is rebuilt with the same values", {
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path))
   pulses <- saved_pulses(path)
-  # The sample tree has the core measurements sap flux density needs.
-  wood_file <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-  wood <- load_wood_properties(
-    wood_file,
-    overrides = list(thermal_diffusivity_default_cm2_s = 0.0015),
-    tree_overrides = list(dbh = 45.2, bark_thickness_dbh = 1,
-                          bark_thickness_probe = 0.5, sapwood_thickness = 3.2)
-  )
-  x <- sapflow(pulses = pulses, probe = "symmetrical", wood = wood, tree_id = "demo") |>
+  # The sample tree has the wood sample sap flux density needs.
+  tree_file <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
+  tree <- load_tree(tree_file, overrides = list(
+    thermal_diffusivity_cm2_s = 0.0015, dbh_cm = 45.2, installed = NULL
+  ))
+  x <- sapflow(pulses = pulses, probe = "symmetrical", tree = tree, tree_id = "demo") |>
     calc_velocity() |>
     calc_flux_density()
 
-  script <- one_line(write_script(x))
-  expect_true(any(grepl(paste0("wood = load_wood_properties(", deparse(wood_file),
-                               ", overrides = list("), script, fixed = TRUE)))
-  expect_true(any(grepl("tree_overrides = list(dbh = 45.2", script, fixed = TRUE)))
+  expect_match(one_line(write_script(x)), paste0(
+    "tree = load_tree(", deparse(tree_file), ", overrides = list(dbh_cm = 45.2, ",
+    "thermal_diffusivity_cm2_s = 0.0015, installed = NULL))"), fixed = TRUE)
   y <- rerun_script(x)
-  expect_identical(sapfluxr:::settings_differences(y$tree$wood, x$tree$wood), character(0))
+  expect_identical(y$tree$settings, x$tree$settings)
   expect_identical(flux(y, "density"), flux(x, "density"))
 })
 
-test_that("a setting changed on the object is noted, never written as the file", {
+test_that("a setting changed after loading is listed in the script", {
   vh <- make_velocity()
-  probe <- load_probe_config("symmetrical")
-  probe$heat_pulse_duration <- 3
-  wood <- load_wood_properties()
-  wood$wood_constants$thermal_diffusivity_default_cm2_s <- 0.002
+  probe <- load_probe("symmetrical")
+  probe$heat_pulse_duration_s <- 3
+  tree <- load_tree()
+  tree$wood$thermal_diffusivity_cm2_s <- 0.002
 
-  x <- sapflow(velocity = vh, probe = probe, wood = wood)
-  expect_warning(script <- unclass(write_script(x)), "can't rebuild everything")
-  expect_true(any(grepl("^# sapflow\\(probe\\): .*\\(heat_pulse_duration\\)", script)))
-  expect_true(any(grepl("^# sapflow\\(wood\\): .*\\(wood_constants\\)", script)))
-  expect_true(grepl("probe = NULL, wood = NULL", one_line(script), fixed = TRUE))
-  expect_false(any(grepl("\\.yaml", script)))
+  script <- one_line(write_script(sapflow(velocity = vh, probe = probe, tree = tree)))
+  expect_match(script, 'load_probe("symmetrical", overrides = list(heat_pulse_duration_s = 3))',
+               fixed = TRUE)
+  expect_match(script, 'load_tree("generic", overrides = list(thermal_diffusivity_cm2_s = 0.002))',
+               fixed = TRUE)
 })
 
-test_that("a bundled preset keeps its heat pulse duration on rerun, as object or name", {
+test_that("settings with no file to go back to are written out in full", {
+  file <- tempfile(fileext = ".yaml")
+  file.copy(system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"), file)
+  from_file <- load_tree(file)
+  unlink(file)
+  from_list <- load_tree(list(
+    tree = list(dbh_cm = 40, species = "Banksia"),
+    installation = list(drill_bit_diameter_mm = 2, installed = as.Date("2024-09-02"),
+                        reinstalled = as.POSIXct("2024-10-01 10:30", tz = "UTC"),
+                        wound_when_removed_mm = NA_real_)
+  ))
+  for (tree in list(from_file, from_list)) {
+    code <- deparse_arg(tree)
+    expect_match(code, "^load_tree\\(list\\(")
+    expect_equal(eval(str2lang(code)), tree, ignore_attr = "source")
+  }
+  # A plain list given to sapflow() is written as it was given.
+  given <- list(tree = list(dbh_cm = 40))
+  x <- sapflow(velocity = make_velocity(), tree = given)
+  expect_match(one_line(write_script(x)), "tree = list(tree = list(dbh_cm = 40))",
+               fixed = TRUE)
+})
+
+test_that("a bundled preset keeps its heat pulse duration on rerun, loaded or by name", {
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path))
   # The logger records 3 s; the preset says 2 s.
   pulses <- saved_pulses(path, duration = 3)
 
-  # An object keeps its own duration, and so does its rerun.
-  x <- suppressMessages(sapflow(pulses = pulses, probe = load_probe_config("symmetrical"),
-                                wood = "generic_sw"))
-  expect_equal(x$tree$probe$heat_pulse_duration, 2)
+  # Loaded settings keep their own duration, and so does their rerun.
+  x <- suppressMessages(sapflow(pulses = pulses, probe = load_probe("symmetrical"),
+                                tree = "generic"))
+  expect_equal(x$tree$probe$heat_pulse_duration_s, 2)
   script <- unclass(write_script(x))
-  expect_true(any(grepl('probe = load_probe_config("symmetrical")', script, fixed = TRUE)))
+  expect_true(any(grepl('probe = load_probe("symmetrical")', script, fixed = TRUE)))
   expect_false(any(grepl("configurations", script)))
-  expect_equal(rerun_script(x)$tree$probe$heat_pulse_duration, 2)
+  expect_equal(rerun_script(x)$tree$probe$heat_pulse_duration_s, 2)
 
   # A name takes the logger's duration, and so does its rerun.
-  x <- suppressMessages(sapflow(pulses = pulses, probe = "symmetrical", wood = "generic_sw"))
-  expect_equal(x$tree$probe$heat_pulse_duration, 3)
+  x <- suppressMessages(sapflow(pulses = pulses, probe = "symmetrical", tree = "generic"))
+  expect_equal(x$tree$probe$heat_pulse_duration_s, 3)
   script <- unclass(write_script(x))
   expect_true(any(grepl('probe = "symmetrical"', script, fixed = TRUE)))
   expect_false(any(grepl("configurations", script)))
-  expect_equal(rerun_script(x)$tree$probe$heat_pulse_duration, 3)
+  expect_equal(rerun_script(x)$tree$probe$heat_pulse_duration_s, 3)
 
   # The path of a bundled preset's file is written as its name.
   bundled <- system.file("configurations", "probe_asymmetrical.yaml", package = "sapfluxr")
-  x <- sapflow(velocity = make_velocity(), probe = load_probe_config(bundled))
-  expect_true(any(grepl('probe = load_probe_config("asymmetrical")', write_script(x),
+  x <- sapflow(velocity = make_velocity(), probe = load_probe(bundled))
+  expect_true(any(grepl('probe = load_probe("asymmetrical")', write_script(x),
                         fixed = TRUE)))
 })
 
-test_that("a probe or wood file of the user's own is written as its path", {
+test_that("a user's own file is written as its path, with any changes", {
   probe_file <- tempfile(fileext = ".yaml")
-  wood_file <- tempfile(fileext = ".yaml")
-  on.exit(unlink(c(probe_file, wood_file)))
+  tree_file <- tempfile(fileext = ".yaml")
+  on.exit(unlink(c(probe_file, tree_file)))
   file.copy(system.file("configurations", "probe_symmetrical.yaml", package = "sapfluxr"),
             probe_file)
-  file.copy(system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
-            wood_file)
+  file.copy(system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"), tree_file)
 
-  x <- sapflow(velocity = make_velocity(), probe = load_probe_config(probe_file),
-               wood = load_wood_properties(wood_file))
-  script <- unclass(write_script(x))
-  expect_true(any(grepl(paste0("probe = ", deparse(probe_file)), script, fixed = TRUE)))
-  expect_true(any(grepl(paste0("wood = ", deparse(wood_file)), script, fixed = TRUE)))
+  x <- sapflow(velocity = make_velocity(), probe = load_probe(probe_file),
+               tree = load_tree(tree_file))
+  script <- one_line(write_script(x))
+  expect_match(script, paste0("probe = ", deparse(probe_file)), fixed = TRUE)
+  expect_match(script, paste0("tree = ", deparse(tree_file)), fixed = TRUE)
 
-  # With overrides, the file is loaded with them.
   x <- sapflow(velocity = make_velocity(),
-               wood = load_wood_properties(wood_file, tree_overrides = list(dbh = 30)))
-  expect_true(any(grepl(paste0("wood = load_wood_properties(", deparse(wood_file),
-                               ", tree_overrides = list(dbh = 30))"),
-                        one_line(write_script(x)), fixed = TRUE)))
-})
-
-test_that("hardcoded defaults are not written as a file path", {
-  probe <- load_probe_config("symmetrical")
-  probe$yaml_source <- "hardcoded_defaults"
-
-  # Loaded by name, the call is written.
-  x <- sapflow(velocity = make_velocity(), probe = probe)
-  script <- unclass(write_script(x))
-  expect_true(any(grepl('probe = load_probe_config("symmetrical")', script, fixed = TRUE)))
-  expect_false(any(grepl("hardcoded_defaults", script)))
-
-  # With no call recorded, it is noted as built in code.
-  probe$source_call <- NULL
-  x <- sapflow(velocity = make_velocity(), probe = probe)
-  expect_warning(script <- unclass(write_script(x)), "built in code")
-  expect_false(any(grepl("hardcoded_defaults", script)))
-  expect_true(any(grepl("probe = NULL", script, fixed = TRUE)))
+               tree = load_tree(tree_file, overrides = list(dbh_cm = 30)))
+  expect_match(one_line(write_script(x)),
+               paste0("tree = load_tree(", deparse(tree_file),
+                      ", overrides = list(dbh_cm = 30))"), fixed = TRUE)
 })
 
 # Pinned settings and check_settings() ---------------------------------------
@@ -437,14 +436,13 @@ test_that("settings read during a step come from the object, not the package", {
   expect_equal(sapfluxr:::trace_settings(x)$short_window, 5)
 
   # The Becker and Edwards coefficients.
-  wood <- load_wood_properties(system.file("extdata", "Sample_Wood_Config.yml",
-                                           package = "sapfluxr"))
+  tree <- load_tree(system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"))
   vh <- make_velocity()
   vh$prepulse_temp_c <- 20
-  default <- flux(calc_flux_density(sapflow(velocity = vh, wood = wood),
+  default <- flux(calc_flux_density(sapflow(velocity = vh, tree = tree),
                                     temperature = "static", temperature_c = 20), "density")
   changed <- flux(calc_flux_density(
-    sapflow(velocity = vh, wood = wood,
+    sapflow(velocity = vh, tree = tree,
             config = list(becker_edwards = list(a0 = 0.5))),
     temperature = "static", temperature_c = 20), "density")
   expect_false(isTRUE(all.equal(changed$jv_cm3_cm2_hr, default$jv_cm3_cm2_hr)))
@@ -456,7 +454,7 @@ test_that("a script shows the settings each step used", {
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path))
   pulses <- saved_pulses(path)
-  x <- sapflow(pulses = pulses, probe = "symmetrical", wood = "generic_sw",
+  x <- sapflow(pulses = pulses, probe = "symmetrical", tree = "generic",
                tree_id = "demo",
                config = list(hrm = list(averaging = "ratio_of_means"),
                              quality_calculation = list(max_change_cm_hr = 6))) |>

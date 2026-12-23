@@ -75,12 +75,13 @@ test_that("invalid presets are rejected with reasons", {
   expect_error(sapfluxr:::load_import_preset(path), "reader")
 })
 
-test_that("probe and wood presets are listed, including the Implexx probe", {
+test_that("probe and tree presets are listed, including the Implexx probe", {
   probes <- list_presets("probe")
   expect_true(all(c("symmetrical", "implexx_ix_sf30") %in% probes$name))
-  expect_true(nrow(list_presets("wood")) > 0)
+  expect_true("generic" %in% list_presets("tree")$name)
+  expect_true(all(nzchar(c(probes$description, list_presets("tree")$description))))
 
-  probe <- load_probe_config("implexx_ix_sf30")
-  expect_equal(probe$heat_pulse_duration, 3)
-  expect_equal(probe$required_parameters$x, 0.8)
+  probe <- load_probe("implexx_ix_sf30")
+  expect_equal(probe$heat_pulse_duration_s, 3)
+  expect_equal(probe_spacing_cm(probe), 0.8)
 })

@@ -81,7 +81,7 @@ vh <- tibble::tibble(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = "eucalyptus",
+  tree = "generic",
   site = list(tz = "UTC")
 )
 x <- calibrate_methods(x, threshold = 20, min_points = 20)

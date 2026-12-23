@@ -82,7 +82,7 @@ velocity_methods <- function() {
 #' @param hrm_timing Where the HRM window (`hrm.start_seconds` to
 #'   `hrm.end_seconds`, 60 to 100 s) is counted from: `"pulse_end"`, the end of
 #'   the heat pulse (ICT International / Sap Flow Tool), so it starts the
-#'   probe's `heat_pulse_duration` later; or `"pulse_start"`, the start of the
+#'   probe's `heat_pulse_duration_s` later; or `"pulse_start"`, the start of the
 #'   pulse. Default from the `hrm.timing` setting (`"pulse_end"`). Raw traces
 #'   only.
 #' @param smoothing `"none"` or `"sg"` (Savitzky-Golay). Default from
@@ -92,10 +92,10 @@ velocity_methods <- function() {
 #' @param sg_order Polynomial order of the smoothing. Default from
 #'   `smoothing.sg_order`.
 #' @param k Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
-#'   wood properties (the measured value when available). Imported velocities
-#'   need `k` or the wood properties.
+#'   tree settings: the value given there, else the one calculated from the
+#'   wood sample, else 0.0025. Imported velocities need `k` or tree settings.
 #' @param probe_spacing Distance between heater and temperature needles, cm.
-#'   Default from the probe configuration; for imported velocities, the
+#'   Default from the probe settings; for imported velocities, the
 #'   spacing the logger used.
 #'
 #' @return `x` with its velocity table created (or recalculated).
@@ -190,20 +190,12 @@ calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
 #' @keywords internal
 #' @noRd
 velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
-  wood <- x$tree$wood
-  probe <- x$tree$probe
-
-  if (is.null(k) && !is.null(wood)) {
-    k <- wood$derived_properties$thermal_diffusivity_actual_cm2_s %||%
-      wood$wood_constants$thermal_diffusivity_default_cm2_s
-  }
+  k <- k %||% x$tree$settings$derived$thermal_diffusivity_cm2_s
   if (is.null(k)) {
-    stop("Thermal diffusivity is unknown: supply `wood` to sapflow() or ",
+    stop("Thermal diffusivity is unknown: supply `tree` to sapflow() or ",
          "give `k` (cm^2/s).", call. = FALSE)
   }
-  if (is.null(probe_spacing) && !is.null(probe)) {
-    probe_spacing <- probe$required_parameters$x
-  }
+  probe_spacing <- probe_spacing %||% probe_spacing_cm(x$tree$probe)
   if (is.null(probe_spacing)) {
     stop("Probe spacing is unknown: supply `probe` to sapflow() or give ",
          "`probe_spacing` (cm).", call. = FALSE)
@@ -217,7 +209,7 @@ velocity_parameters <- function(x, k = NULL, probe_spacing = NULL) {
   }
 
   list(k = k, probe_spacing = probe_spacing,
-       heat_pulse_duration = (if (!is.null(probe)) probe$heat_pulse_duration) %||%
+       heat_pulse_duration = x$tree$probe$heat_pulse_duration_s %||%
          x$tree$device$heat_pulse_duration %||% 2)
 }
 
@@ -246,7 +238,7 @@ hrm_window_offset <- function(x) {
 #' @noRd
 heat_pulse_duration_s <- function(x) {
   x$tree$velocity_parameters$heat_pulse_duration %||%
-    x$tree$probe$heat_pulse_duration %||%
+    x$tree$probe$heat_pulse_duration_s %||%
     x$tree$device$heat_pulse_duration %||% 2
 }
 
@@ -772,13 +764,13 @@ recalc_velocity_from_ratio <- function(x, k, probe_spacing) {
     stop("The imported velocities have no temperature ratio to recalculate from.",
          call. = FALSE)
   }
-  if (is.null(k) && is.null(x$tree$wood)) {
-    stop("Give `k` (cm^2/s) or supply `wood` to sapflow(): recalculating ",
+  if (is.null(k) && is.null(x$tree$settings)) {
+    stop("Give `k` (cm^2/s) or supply `tree` to sapflow(): recalculating ",
          "imported velocities needs the new thermal diffusivity.", call. = FALSE)
   }
   if (is.null(probe_spacing)) {
     probe_spacing <- x$tree$device$probe_spacing %||%
-      (if (!is.null(x$tree$probe)) x$tree$probe$required_parameters$x)
+      probe_spacing_cm(x$tree$probe)
   }
   vp <- velocity_parameters(x, k, probe_spacing)
 

@@ -1,8 +1,9 @@
-# Tests for Multiple Probe Reinstallations (Segmented Wound Correction)
-# Testing the updated calc_wound_diameter() function with reinstall_dates
+# The wound's width over time: measured widths, growth and reinstallations.
 
-library(testthat)
-library(lubridate)
+# As wound_diameters() calls it, with the dates as they come from a tree file.
+wound_width <- function(timestamps, installation, tz = "UTC") {
+  calc_wound_diameter(timestamps, installation_in_tz(installation, tz))
+}
 
 # ============================================================================
 # Test 1: Single Reinstallation
@@ -19,11 +20,11 @@ test_that("calc_wound_diameter handles single reinstallation correctly", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-02-01"),
-    wound_at_reinstall_mm = c(2.6, 2.4)  # initial, after reinstall
+    reinstalled = as.Date("2024-02-01"),
+    wound_diameter_mm = c(2.6, 2.4)  # initial, after reinstall
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Check results
   expect_type(result, "double")
@@ -56,11 +57,11 @@ test_that("calc_wound_diameter handles multiple reinstallations", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date(c("2024-03-15", "2024-07-20", "2024-11-05")),
-    wound_at_reinstall_mm = c(2.6, 2.4, 2.7, 2.5)
+    reinstalled = as.Date(c("2024-03-15", "2024-07-20", "2024-11-05")),
+    wound_diameter_mm = c(2.6, 2.4, 2.7, 2.5)
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Check structure
   expect_type(result, "double")
@@ -97,11 +98,11 @@ test_that("calc_wound_diameter handles reinstallation at data start", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-01-01"),  # At start
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.Date("2024-01-01"),  # At start
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # All data should be in second period (after reinstall)
   expect_true(all(result == 0.24))
@@ -121,11 +122,11 @@ test_that("calc_wound_diameter handles reinstallation at data end", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-02-28"),  # At end
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.Date("2024-02-28"),  # At end
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Most data should be in first period
   period1 <- result[timestamps < as.POSIXct("2024-02-28", tz = "UTC")]
@@ -150,26 +151,26 @@ test_that("calc_wound_diameter errors on wrong number of wound diameters", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date(c("2024-03-01", "2024-06-01")),
-    wound_at_reinstall_mm = c(2.6, 2.4)  # WRONG - should be 3!
+    reinstalled = as.Date(c("2024-03-01", "2024-06-01")),
+    wound_diameter_mm = c(2.6, 2.4)  # WRONG - should be 3!
   )
 
   expect_error(
-    calc_wound_diameter(timestamps, wound_config),
-    regexp = "wound_at_reinstall_mm must have length = length\\(reinstall_dates\\) \\+ 1"
+    wound_width(timestamps, wound_config),
+    "wound_diameter_mm needs [23] values, one for each period"
   )
 
   # 1 reinstall but 3 wound values (should be 2)
   wound_config2 <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-03-01"),
-    wound_at_reinstall_mm = c(2.6, 2.4, 2.8)  # WRONG - too many!
+    reinstalled = as.Date("2024-03-01"),
+    wound_diameter_mm = c(2.6, 2.4, 2.8)  # WRONG - too many!
   )
 
   expect_error(
-    calc_wound_diameter(timestamps, wound_config2),
-    regexp = "wound_at_reinstall_mm must have length = length\\(reinstall_dates\\) \\+ 1"
+    wound_width(timestamps, wound_config2),
+    "wound_diameter_mm needs [23] values, one for each period"
   )
 })
 
@@ -187,13 +188,13 @@ test_that("calc_wound_diameter errors on unsorted reinstall dates", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date(c("2024-06-01", "2024-03-01")),  # Wrong order!
-    wound_at_reinstall_mm = c(2.6, 2.4, 2.8)
+    reinstalled = as.Date(c("2024-06-01", "2024-03-01")),  # Wrong order!
+    wound_diameter_mm = c(2.6, 2.4, 2.8)
   )
 
   expect_error(
-    calc_wound_diameter(timestamps, wound_config),
-    regexp = "reinstall_dates must be in chronological order"
+    wound_width(timestamps, wound_config),
+    "must be in order"
   )
 })
 
@@ -212,31 +213,31 @@ test_that("calc_wound_diameter accepts multiple date formats", {
   wound_config_char <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = "2024-02-01",
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = "2024-02-01",
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result_char <- calc_wound_diameter(timestamps, wound_config_char)
+  result_char <- wound_width(timestamps, wound_config_char)
 
   # Test with Date objects
   wound_config_date <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-02-01"),
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.Date("2024-02-01"),
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result_date <- calc_wound_diameter(timestamps, wound_config_date)
+  result_date <- wound_width(timestamps, wound_config_date)
 
   # Test with POSIXct
   wound_config_posix <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.POSIXct("2024-02-01", tz = "UTC"),
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.POSIXct("2024-02-01", tz = "UTC"),
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result_posix <- calc_wound_diameter(timestamps, wound_config_posix)
+  result_posix <- wound_width(timestamps, wound_config_posix)
 
   # All should give same results
   expect_equal(result_char, result_date)
@@ -258,11 +259,11 @@ test_that("calc_wound_diameter assigns segments correctly at boundaries", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.POSIXct("2024-02-01 00:00:00", tz = "UTC"),
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.POSIXct("2024-02-01 00:00:00", tz = "UTC"),
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Before reinstall should be 0.26
   expect_equal(result[1], 0.26)
@@ -288,7 +289,7 @@ test_that("calc_wound_diameter still supports static mode (no reinstallations)",
     wound_addition_mm = 0.3
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # All values should be the same (2.0 + 2*0.3 = 2.6mm = 0.26cm)
   expect_true(all(result == 0.26))
@@ -309,12 +310,12 @@ test_that("calc_wound_diameter still supports legacy temporal mode", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    initial_date = as.POSIXct("2024-01-01", tz = "UTC"),
-    final_date = as.POSIXct("2024-12-31", tz = "UTC"),
-    final_diameter_mm = 2.8
+    installed = as.POSIXct("2024-01-01", tz = "UTC"),
+    removed = as.POSIXct("2024-12-31", tz = "UTC"),
+    final_wound_diameter_mm = 2.8
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Should have interpolated values
   expect_type(result, "double")
@@ -332,38 +333,32 @@ test_that("calc_wound_diameter still supports legacy temporal mode", {
 })
 
 # ============================================================================
-# Test 11: Segmented wound diameters from wood properties
+# Test 11: From the tree settings
 # ============================================================================
 
-test_that("calc_wound_diameter works with segmented wound diameters", {
-  # Test direct use of calc_wound_diameter with wood properties
-  timestamps <- seq(
-    as.POSIXct("2024-01-01", tz = "UTC"),
-    as.POSIXct("2024-03-31", tz = "UTC"),
-    by = "day"
-  )
-
-  # Create wood properties with reinstallation
-  wood_props <- list(
-    wound_correction = list(
-      drill_bit_diameter_mm = 2.0,
-      wound_addition_mm = 0.3,
-      reinstall_dates = as.Date("2024-02-01"),
-      wound_at_reinstall_mm = c(2.6, 2.4)
-    )
-  )
-  class(wood_props) <- "WoodProperties"
-
-  # Calculate wound diameters
-  wound_diams <- calc_wound_diameter(timestamps, wood_props)
-
-  # Check wound diameters assigned correctly
-  jan_wounds <- wound_diams[timestamps < as.POSIXct("2024-02-01", tz = "UTC")]
-  feb_mar_wounds <- wound_diams[timestamps >= as.POSIXct("2024-02-01", tz = "UTC")]
-
-  expect_true(all(jan_wounds == 0.26))
-  expect_true(all(feb_mar_wounds == 0.24))
-  expect_equal(length(wound_diams), length(timestamps))
+test_that("wound widths come from the tree settings, in the site's time zone", {
+  vh <- make_velocity()
+  tree <- function(...) {
+    load_tree(list(site = list(timezone = "Australia/Perth"), installation = list(...)))
+  }
+  width <- function(tree, times) {
+    wound_diameters(sapflow(velocity = vh, probe = "symmetrical", tree = tree),
+                    as.POSIXct(times, tz = "Australia/Perth"))
+  }
+  # A measured width, with no drill bit needed.
+  expect_equal(width(tree(wound_diameter_mm = 2.4), "2024-10-03"), 0.24)
+  # One for each period; the change is at the time given, Perth time.
+  two <- tree(reinstalled = "2024-02-01 10:30", wound_diameter_mm = c(2.6, 2.4))
+  expect_equal(width(two, c("2024-02-01 10:29", "2024-02-01 10:30")), c(0.26, 0.24))
+  # The wound addition's default is 0.3 mm on each side.
+  expect_equal(width(tree(drill_bit_diameter_mm = 2), "2024-10-03"), 0.26)
+  expect_equal(width(tree(drill_bit_diameter_mm = 2, wound_addition_mm = 0),
+                     "2024-10-03"), 0.2)
+  # A date without a time doesn't lose the time of another.
+  mixed <- tree(reinstalled = c("2024-02-01", "2024-03-01 12:00"),
+                wound_diameter_mm = c(2.6, 2.4, 2.5))
+  expect_equal(width(mixed, c("2024-03-01 11:00", "2024-03-01 12:00")), c(0.24, 0.25))
+  expect_error(width(tree(wound_addition_mm = 0.3), "2024-10-03"), "size is unknown")
 })
 
 # ============================================================================
@@ -391,12 +386,12 @@ test_that("calc_wound_diameter handles many reinstallations efficiently", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = reinstall_dates,
-    wound_at_reinstall_mm = wound_diams
+    reinstalled = reinstall_dates,
+    wound_diameter_mm = wound_diams
   )
 
   # Should complete without error
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   expect_type(result, "double")
   expect_equal(length(result), length(timestamps))
@@ -416,22 +411,22 @@ test_that("calc_wound_diameter handles edge cases gracefully", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date(c("2024-03-01", "2024-09-01")),
-    wound_at_reinstall_mm = c(2.6, 2.4, 2.8)
+    reinstalled = as.Date(c("2024-03-01", "2024-09-01")),
+    wound_diameter_mm = c(2.6, 2.4, 2.8)
   )
 
-  result_single <- calc_wound_diameter(single_ts, wound_config)
+  result_single <- wound_width(single_ts, wound_config)
   expect_equal(length(result_single), 1)
   expect_equal(result_single, 0.24)  # In middle period
 
   # Timestamp before all reinstallations
   early_ts <- as.POSIXct("2024-01-01", tz = "UTC")
-  result_early <- calc_wound_diameter(early_ts, wound_config)
+  result_early <- wound_width(early_ts, wound_config)
   expect_equal(result_early, 0.26)  # Initial period
 
   # Timestamp after all reinstallations
   late_ts <- as.POSIXct("2024-12-31", tz = "UTC")
-  result_late <- calc_wound_diameter(late_ts, wound_config)
+  result_late <- wound_width(late_ts, wound_config)
   expect_equal(result_late, 0.28)  # Final period
 })
 
@@ -453,11 +448,11 @@ test_that("segmented wound correction works from YAML config", {
   yaml_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = c("2024-03-01", "2024-05-01"),
-    wound_at_reinstall_mm = c(2.6, 2.3, 2.7)
+    reinstalled = c("2024-03-01", "2024-05-01"),
+    wound_diameter_mm = c(2.6, 2.3, 2.7)
   )
 
-  result <- calc_wound_diameter(timestamps, yaml_config)
+  result <- wound_width(timestamps, yaml_config)
 
   # Should have 3 unique values
   unique_vals <- unique(result)
@@ -484,11 +479,11 @@ test_that("calc_wound_diameter transitions correctly between segments", {
   wound_config <- list(
     drill_bit_diameter_mm = 2.0,
     wound_addition_mm = 0.3,
-    reinstall_dates = as.Date("2024-02-15"),
-    wound_at_reinstall_mm = c(2.6, 2.4)
+    reinstalled = as.Date("2024-02-15"),
+    wound_diameter_mm = c(2.6, 2.4)
   )
 
-  result <- calc_wound_diameter(timestamps, wound_config)
+  result <- wound_width(timestamps, wound_config)
 
   # Count transitions (where wound diameter changes)
   transitions <- which(diff(result) != 0)
@@ -510,23 +505,46 @@ test_that("a period without a removal diameter grows at the last period's rate",
   ts <- function(x) as.POSIXct(x, tz = "UTC")
   cfg <- list(
     drill_bit_diameter_mm = 2.0, wound_addition_mm = 0.3,   # base 2.6 mm
-    initial_date = ts("2024-01-01"),
-    reinstall_dates = ts(c("2024-01-11", "2024-01-21")),
-    final_date = ts("2024-01-31"), final_diameter_mm = 3.6  # last period: 0.1 mm/day
+    installed = ts("2024-01-01"),
+    reinstalled = ts(c("2024-01-11", "2024-01-21")),
+    removed = ts("2024-01-31"), final_wound_diameter_mm = 3.6  # last period: 0.1 mm/day
   )
   at <- ts(c("2024-01-06", "2024-01-16", "2024-01-26"))     # 5 days into each period
 
   # First removal measured (3.1 mm after 10 days: 0.05 mm/day), second missing.
-  cfg$reinstall_measured_diameters <- c(3.1, NA)
-  expect_equal(calc_wound_diameter(at, cfg), c(2.85, 3.1, 3.1) / 10)
+  cfg$wound_when_removed_mm <- c(3.1, NA)
+  expect_equal(wound_width(at, cfg), c(2.85, 3.1, 3.1) / 10)
 
   # Fewer diameters than reinstallations: the rest use the last rate too.
-  cfg$reinstall_measured_diameters <- 3.1
-  expect_equal(calc_wound_diameter(at, cfg), c(2.85, 3.1, 3.1) / 10)
+  cfg$wound_when_removed_mm <- 3.1
+  expect_equal(wound_width(at, cfg), c(2.85, 3.1, 3.1) / 10)
 
   # None measured: every period grows at the last period's rate.
-  cfg$reinstall_measured_diameters <- c(NA, NA)
-  expect_equal(calc_wound_diameter(at, cfg), rep(3.1, 3) / 10)
-  cfg$reinstall_measured_diameters <- NULL
-  expect_equal(calc_wound_diameter(at, cfg), rep(3.1, 3) / 10)
+  cfg$wound_when_removed_mm <- c(NA, NA)
+  expect_equal(wound_width(at, cfg), rep(3.1, 3) / 10)
+  cfg$wound_when_removed_mm <- NULL
+  expect_equal(wound_width(at, cfg), rep(3.1, 3) / 10)
+})
+
+test_that("the width is steady before installation and after removal", {
+  cfg <- list(drill_bit_diameter_mm = 2.0, wound_addition_mm = 0.3,
+              installed = "2025-01-10", removed = "2025-01-20",
+              final_wound_diameter_mm = 3.6)
+  at <- as.POSIXct(c("2025-01-05", "2025-01-10", "2025-01-15", "2025-01-20",
+                     "2025-01-25"), tz = "UTC")
+  expect_equal(wound_width(at, cfg), c(2.6, 2.6, 3.1, 3.6, 3.6) / 10)
+})
+
+test_that("growth follows the calendar, not the span of the timestamps", {
+  cfg <- list(drill_bit_diameter_mm = 2.0, wound_addition_mm = 0.3,
+              installed = "2024-07-11", removed = "2025-06-18",
+              final_wound_diameter_mm = 3.6)
+  perth <- function(x) as.POSIXct(x, tz = "Australia/Perth")
+  # A trimmed 18-day window in the middle of the season.
+  window <- seq(perth("2024-12-01"), by = "1 day", length.out = 18)
+  whole <- seq(perth("2024-07-11"), perth("2025-06-18"), by = "1 day")
+  in_window <- wound_width(window, cfg, "Australia/Perth")
+  expect_equal(in_window, wound_width(whole, cfg, "Australia/Perth")[
+    match(as.numeric(window), as.numeric(whole))])
+  expect_lt(diff(range(in_window)), 0.01)
 })

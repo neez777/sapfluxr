@@ -21,9 +21,9 @@ estimated: \code{"linear_decay"} (default) or \code{"constant_velocity"}.}
 \item{sensors}{Character vector of sensor positions to include: \code{"outer"},
 \code{"inner"}, or both (default \code{c("outer", "inner")}).}
 
-\item{geometry}{Optional named list overriding tree dimensions from
-\code{x$tree$wood$tree_measurements}. Recognised entries (all in cm): \code{dbh},
-\code{bark_thickness_dbh}, \code{bark_thickness_probe}, and \code{sapwood_thickness}.}
+\item{geometry}{Optional named list of tree dimensions to use instead of
+those in the tree settings: \code{dbh_cm}, \code{bark_at_dbh_cm}, \code{bark_at_probe_cm}
+and \code{sapwood_thickness_cm}.}
 
 \item{methods}{Velocity methods to integrate. Default \code{NULL}: every method
 with at least one sap flux density value, so a method that failed on every
@@ -54,9 +54,8 @@ per time step and velocity method.
 }
 \section{Prerequisites}{
 
-\code{\link[=calc_flux_density]{calc_flux_density()}}, a probe configuration in \code{x$tree$probe}, and tree
-geometry (\code{dbh}, \code{bark_thickness_dbh}, \code{bark_thickness_probe}, and
-\code{sapwood_thickness}).
+\code{\link[=calc_flux_density]{calc_flux_density()}}, probe settings, and the tree's dimensions, from the
+tree settings or \code{geometry}.
 }
 
 \examples{
@@ -70,7 +69,7 @@ vh <- data.frame(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+  tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
   site = list(tz = "UTC")
 )
 x <- calc_flux_density(x)

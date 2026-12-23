@@ -1,4 +1,3 @@
-# R/03b_wound_correction.R
 # Wound correction functions for heat pulse velocity measurements
 # Based on ICT International SFM1 User Manual and Burgess et al. (2001)
 
@@ -71,139 +70,70 @@ wound_coefficients_6mm <- data.frame(
 # TEMPORAL WOUND DIAMETER CALCULATION
 # =============================================================================
 
-#' Calculate Time-Varying Wound Diameter
+#' Wound diameter over time
 #'
-#' Calculates wound diameter for given timestamps using linear interpolation
-#' or segmented models. Accounts for wound expansion over time.
+#' With a measured `wound_diameter_mm`, that width: one value, or one for each
+#' period between reinstallations. Otherwise the wound starts each period at the
+#' drill bit's width plus the wound addition on each side, and grows evenly to
+#' the width measured at the end of it. The last period's growth rate, from
+#' `removed` and `final_wound_diameter_mm`, is used for an earlier period with
+#' no measurement. Before the first installation and after `removed` the width
+#' does not change.
 #'
-#' @param timestamps POSIXct vector of measurement timestamps
-#' @param wound_config List or WoodProperties object containing wound configuration.
-#' @return Numeric vector of wound diameters (cm) for each timestamp
+#' @param timestamps `POSIXct` times.
+#' @param installation The tree settings' `installation` section, with its dates
+#'   as `POSIXct` and `wound_addition_mm` filled in.
+#' @return Numeric vector of wound diameters (cm), one per time.
 #' @keywords internal
 #' @noRd
-calc_wound_diameter <- function(timestamps, wound_config) {
-
-  if (!inherits(timestamps, "POSIXct")) stop("timestamps must be POSIXct")
-  if (inherits(wound_config, "WoodProperties")) wound_config <- wound_config$wound_correction
-  if (!is.list(wound_config)) stop("wound_config must be a list or WoodProperties object")
-  if (is.null(wound_config$drill_bit_diameter_mm)) stop("wound_config must contain drill_bit_diameter_mm")
-
-  wound_addition <- if (is.null(wound_config$wound_addition_mm)) 0.3 else wound_config$wound_addition_mm
-  base_diameter_mm <- wound_config$drill_bit_diameter_mm + 2 * wound_addition
-
-  # =========================================================================
-  # MODEL B: Measured Wound Sizes Per Period (Step Function)
-  # =========================================================================
-  if (!is.null(wound_config$wound_at_reinstall_mm)) {
-    wound_at_reinstall_mm <- wound_config$wound_at_reinstall_mm
-
-    if (!is.null(wound_config$reinstall_dates)) {
-      reinstall_dates <- as.POSIXct(wound_config$reinstall_dates)
-
-      # VALIDATION: Model B MUST have one more diameter than reinstall dates
-      if (length(wound_at_reinstall_mm) != length(reinstall_dates) + 1) {
-        stop(sprintf("wound_at_reinstall_mm must have length = length(reinstall_dates) + 1. Expected %d, got %d.",
-                    length(reinstall_dates) + 1, length(wound_at_reinstall_mm)))
-      }
-      if (is.unsorted(reinstall_dates)) stop("reinstall_dates must be in chronological order")
-
-      # Using findInterval with rightmost.closed = FALSE:
-      # x < vec[1] -> 0 (Period 1)
-      # vec[1] <= x < vec[2] -> 1 (Period 2)
-      # Map to wound_at_reinstall_mm indices (1-based)
-      period_indices <- findInterval(timestamps, reinstall_dates, rightmost.closed = FALSE) + 1
-      wound_diameter_mm <- wound_at_reinstall_mm[period_indices]
-    } else {
-      if (length(wound_at_reinstall_mm) != 1) stop("wound_at_reinstall_mm must have length 1 when no reinstall_dates provided")
-      wound_diameter_mm <- rep(wound_at_reinstall_mm[1], length(timestamps))
-    }
-    return(wound_diameter_mm / 10)
+calc_wound_diameter <- function(timestamps, installation) {
+  reinstalled <- installation$reinstalled
+  if (is.unsorted(reinstalled)) {
+    stop("The reinstallation dates must be in order, earliest first.", call. = FALSE)
   }
 
-  # =========================================================================
-  # MODEL A: Constant Healing Rate (Sawtooth Pattern)
-  # =========================================================================
-
-  # Determine installation starts
-  if (!is.null(wound_config$reinstall_dates)) {
-    reinstall_dates <- as.POSIXct(wound_config$reinstall_dates)
-    if (is.unsorted(reinstall_dates)) stop("reinstall_dates must be in chronological order")
-
-    if (!is.null(wound_config$initial_date)) {
-      initial_date <- as.POSIXct(wound_config$initial_date)
-      installation_starts <- c(initial_date, reinstall_dates)
-    } else {
-      installation_starts <- reinstall_dates
+  measured <- installation$wound_diameter_mm
+  if (!is.null(measured)) {
+    expected <- length(reinstalled) + 1L
+    if (length(measured) != expected || anyNA(measured)) {
+      stop("wound_diameter_mm needs ", expected, " value", if (expected > 1L) "s",
+           if (expected > 1L) ", one for each period between reinstallations",
+           "; it has ", sum(!is.na(measured)), ".", call. = FALSE)
     }
-  } else {
-    if (!is.null(wound_config$initial_date)) {
-      installation_starts <- as.POSIXct(wound_config$initial_date)
-    } else {
-      # Static default
-      return(rep(base_diameter_mm / 10, length(timestamps)))
-    }
+    # A reading at the time of a reinstallation belongs to the new period.
+    period <- if (expected > 1L) findInterval(timestamps, reinstalled) + 1L else 1L
+    return(rep_len(measured[period], length(timestamps)) / 10)
   }
 
-  # Determine growth rates per period
-  # We need a start date, end date, and final diameter for EACH period.
-  n_periods <- length(installation_starts)
-  period_rates <- rep(0, n_periods)
-  
-  # 1. Calculate rate for the LAST period (using experiment final measurement)
-  if (!is.null(wound_config$final_diameter_mm) && !is.null(wound_config$final_date)) {
-    final_date <- as.POSIXct(wound_config$final_date)
-    last_start <- installation_starts[n_periods]
-    if (final_date > last_start) {
-      days <- as.numeric(difftime(final_date, last_start, units = "days"))
-      if (days > 0) {
-        period_rates[n_periods] <- (wound_config$final_diameter_mm - base_diameter_mm) / days
-      }
-    }
+  start_mm <- installation$drill_bit_diameter_mm + 2 * installation$wound_addition_mm
+  starts <- c(installation$installed, reinstalled)
+  if (length(starts) == 0L) return(rep(start_mm / 10, length(timestamps)))
+
+  n_periods <- length(starts)
+  days_between <- function(from, to) as.numeric(difftime(to, from, units = "days"))
+  final_mm <- installation$final_wound_diameter_mm
+  removed <- installation$removed
+  has_final <- !is.null(final_mm) && !is.null(removed)
+
+  # mm per day in each period, the last one first.
+  last_rate <- 0
+  if (has_final && removed > starts[n_periods]) {
+    last_rate <- (final_mm - start_mm) / days_between(starts[n_periods], removed)
   }
-  
-  # 2. Calculate rates for EARLIER periods. A wound measured when the probe was
-  # taken out (reinstall_measured_diameters[i], at the end of period i) sets
-  # that period's rate; a period without one (NA, or no value given) grows at
-  # the last period's rate.
-  if (n_periods > 1) {
-    measured <- wound_config$reinstall_measured_diameters
-    for (i in seq_len(n_periods - 1L)) {
-      period_rates[i] <- period_rates[n_periods]
-      diam <- if (i <= length(measured)) measured[i] else NA_real_
-      days <- as.numeric(difftime(installation_starts[i + 1L], installation_starts[i],
-                                  units = "days"))
-      if (!is.na(diam) && days > 0) {
-        period_rates[i] <- (diam - base_diameter_mm) / days
-      }
-    }
+  rates <- rep(last_rate, n_periods)
+  at_removal <- installation$wound_when_removed_mm
+  for (i in seq_len(min(length(at_removal), n_periods - 1L))) {
+    days <- days_between(starts[i], starts[i + 1L])
+    if (!is.na(at_removal[i]) && days > 0) rates[i] <- (at_removal[i] - start_mm) / days
   }
 
-  # Map timestamps to periods and apply correct rates
-  period_idx <- findInterval(timestamps, installation_starts, rightmost.closed = FALSE)
-  period_idx[period_idx == 0] <- 1
-  
-  current_starts <- installation_starts[period_idx]
-  current_rates <- period_rates[period_idx]
-
-  # Growth rate is 0 before initial_date
-  before_initial <- timestamps < installation_starts[1]
-  if (any(before_initial)) current_rates[before_initial] <- 0
-
-  days_elapsed <- as.numeric(difftime(timestamps, current_starts, units = "days"))
-  # Cap negative days
-  days_elapsed <- pmax(0, days_elapsed)
-
-  wound_diameter_mm <- base_diameter_mm + (days_elapsed * current_rates)
-
-  # Cap at final diameter for the VERY LAST period only
-  if (!is.null(wound_config$final_date) && !is.null(wound_config$final_diameter_mm)) {
-    final_date <- as.POSIXct(wound_config$final_date)
-    last_period_mask <- period_idx == n_periods
-    after_final <- timestamps > final_date & last_period_mask
-    if (any(after_final)) wound_diameter_mm[after_final] <- wound_config$final_diameter_mm
+  period <- pmax(1L, findInterval(timestamps, starts))
+  days <- pmax(0, days_between(starts[period], timestamps))
+  width_mm <- start_mm + days * rates[period]
+  if (has_final) {
+    width_mm[which(timestamps > removed & period == n_periods)] <- final_mm
   }
-
-  return(wound_diameter_mm / 10)
+  width_mm / 10
 }
 
 # =============================================================================
@@ -415,9 +345,9 @@ wound_coverage <- function(spacing, needle_diameter = NULL) {
   if (inherits(spacing, "sapflow")) {
     x <- spacing
     tol <- config_value(x, "wound_coefficients", default = tol)
-    needle_diameter <- needle_diameter %||% probe_needle_diameter(x$tree$probe)
+    needle_diameter <- needle_diameter %||% x$tree$probe$needle_diameter_mm
     spacing_cm <- x$tree$velocity_parameters$probe_spacing %||%
-      x$tree$probe$required_parameters$x
+      probe_spacing_cm(x$tree$probe)
     if (is.null(spacing_cm)) {
       stop("Probe spacing is unknown: supply `probe` to sapflow().", call. = FALSE)
     }

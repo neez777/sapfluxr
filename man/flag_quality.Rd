@@ -55,10 +55,9 @@ left out by later steps.
 \details{
 Checks, in order, on rows not already flagged:
 \itemize{
-\item \strong{illogical} (\code{ERROR}, \code{illogical_value}): |Vh| above \code{hard_max}, or
-above the species limit in the wood properties
-(\code{quality_thresholds$max_velocity_cm_hr}). This check also applies to
-rows that only carry a \code{WARNING}, such as \code{extreme_velocity}.
+\item \strong{illogical} (\code{ERROR}, \code{illogical_value}): |Vh| above \code{hard_max}. This
+check also applies to rows that only carry a \code{WARNING}, such as
+\code{extreme_velocity}.
 \item \strong{outlier} (\code{SUSPECT}, \code{outlier}): more than \code{outlier_threshold}
 standard deviations from the mean of the surrounding
 \code{2 * outlier_window + 1} values.
@@ -80,7 +79,7 @@ from the other sensors' values at the same time.
 
 Then, when \code{check_position}, each sensor's position is checked against its
 daily flow signal (see \code{\link[=check_sensor_position]{check_sensor_position()}}). A sensor the probe and
-wood settings place in heartwood that shows clear daily flow, or one placed
+tree settings place in heartwood that shows clear daily flow, or one placed
 in sapwood that shows none, gives a warning: the sapwood depth, the bark
 thickness at the probe or the probe spacer may be wrong.
 }

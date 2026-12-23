@@ -59,15 +59,32 @@ weather <- trim_to_days(weather, days, tz = tz)
 
 ## Build the analysis object
 
-`sapflow()` brings one tree's data together with its probe and wood settings.
-The probe preset gives the needle geometry. The wood file gives the wood
-properties, the stem measurements and the site location.
+`sapflow()` brings one tree's data together with its probe and tree settings.
+The probe preset gives the needle geometry. The tree file gives the tree's
+size, its site, the wood sample and how the probe was installed.
 
 ```{r sapflow}
 x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1")
+             tree = example_file("Sample_Tree.yaml"), tree_id = "jarrah_1")
 x
 ```
+
+To make a tree file for your own tree, copy the bundled template, which explains
+every setting, and fill in what you measured. Delete the lines you don't need:
+
+```{r tree-template, eval = FALSE}
+file.copy(list_presets("tree")$file, "tree_1.yaml")
+```
+
+The bundled example's file looks like this:
+
+```{r tree-file, echo = FALSE, comment = ""}
+cat(readLines(example_file("Sample_Tree.yaml")), sep = "\n")
+```
+
+`load_tree("tree_1.yaml")` shows the settings with the values sapfluxr calculates
+from them, such as the thermal diffusivity and the sapwood area. A misspelt name
+stops with a message that suggests the right one.
 
 ## Run the analysis
 

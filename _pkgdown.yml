@@ -49,12 +49,10 @@ reference:
   - pipeline_status
   - write_script
   - check_settings
-- title: Probe and wood
+- title: Tree and probe settings
   contents:
-  - ProbeConfiguration
-  - WoodProperties
-  - load_probe_config
-  - load_wood_properties
+  - load_tree
+  - load_probe
 - title: Processing steps
   desc: In the order they are usually run.
   contents:

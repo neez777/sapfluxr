@@ -270,7 +270,7 @@ test_that("sapflow() takes the pulse duration from the logger file over a preset
 
   expect_message(x <- sapflow(pulses = hp, probe = "symmetrical", site = list(tz = "UTC")),
                  "3.35 s, from the logger file")
-  expect_equal(x$tree$probe$heat_pulse_duration, 3.35)
+  expect_equal(x$tree$probe$heat_pulse_duration_s, 3.35)
   expect_equal(x$tree$device$heat_pulse_duration, 3.35)
   expect_equal(velocity_parameters(x, k = 0.0025)$heat_pulse_duration, 3.35)
 
@@ -278,12 +278,12 @@ test_that("sapflow() takes the pulse duration from the logger file over a preset
   yml <- system.file("configurations", "probe_symmetrical.yaml", package = "sapfluxr")
   expect_message(y <- sapflow(pulses = hp, probe = yml, site = list(tz = "UTC")),
                  "which is used")
-  expect_equal(y$tree$probe$heat_pulse_duration, 2)
+  expect_equal(y$tree$probe$heat_pulse_duration_s, 2)
 
   # A probe object built by the user is not modified.
-  own <- load_probe_config("symmetrical", custom_params = list(heat_pulse_duration = 3))
+  own <- load_probe("symmetrical", overrides = list(heat_pulse_duration_s = 3))
   z <- suppressMessages(sapflow(pulses = hp, probe = own, site = list(tz = "UTC")))
-  expect_equal(z$tree$probe$heat_pulse_duration, 3)
+  expect_equal(z$tree$probe$heat_pulse_duration_s, 3)
   expect_equal(own$heat_pulse_duration, 3)
 })
 

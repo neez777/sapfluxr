@@ -13,9 +13,9 @@ sapflow(
   weather = NULL,
   series = NULL,
   probe = NULL,
-  wood = NULL,
+  tree = NULL,
   site = NULL,
-  tree_id = "tree",
+  tree_id = NULL,
   config = NULL
 )
 
@@ -43,19 +43,21 @@ deficit (kPa) is added.}
 \item{series}{Optional long data frame of other logger series (dendrometer,
 soil moisture) with \code{datetime}, \code{series}, \code{variable}, \code{value} and \code{unit}.}
 
-\item{probe}{Probe configuration: a \code{ProbeConfiguration} object, or the name
-or YAML path of one (see \code{\link[=list_presets]{list_presets()}}). When \code{NULL} and the
+\item{probe}{Probe settings: the path of a probe file, the name of a preset
+(see \code{\link[=list_presets]{list_presets()}}) or the result of \code{\link[=load_probe]{load_probe()}}. When \code{NULL} and the
 velocities come from \code{\link[=read_velocity]{read_velocity()}} for a known sensor (for example
 Implexx IX-SF30), that sensor's probe preset is used.}
 
-\item{wood}{Wood properties: a \code{WoodProperties} object, or the name or YAML
-path of one.}
+\item{tree}{Tree settings: the path of a tree file, or the result of
+\code{\link[=load_tree]{load_tree()}}. They give the tree's size, its site, the wood sample and how
+the probe was installed.}
 
 \item{site}{Optional list with \code{latitude}, \code{longitude} (decimal degrees) and
 \code{tz} (an IANA time zone, ideally from \code{\link[=site_standard_tz]{site_standard_tz()}}). When \code{NULL},
-the wood properties' site location is used.}
+the tree file's site is used.}
 
-\item{tree_id}{Name of the tree, used in printed output and scripts.}
+\item{tree_id}{Name of the tree, used in printed output and scripts. When
+\code{NULL}, the tree file's \code{id} is used, or \code{"tree"} when it has none.}
 
 \item{config}{Optional analysis settings that override the package
 defaults: a named list or the path of a YAML file.}
@@ -72,7 +74,7 @@ An object of class \code{sapflow}.
 A list of class \code{summary_sapflow}.
 }
 \description{
-Brings together one tree's heat pulse data, its probe and wood settings, and
+Brings together one tree's heat pulse data, its tree and probe settings, and
 any weather or other logger series, ready for the processing steps. Supply
 either raw temperature traces (\code{pulses}) or velocities already calculated
 by a logger (\code{velocity}), not both. Every later step takes and returns this

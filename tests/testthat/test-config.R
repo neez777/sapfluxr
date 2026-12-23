@@ -7,8 +7,8 @@ test_that("defaults load and resolve unchanged without user settings", {
 test_that("user settings override defaults by key", {
   cfg <- sapfluxr:::resolve_config(user = list(baseline = list(method = "mean_3s")))
   expect_identical(cfg$baseline$method, "mean_3s")
-  expect_identical(cfg$baseline$mean_window_seconds,
-                   sapfluxr:::config_defaults()$baseline$mean_window_seconds)
+  expect_identical(cfg$baseline$short_window_seconds,
+                   sapfluxr:::config_defaults()$baseline$short_window_seconds)
 
   cfg <- sapfluxr:::resolve_config(
     user = list(hrm = list(start_seconds = 50)),
@@ -17,14 +17,20 @@ test_that("user settings override defaults by key", {
   expect_identical(cfg$hrm$start_seconds, 70)
 })
 
-test_that("unknown settings are dropped with a warning", {
-  expect_warning(
-    cfg <- sapfluxr:::resolve_config(user = list(baseline = list(methd = "x"),
-                                                 colour = "red")),
-    "baseline.methd, colour"
-  )
-  expect_null(cfg$colour)
-  expect_null(cfg$baseline$methd)
+test_that("an unknown setting is an error that suggests the right one", {
+  resolve <- function(...) sapfluxr:::resolve_config(user = list(...))
+  expect_error(resolve(baseline = list(methd = "x"), colour = "red"),
+               "`baseline.methd` (did you mean", fixed = TRUE)
+  expect_error(resolve(baseline = list(methd = "x"), colour = "red"), "`colour`")
+  # Under the wrong section, it says which.
+  expect_error(resolve(baseline = list(averaging = "x")), "`hrm.averaging`")
+
+  path <- tempfile(fileext = ".yaml")
+  on.exit(unlink(path))
+  writeLines(c("smothing:", "  method: sg"), path)
+  expect_error(sapfluxr:::resolve_config(user = path),
+               paste0("in '", basename(path), "': `smothing` (did you mean `smoothing`?)"),
+               fixed = TRUE)
 })
 
 test_that("settings can come from a YAML file", {

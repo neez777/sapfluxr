@@ -1,32 +1,18 @@
-# R/02b_wood_calculations.R
-# Wood Properties Calculation Functions
-# Calculates derived thermal and physical properties from measurements
+# Wood properties calculated from a wood sample.
 
-#' Calculate All Derived Wood Properties
+#' Wood properties from a sample's weights and volume, or its densities
 #'
-#' Calculates all derived wood properties from user measurements using the
-#' formulas from Burgess et al. (2001) and Barrett et al. (1995).
+#' From the fresh and oven-dry weights and the fresh volume, or the dry and
+#' fresh densities, calculates the moisture content, the thermal diffusivity
+#' along the grain and the factor that converts heat velocity to sap flux
+#' density (Burgess et al. 2001; Barrett et al. 1995). With both, the weights
+#' and volume are used.
 #'
-#' @param wood_properties WoodProperties R6 object with measurements and constants
-#'
-#' @return WoodProperties R6 object with populated derived_properties
-#'
-#' @details
-#' This function implements the complete calculation chain:
-#' 1. Unit conversions (g -> kg, cm^3 -> m^3)
-#' 2. Base densities (dry, fresh, basic)
-#' 3. Moisture content
-#' 4. Fiber saturation point properties
-#' 5. Thermal properties (conductivity, heat capacity, diffusivity)
-#' 6. Conversion factors (Y and Z)
-#'
-#' **Input Methods:**
-#' - Method 1: Provide fresh_weight_g, dry_weight_g, fresh_volume_cm3
-#' - Method 2: Provide density_dry_kg_m3 AND density_fresh_kg_m3
-#'
-#' Must provide ONE method. Both methods calculate all derived properties
-#' including Y and Z factors. Method 2 back-calculates moisture content from
-#' the density ratio: mc = (rho_fw/rho_dw) - 1.
+#' @param wood The `wood` section of the tree settings.
+#' @param constants The `physical_constants` of the analysis settings.
+#' @return Named list: the densities, moisture content and thermal properties
+#'   by name, with `sample_diffusivity_cm2_s` and
+#'   `sap_flux_conversion_factor`. An empty list when the sample is incomplete.
 #'
 #' @references
 #' Barrett D.J., Hatton T.J., Ash J.E. & Ball M.C. (1995) Evaluation of the heat
@@ -39,154 +25,54 @@
 #'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
 #'   \doi{10.1093/treephys/21.9.589}
 #'
-#' @family wood property functions
 #' @keywords internal
 #' @noRd
-calculate_wood_properties <- function(wood_properties) {
+calculate_wood <- function(wood, constants) {
+  out <- list()
+  weights <- wood[c("fresh_weight_g", "dry_weight_g", "fresh_volume_cm3")]
+  densities <- wood[c("dry_density_kg_m3", "fresh_density_kg_m3")]
 
-  # -------------------------------------------------------------------------
-  # Input validation
-  # -------------------------------------------------------------------------
-
-  if (!inherits(wood_properties, "WoodProperties")) {
-    stop("wood_properties must be a WoodProperties R6 object")
-  }
-
-  meas <- wood_properties$wood_measurements
-  const <- wood_properties$wood_constants
-
-  # Check that user provided ONE input method
-  method1_complete <- !is.null(meas$fresh_weight_g) &&
-                      !is.null(meas$dry_weight_g) &&
-                      !is.null(meas$fresh_volume_cm3)
-
-  method2_complete <- !is.null(meas$density_dry_kg_m3) &&
-                      !is.null(meas$density_fresh_kg_m3)
-
-  if (!method1_complete && !method2_complete) {
-    stop(paste(
-      "Must provide wood measurements using one of two methods:\n",
-      "Method 1: fresh_weight_g, dry_weight_g, fresh_volume_cm3\n",
-      "Method 2: density_dry_kg_m3 AND density_fresh_kg_m3"
-    ))
-  }
-
-  if (method1_complete && method2_complete) {
-    warning(paste(
-      "Both weight/volume data AND densities provided.",
-      "Using weight/volume data (Method 1) and ignoring densities."
-    ))
-  }
-
-  # -------------------------------------------------------------------------
-  # STEP 1: Unit Conversions
-  # -------------------------------------------------------------------------
-
-  deriv <- list()  # Will store all derived properties
-
-  if (method1_complete) {
-    # Convert weights from grams to kg
-    deriv$wf_kg <- meas$fresh_weight_g / 1000
-    deriv$wd_kg <- meas$dry_weight_g / 1000
-
-    # Convert volume from cm^3 to m^3
-    deriv$vf_m3 <- meas$fresh_volume_cm3 / (100^3)
-
+  # With densities, a volume of 1 m^3: it cancels out below.
+  if (!any(vapply(weights, is.null, logical(1)))) {
+    fresh_kg <- weights$fresh_weight_g / 1000
+    dry_kg <- weights$dry_weight_g / 1000
+    volume_m3 <- weights$fresh_volume_cm3 / (100^3)
+  } else if (!any(vapply(densities, is.null, logical(1)))) {
+    volume_m3 <- 1
+    fresh_kg <- densities$fresh_density_kg_m3 * volume_m3
+    dry_kg <- densities$dry_density_kg_m3 * volume_m3
   } else {
-    # Method 2: Have both densities
-    # Use arbitrary volume (1 m^3) for calculations that need weights/volumes
-    # The actual values don't matter since they cancel out in ratios
-    deriv$vf_m3 <- 1.0  # Arbitrary volume
-    deriv$wf_kg <- meas$density_fresh_kg_m3 * deriv$vf_m3
-    deriv$wd_kg <- meas$density_dry_kg_m3 * deriv$vf_m3
+    return(out)
   }
 
-  # -------------------------------------------------------------------------
-  # STEP 2: Calculate Base Densities
-  # -------------------------------------------------------------------------
+  rho_s <- constants$sap_density_kg_m3
+  c_s <- constants$sap_specific_heat_j_kg_k
+  c_dw <- constants$dry_wood_specific_heat_j_kg_k
 
-  # Calculate densities (works for both methods since we have wf, wd, vf)
-  # Dry wood density: rho_dw = wd / vf
-  deriv$rho_dw_kg_m3 <- deriv$wd_kg / deriv$vf_m3
+  # Dry weight over fresh volume, also called the basic density.
+  out$dry_density_kg_m3 <- dry_kg / volume_m3
+  out$fresh_density_kg_m3 <- fresh_kg / volume_m3
+  out$moisture_content_kg_kg <- (fresh_kg - dry_kg) / dry_kg
 
-  # Fresh wood density: rho_fw = wf / vf
-  deriv$rho_fw_kg_m3 <- deriv$wf_kg / deriv$vf_m3
+  # Fibre saturation point: moisture content, and the void fraction there.
+  relative_density <- out$dry_density_kg_m3 / rho_s
+  fsp_moisture <- 0.2 * relative_density^(-0.5)
+  fsp_void <- 1 - relative_density *
+    ((rho_s / constants$cell_wall_density_kg_m3) + fsp_moisture)
 
-  # Basic density (dry mass / fresh volume)
-  deriv$basic_density_kg_m3 <- deriv$rho_dw_kg_m3
+  # Thermal conductivity: dry wood at fibre saturation, then the free water.
+  dry_conductivity <- constants$dry_wood_conductivity_coef * (21 - 20 * fsp_void)
+  out$conductivity_w_m_k <- constants$sap_conductivity_w_m_k *
+    (out$moisture_content_kg_kg - fsp_moisture) *
+    (out$dry_density_kg_m3 / rho_s) + dry_conductivity
+  out$specific_heat_j_kg_k <- (dry_kg * c_dw + c_s * (fresh_kg - dry_kg)) / fresh_kg
 
-  # -------------------------------------------------------------------------
-  # STEP 3: Calculate Moisture Content
-  # -------------------------------------------------------------------------
+  # m^2/s to cm^2/s.
+  out$sample_diffusivity_cm2_s <- out$conductivity_w_m_k /
+    (out$fresh_density_kg_m3 * out$specific_heat_j_kg_k) * 100 * 100
 
-  # Moisture content: mc = (wf - wd) / wd  [kg/kg]
-  # Works for both methods since we have wf and wd (real or back-calculated)
-  deriv$mc_kg_kg <- (deriv$wf_kg - deriv$wd_kg) / deriv$wd_kg
-
-  # -------------------------------------------------------------------------
-  # STEP 4: Calculate Fiber Saturation Point Properties
-  # -------------------------------------------------------------------------
-
-  # Moisture content at FSP: mc_FSP = 0.2 * (rho_dw/rho_s)^(-0.5)
-  deriv$mc_FSP_kg_kg <- 0.2 * (deriv$rho_dw_kg_m3 / const$rho_sap_kg_m3)^(-0.5)
-
-  # Specific gravity: G = rho_dw / rho_s
-  deriv$specific_gravity <- deriv$rho_dw_kg_m3 / const$rho_sap_kg_m3
-
-  # Void fraction at FSP: Fv_FSP = 1 - G * ((rho_s/rho_cw) + mc_FSP)
-  deriv$Fv_FSP <- 1 - deriv$specific_gravity * (
-    (const$rho_sap_kg_m3 / const$rho_cell_wall_kg_m3) + deriv$mc_FSP_kg_kg
-  )
-
-  # -------------------------------------------------------------------------
-  # STEP 5: Calculate Thermal Properties
-  # -------------------------------------------------------------------------
-
-  # Thermal conductivity of dry wood at FSP: Kdw_FSP = 0.04186 * (21 - 20*Fv_FSP)
-  deriv$Kdw_FSP_W_m_K <- 0.04186 * (21 - 20 * deriv$Fv_FSP)
-
-  # Thermal conductivity of fresh sapwood
-  # Kfw = Ks * (mc - mc_FSP) * (rho_dw/rho_s) + Kdw_FSP
-  # Works for both methods since we now have mc
-  deriv$Kfw_W_m_K <- const$K_sap_W_m_K *
-                     (deriv$mc_kg_kg - deriv$mc_FSP_kg_kg) *
-                     (deriv$rho_dw_kg_m3 / const$rho_sap_kg_m3) +
-                     deriv$Kdw_FSP_W_m_K
-
-  # Specific heat capacity of fresh sapwood
-  # cfw = (wd*cdw + cs*(wf-wd)) / wf
-  # Works for both methods since we have wf and wd (real or back-calculated)
-  deriv$cfw_J_kg_K <- (deriv$wd_kg * const$c_dry_wood_J_kg_K +
-                       const$c_sap_J_kg_K * (deriv$wf_kg - deriv$wd_kg)) /
-                      deriv$wf_kg
-
-  # Actual thermal diffusivity (axial)
-  # kax = Kfw / (rho_fw * cfw) * 10000  [convert m^2/s to cm^2/s]
-  # Works for both methods - all required properties are calculated
-  deriv$thermal_diffusivity_actual_cm2_s <- deriv$Kfw_W_m_K /
-                                            (deriv$rho_fw_kg_m3 * deriv$cfw_J_kg_K) *
-                                            100 * 100
-
-  # -------------------------------------------------------------------------
-  # STEP 6: Calculate Conversion Factors
-  # -------------------------------------------------------------------------
-
-  # Thermal diffusivity correction factor: Y = kax / k_default
-  # Works for both methods
-  deriv$thermal_diffusivity_correction_factor <- deriv$thermal_diffusivity_actual_cm2_s /
-                                                  const$thermal_diffusivity_default_cm2_s
-
-  # Sap flux conversion factor: Z = (rho_dw/rho_s) * ((cdw + mc*cs) / cs)
-  # Works for both methods since we now have mc
-  deriv$sap_flux_conversion_factor <- (deriv$rho_dw_kg_m3 / const$rho_sap_kg_m3) *
-                                      ((const$c_dry_wood_J_kg_K + deriv$mc_kg_kg * const$c_sap_J_kg_K) /
-                                       const$c_sap_J_kg_K)
-
-  # -------------------------------------------------------------------------
-  # Update wood_properties object
-  # -------------------------------------------------------------------------
-
-  wood_properties$derived_properties <- deriv
-
-  return(wood_properties)
+  # Z: heat velocity to sap flux density.
+  out$sap_flux_conversion_factor <- (out$dry_density_kg_m3 / rho_s) *
+    ((c_dw + out$moisture_content_kg_kg * c_s) / c_s)
+  out
 }

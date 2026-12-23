@@ -26,15 +26,8 @@
 #'   Equivalent to what Tim's spreadsheet calls "Sapwood width".
 #' @param sensor_positions Character vector of sensor positions to include.
 #'   Options: \code{"outer"}, \code{"inner"}. Default: \code{c("outer", "inner")}.
-#' @param probe_config Optional probe configuration. Accepts:
-#'   \describe{
-#'     \item{NULL}{Uses standard ICT SFM1 defaults: probe length 35 mm,
-#'       outer sensor 22.5 mm from tip, inner sensor 7.5 mm from tip.}
-#'     \item{ProbeConfiguration}{Object from \code{\link{load_probe_config}()}.
-#'       Probe dimensions are read from the stored YAML data.}
-#'     \item{named list}{With fields \code{length}, \code{outer_sensor},
-#'       \code{inner_sensor} (all in mm, distances from probe tip).}
-#'   }
+#' @param probe Probe settings from \code{\link{load_probe}()}: where the
+#'   sensors sit along the needle.
 #'
 #' @return List containing:
 #'   \describe{
@@ -142,14 +135,14 @@
 #' print(areas$total_sapwood_area_cm2)
 #'
 #' # Probe installed through shaved bark (Tim's reference geometry)
-#' probe <- load_probe_config("symmetrical")
-#' probe$yaml_data$probe$spacer_thickness <- 2.5  # 2.5 mm hub-to-bark gap
+#' # with a 2.5 mm gap between the hub and the bark
+#' probe <- load_probe("symmetrical", list(spacer_thickness_mm = 2.5))
 #' areas2 <- calc_sapwood_areas(
 #'   dbh                  = 18.2,
 #'   bark_thickness_dbh   = 1.7,
 #'   bark_thickness_probe = 0.5,
 #'   sapwood_thickness    = 3.0,
-#'   probe_config         = probe
+#'   probe                = probe
 #' )
 #' print(areas2$total_sapwood_area_cm2)  # ~111.21 cm^2
 #' }
@@ -169,7 +162,7 @@ calc_sapwood_areas <- function(dbh,
                                 bark_thickness_probe,
                                 sapwood_thickness,
                                 sensor_positions = c("outer", "inner"),
-                                probe_config = NULL) {
+                                probe = load_probe()) {
 
   # ── Input validation ────────────────────────────────────────────────────────
   if (!is.numeric(dbh) || dbh <= 0) {
@@ -213,7 +206,7 @@ calc_sapwood_areas <- function(dbh,
   total_sapwood_area_cm2 <- sapwood_annulus_area(cambium_radius_cm, actual_sapwood_cm)
 
   # ── Probe landmark depths from cambium (cm) ──────────────────────────────────
-  landmarks         <- probe_sensor_depths(probe_config, bark_thickness_probe)
+  landmarks         <- probe_sensor_depths(probe, bark_thickness_probe)
   outer_sensor_cm   <- landmarks[["outer"]]
   inner_sensor_cm   <- landmarks[["inner"]]
   midpoint_cm       <- (outer_sensor_cm + inner_sensor_cm) / 2
@@ -592,28 +585,17 @@ calc_sap_flux <- function(flux_data,
 #' The probe needle hub sits on the shaved bark surface. The install offset
 #' combines the remaining (probe-site) bark and any spacer between hub and bark.
 #'
-#' @param probe_config `NULL` (35 mm needle, sensors 22.5 and 7.5 mm from the
-#'   tip), a named list, or a `ProbeConfiguration` object.
+#' @param probe Probe settings.
 #' @param bark_thickness_probe Bark left at the probe site after shaving, cm.
 #' @return Named numeric vector `c(outer, inner, tip)`, cm from the cambium,
 #'   with the spacer thickness (cm) as attribute `spacer_cm`.
 #' @keywords internal
 #' @noRd
-probe_sensor_depths <- function(probe_config, bark_thickness_probe) {
-  if (is.null(probe_config)) {
-    pc <- list()
-  } else if (inherits(probe_config, "ProbeConfiguration")) {
-    pc <- probe_config$yaml_data$probe %||% list()
-  } else if (is.list(probe_config)) {
-    pc <- probe_config$probe %||% probe_config
-    pc$length <- pc$length %||% probe_config$probe_length
-  } else {
-    stop("probe_config must be NULL, a named list, or a ProbeConfiguration object")
-  }
-  probe_length_mm   <- pc$length           %||% 35
-  outer_from_tip_mm <- pc$outer_sensor     %||% 22.5
-  inner_from_tip_mm <- pc$inner_sensor     %||% 7.5
-  spacer_mm         <- pc$spacer_thickness %||% 0
+probe_sensor_depths <- function(probe, bark_thickness_probe) {
+  probe_length_mm   <- probe$needle_length_mm
+  outer_from_tip_mm <- probe$outer_sensor_from_tip_mm
+  inner_from_tip_mm <- probe$inner_sensor_from_tip_mm
+  spacer_mm         <- probe$spacer_thickness_mm
 
   install_offset_mm <- bark_thickness_probe * 10 + spacer_mm
   depths <- c(
@@ -644,22 +626,15 @@ sapwood_annulus_area <- function(cambium_radius_cm, sapwood_thickness) {
 #' the bark thickness at DBH) and the heartwood boundary (the cambium radius
 #' minus the sapwood thickness), as in `calc_sapwood_areas()`.
 #'
-#' @param tree The `tree_measurements` list of a wood configuration.
+#' @param tree The tree settings' `tree` section.
 #' @return Sapwood area (cm^2), or `NULL` when the DBH, the bark thickness at
-#'   DBH or the sapwood thickness is missing or not usable.
+#'   DBH or the sapwood thickness is missing.
 #' @keywords internal
 #' @noRd
 tree_sapwood_area <- function(tree) {
-  value <- function(v) {
-    if (is.numeric(v) && length(v) == 1 && is.finite(v)) as.numeric(v) else NA_real_
-  }
-  dbh <- value(tree$dbh)
-  bark <- value(tree$bark_thickness_dbh)
-  sapwood <- value(tree$sapwood_thickness)
-  if (anyNA(c(dbh, bark, sapwood)) || dbh <= 0 || bark < 0 || sapwood <= 0) {
-    return(NULL)
-  }
-  cambium_radius_cm <- dbh / 2 - bark
+  needed <- c("dbh_cm", "bark_at_dbh_cm", "sapwood_thickness_cm")
+  if (!all(needed %in% names(tree))) return(NULL)
+  cambium_radius_cm <- tree$dbh_cm / 2 - tree$bark_at_dbh_cm
   if (cambium_radius_cm <= 0) return(NULL)
-  sapwood_annulus_area(cambium_radius_cm, sapwood)
+  sapwood_annulus_area(cambium_radius_cm, tree$sapwood_thickness_cm)
 }

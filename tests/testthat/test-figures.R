@@ -186,10 +186,10 @@ test_that("sap flow lines up with stem radius change and tree water deficit", {
 
 test_that("figures use whole-tree flow once it is integrated", {
   x <- figure_sapflow(days = 3)
-  wood <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  tree <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
   x <- suppressWarnings(sapflow(velocity = velocity(x)[c("datetime", "pulse_id", "method",
                                                          "sensor_position", "vh_raw_cm_hr")],
-                                probe = "symmetrical", wood = wood,
+                                probe = "symmetrical", tree = tree,
                                 weather = x$weather, series = x$series,
                                 site = list(tz = "Australia/Perth")))
   x <- suppressWarnings(aggregate_flux(integrate_flux(calc_flux_density(x))))
@@ -206,10 +206,10 @@ test_that("figures use whole-tree flow once it is integrated", {
 
 radial_sapflow <- function(days = 3, ...) {
   x <- figure_sapflow(days = days)
-  wood <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+  tree <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
   x <- suppressWarnings(sapflow(velocity = velocity(x)[c("datetime", "pulse_id", "method",
                                                          "sensor_position", "vh_raw_cm_hr")],
-                                probe = "symmetrical", wood = wood,
+                                probe = "symmetrical", tree = tree,
                                 site = list(tz = "Australia/Perth")))
   suppressWarnings(aggregate_flux(integrate_flux(calc_flux_density(x), ...)))
 }
@@ -218,7 +218,7 @@ test_that("the radial profile splits water use between the rings as integrated",
   expect_error(plot_data(figure_sapflow(days = 2), "radial_profile"), "integrate_flux")
 
   # 40 mm of sapwood: both sensors in sapwood, unmeasured beyond the inner one.
-  x <- radial_sapflow(geometry = list(sapwood_thickness = 4))
+  x <- radial_sapflow(geometry = list(sapwood_thickness_cm = 4))
   d <- plot_data(x, "radial_profile")
   expect_identical(as.character(d$ring), c("Outer sensor", "Inner sensor", "Unmeasured"))
   expect_equal(d$depth_from_mm[1], 0)
@@ -251,7 +251,7 @@ test_that("the radial profile splits water use between the rings as integrated",
   expect_equal(attr(one, "dates"), rep(as.Date("2024-10-02"), 2))
   expect_equal(one$area_cm2, d$area_cm2)
 
-  flat <- radial_sapflow(geometry = list(sapwood_thickness = 4), method = "constant_velocity")
+  flat <- radial_sapflow(geometry = list(sapwood_thickness_cm = 4), method = "constant_velocity")
   flat_d <- plot_data(flat, "radial_profile")
   expect_equal(attr(flat_d, "profile")$level, flat_d$jv_mean)
 

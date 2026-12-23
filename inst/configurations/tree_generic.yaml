@@ -1,0 +1,43 @@
+# Tree settings for sapflow(tree = ): one file per tree. Copy this file, fill in
+# what you measured and delete the lines you don't need. A name sapfluxr doesn't
+# know is an error, so a misspelt line can't be missed.
+
+description: Typical softwood, for trying things out before a tree is measured
+
+tree:
+  id:                           # name used in output, file names and scripts
+  species:
+  dbh_cm:                       # diameter at breast height, over the bark
+  bark_at_dbh_cm:               # bark thickness where the DBH was measured
+  bark_at_probe_cm:             # bark left at the probe after shaving
+  sapwood_thickness_cm:         # cambium to heartwood
+
+site:
+  latitude:                     # decimal degrees, south negative
+  longitude:                    # decimal degrees, east positive
+  timezone:                     # such as Australia/Perth
+
+# Wood sample: weights and volume, or the two densities. The densities here are
+# typical of softwood and give a thermal diffusivity of 0.0025 cm^2/s.
+wood:
+  fresh_weight_g:
+  dry_weight_g:                 # oven dry
+  fresh_volume_cm3:
+  dry_density_kg_m3: 540        # oven-dry weight / fresh volume
+  fresh_density_kg_m3: 1010     # fresh weight / fresh volume
+  thermal_diffusivity_cm2_s:    # used instead of the value from the wood sample
+  temperature_c: 20             # typical wood temperature while measuring
+
+# The wound starts at the drill bit's width plus the wound addition on each side.
+# With `installed`, `removed` and `final_wound_diameter_mm` it grows evenly
+# between the two dates.
+installation:
+  drill_bit_diameter_mm: 2.0
+  wound_addition_mm: 0.3        # on each side
+  installed:                    # YYYY-MM-DD, or YYYY-MM-DD HH:MM
+  removed:                      # or last checked
+  final_wound_diameter_mm:      # measured when removed
+  reinstalled:                  # dates the probe went into a fresh hole: [2024-06-15, 2024-09-01]
+  wound_when_removed_mm:        # wound measured at each of those dates: [2.8, 2.7]
+  wound_diameter_mm:            # measured width used as it is, with no growth: one
+                                # value, or one for each period between reinstallations

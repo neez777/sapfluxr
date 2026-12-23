@@ -34,9 +34,9 @@
 #'
 #' @param x A `sapflow` object.
 #' @param wound_diameter Optional single positive numeric wound diameter in cm.
-#'   When `NULL` (the default), wound diameters are obtained from
-#'   `x$tree$wood$wound_correction`, either as a time-varying diameter from
-#'   `drill_bit_diameter_mm` or as a fixed `wound_diameter_cm`. Units: cm.
+#'   When `NULL` (the default), the width comes from the tree file's
+#'   `installation` settings: the measured `wound_diameter_mm`, or a width that
+#'   starts at `drill_bit_diameter_mm` and grows (see [load_tree()]).
 #' @param math Character string specifying the wound correction equation:
 #'   `"linear"` (default, `B * vh`) or `"polynomial"`
 #'   (`b * vh + c * vh^2 + d * vh^3`, Burgess et al. 2001, Eq. 6, with `vh` in
@@ -59,15 +59,14 @@
 #' @param reinstall_dates Optional times the probe was taken out and put in a
 #'   fresh hole (`POSIXct`, or text such as `"2025-03-14 10:30"` in site
 #'   standard time). The wound goes back to its starting size (drill bit plus
-#'   the wound addition on each side) at each one. Replaces any
-#'   `reinstall_dates` in the wood properties (an empty vector removes
-#'   them). Needs the wood properties'
-#'   time-varying wound (`drill_bit_diameter_mm`); not used with a fixed
-#'   `wound_diameter`.
+#'   the wound addition on each side) at each one. Replaces the
+#'   `reinstalled` dates in the tree settings (an empty vector removes
+#'   them). Needs the tree settings' `drill_bit_diameter_mm`; not used with a
+#'   fixed `wound_diameter`.
 #' @param reinstall_diameters Optional wound diameters (mm) measured when the
 #'   probe was taken out, one per `reinstall_dates` (`NA` when not measured).
 #'   Each sets how fast the wound grew before that reinstallation, from the
-#'   wood properties' `initial_date` (or the first reading when there is
+#'   tree settings' `installed` date (or the first reading when there is
 #'   none); without one the growth rate of the last installation is used.
 #'
 #' @return The updated `sapflow` object `x` with `vh_wound_cm_hr`, `wound_b`,
@@ -77,7 +76,7 @@
 #'
 #' @section Prerequisites:
 #' Heat pulse velocities must already be present on `x`, together with either
-#' `wound_diameter` or wound settings supplied via `wood` in [sapflow()].
+#' `wound_diameter` or tree settings with an `installation` section.
 #'
 #' @references
 #' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.
@@ -104,7 +103,7 @@
 #' x <- sapflow(
 #'   velocity = vh,
 #'   probe = "symmetrical",
-#'   wood = "eucalyptus",
+#'   tree = "generic",
 #'   site = list(tz = "UTC")
 #' )
 #' x <- correct_wound(x, wound_diameter = 0.2)
@@ -157,7 +156,7 @@ correct_wound <- function(x,
   diameter <- wound_diameters(x, v$datetime[is_ref], wound_diameter,
                               reinstall_dates, reinstall_diameters)
 
-  needle_mm <- needle_diameter %||% probe_needle_diameter(x$tree$probe) %||% 1.3
+  needle_mm <- needle_diameter %||% x$tree$probe$needle_diameter_mm %||% 1.3
   coefs <- wound_coefficients_for(
     diameter, vp$probe_spacing, needle_mm, coefficients,
     tol = config_value(x, "wound_coefficients", default = wound_tolerances())
@@ -202,23 +201,11 @@ correct_wound <- function(x,
   validate_sapflow(x)
 }
 
-#' Needle diameter of a probe configuration
-#'
-#' @param probe A `ProbeConfiguration`, or `NULL`.
-#' @return Needle diameter (mm), or `NULL` when the configuration has none.
-#' @keywords internal
-#' @noRd
-probe_needle_diameter <- function(probe) {
-  if (is.null(probe)) return(NULL)
-  d <- probe$yaml_data$probe$needle_diameter %||% probe$probe_diameter
-  if (is.numeric(d) && length(d) == 1L && is.finite(d) && d > 0) as.numeric(d) else NULL
-}
-
 #' Wound diameter at given times
 #'
-#' A fixed `wound_diameter`, else the wood properties' wound: a time-varying
-#' diameter from `drill_bit_diameter_mm` (with any reinstallations), or a fixed
-#' `wound_diameter_cm`.
+#' A fixed `wound_diameter`, else the wound in the tree settings: the measured
+#' `wound_diameter_mm`, or one that starts at the drill bit's width plus the
+#' wound addition and grows, with any reinstallations.
 #'
 #' @param x A `sapflow` object.
 #' @param times `POSIXct` times.
@@ -229,70 +216,62 @@ probe_needle_diameter <- function(probe) {
 #' @noRd
 wound_diameters <- function(x, times, wound_diameter = NULL, reinstall_dates = NULL,
                             reinstall_diameters = NULL) {
-  # NULL keeps the wood properties' reinstallations; an empty vector removes them.
-  has_reinstall <- !is.null(reinstall_dates)
   if (!is.null(wound_diameter)) {
     if (!is.numeric(wound_diameter) || length(wound_diameter) != 1L ||
         is.na(wound_diameter) || !is.finite(wound_diameter) || wound_diameter <= 0) {
       stop("`wound_diameter` must be a single positive number (in cm).", call. = FALSE)
     }
     if (length(reinstall_dates) > 0L) {
-      stop("`reinstall_dates` apply to the wood properties' wound, not a fixed ",
+      stop("`reinstall_dates` apply to the wound in the tree settings, not a fixed ",
            "`wound_diameter`.", call. = FALSE)
     }
     return(rep(as.numeric(wound_diameter), length(times)))
   }
-  missing_msg <- paste0(
-    "Give `wound_diameter` (cm) or supply `wood` with wound settings ",
-    "to sapflow()."
-  )
-  wood <- x$tree$wood
-  if (is.null(wood)) stop(missing_msg, call. = FALSE)
-  wc <- wood$wound_correction
+
+  installation <- x$tree$settings$installation
+  if (is.null(installation$drill_bit_diameter_mm) &&
+      is.null(installation$wound_diameter_mm)) {
+    stop("The wound's size is unknown: give `wound_diameter` (cm), or add ",
+         "drill_bit_diameter_mm or wound_diameter_mm to the tree settings.",
+         call. = FALSE)
+  }
   tz <- x$tree$site$tz %||% attr(times, "tzone") %||% ""
-  if (!is.null(wc$drill_bit_diameter_mm)) {
-    if (has_reinstall) {
-      wc <- wound_reinstalls(wc, reinstall_dates, reinstall_diameters, tz)
-    } else if (!is.null(reinstall_diameters)) {
-      stop("Give `reinstall_dates` with `reinstall_diameters`.", call. = FALSE)
+  # NULL keeps the tree settings' reinstallations; an empty vector removes them.
+  if (!is.null(reinstall_dates)) {
+    if (is.null(installation$drill_bit_diameter_mm) && length(reinstall_dates) > 0L) {
+      stop("`reinstall_dates` need drill_bit_diameter_mm in the tree settings.",
+           call. = FALSE)
     }
-    # With reinstallations but no installation date, the first probes went in
-    # at the start of the record, so the first period can grow too.
-    if (length(wc$reinstall_dates) > 0L && is.null(wc$initial_date) && length(times) > 0L) {
-      wc$initial_date <- min(times, na.rm = TRUE)
-    }
-    return(calc_wound_diameter(times, wound_config_in_tz(wc, tz)))
+    installation <- wound_reinstalls(installation, reinstall_dates,
+                                     reinstall_diameters, tz)
+  } else if (!is.null(reinstall_diameters)) {
+    stop("Give `reinstall_dates` with `reinstall_diameters`.", call. = FALSE)
   }
-  if (length(reinstall_dates) > 0L) {
-    stop("`reinstall_dates` need the wood properties' drill bit diameter ",
-         "(wound_correction: drill_bit_diameter_mm).", call. = FALSE)
+  # With reinstallations but no installation date, the first probes went in
+  # at the start of the record, so the first period can grow too.
+  if (length(installation$reinstalled) > 0L && is.null(installation$installed) &&
+      length(times) > 0L) {
+    installation$installed <- min(times, na.rm = TRUE)
   }
-  if (!is.null(wc$wound_diameter_cm)) {
-    if (!is.numeric(wc$wound_diameter_cm) || length(wc$wound_diameter_cm) != 1L ||
-        is.na(wc$wound_diameter_cm) || !is.finite(wc$wound_diameter_cm) ||
-        wc$wound_diameter_cm <= 0) {
-      stop("`wood$wound_correction$wound_diameter_cm` must be a single ",
-           "positive number (in cm).", call. = FALSE)
-    }
-    return(rep(as.numeric(wc$wound_diameter_cm), length(times)))
-  }
-  stop(missing_msg, call. = FALSE)
+  installation$wound_addition_mm <- installation$wound_addition_mm %||%
+    config_value(x, "wound.addition_mm")
+  calc_wound_diameter(times, installation_in_tz(installation, tz))
 }
 
-#' Put reinstallations into a wound configuration
+#' Put reinstallations given for one run into the installation settings
 #'
-#' @param wc The wood properties' `wound_correction` list.
+#' @param installation The tree settings' `installation` section.
 #' @param dates,diameters As `reinstall_dates` and `reinstall_diameters` in
 #'   [correct_wound()].
 #' @param tz Site time zone.
-#' @return `wc` with `reinstall_dates` and `reinstall_measured_diameters`.
+#' @return `installation` with `reinstalled` and `wound_when_removed_mm`.
 #' @keywords internal
 #' @noRd
-wound_reinstalls <- function(wc, dates, diameters, tz) {
-  wc$reinstall_measured_diameters <- NULL
+wound_reinstalls <- function(installation, dates, diameters, tz) {
+  installation$wound_when_removed_mm <- NULL
   if (length(dates) == 0L) {
-    wc$reinstall_dates <- NULL
-    return(wc)
+    installation$reinstalled <- NULL
+    return(installation)
   }
   when <- if (inherits(dates, "POSIXct")) {
     dates
@@ -305,8 +284,7 @@ wound_reinstalls <- function(wc, dates, diameters, tz) {
          call. = FALSE)
   }
   ord <- order(when)
-  wc$reinstall_dates <- when[ord]
-  wc$reinstall_measured_diameters <- NULL
+  installation$reinstalled <- when[ord]
   if (!is.null(diameters)) {
     if (!is.numeric(diameters) || length(diameters) != length(when)) {
       stop("`reinstall_diameters` must be numbers (mm), one per reinstall date.",
@@ -315,41 +293,26 @@ wound_reinstalls <- function(wc, dates, diameters, tz) {
     if (any(diameters <= 0, na.rm = TRUE)) {
       stop("`reinstall_diameters` must be positive (mm).", call. = FALSE)
     }
-    wc$reinstall_measured_diameters <- as.numeric(diameters)[ord]
+    installation$wound_when_removed_mm <- as.numeric(diameters)[ord]
   }
-  wc
+  installation
 }
 
-#' Convert wound configuration date fields to POSIXct in site time zone
+#' Installation dates as times at the site
 #'
-#' @param config A `wound_correction` list from a `WoodProperties` object.
-#' @param tz Character site time zone string.
-#' @return A copy of `config` with `initial_date`, `final_date`, and
-#'   `reinstall_dates` converted to `POSIXct` in `tz` when they are character
-#'   or `Date` (`Date` values become midnight in `tz`); other fields are left
-#'   unchanged.
+#' @param installation The tree settings' `installation` section.
+#' @param tz Site time zone.
+#' @return `installation` with `installed`, `removed` and `reinstalled` as
+#'   `POSIXct`. A date without a time is midnight in `tz`.
 #' @keywords internal
 #' @noRd
-wound_config_in_tz <- function(config, tz) {
-  if (is.null(config)) {
-    return(config)
+installation_in_tz <- function(installation, tz) {
+  for (name in c("installed", "removed", "reinstalled")) {
+    value <- installation[[name]]
+    if (is.null(value) || inherits(value, "POSIXct")) next
+    # Read one by one, so a date without a time doesn't drop the others' times.
+    times <- lapply(sub("T", " ", as.character(value)), as.POSIXct, tz = tz)
+    installation[[name]] <- do.call(c, times)
   }
-  tz <- tz %||% ""
-  date_fields <- c("initial_date", "final_date", "reinstall_dates")
-  for (field in date_fields) {
-    val <- config[[field]]
-    if (is.null(val)) {
-      next
-    }
-    if (is.character(val)) {
-      config[[field]] <- as.POSIXct(val, tz = tz)
-    } else if (inherits(val, "Date")) {
-      config[[field]] <- as.POSIXct(
-        as.character(val),
-        format = "%Y-%m-%d",
-        tz = tz
-      )
-    }
-  }
-  config
+  installation
 }

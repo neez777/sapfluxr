@@ -648,14 +648,14 @@ wound_plot_data <- function(x, wound_diameter = NULL, reinstall_dates = NULL,
                                         reinstall_diameters)
   )
   tz <- x$tree$site$tz %||% attr(times, "tzone") %||% ""
-  # Reinstallations shown: those given, else the wood properties' own (none
+  # Reinstallations shown: those given, else the tree settings' own (none
   # with a fixed diameter).
   dates <- if (!is.null(wound_diameter)) {
     NULL
   } else if (!is.null(reinstall_dates)) {
     reinstall_dates
   } else {
-    x$tree$wood$wound_correction$reinstall_dates
+    x$tree$settings$installation$reinstalled
   }
   when <- if (length(dates) == 0L) {
     times[0]
@@ -1306,7 +1306,7 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
 #'   method = rep(c("HRM", "MHR"), each = n), sensor_position = "outer",
 #'   vh_raw_cm_hr = c(0.2 + 0.9 * mhr + stats::rnorm(n, sd = 0.2), mhr)
 #' )
-#' x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+#' x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
 #'              site = list(tz = "UTC"))
 #' x <- calibrate_methods(x, threshold = 20, min_points = 20)
 #' plot_calibration(x)
@@ -1440,8 +1440,8 @@ plot_calibration <- function(x, methods = NULL) {
 #'   sensor_position = rep(c("outer", "inner"), each = 144),
 #'   vh_raw_cm_hr = rep(5 * pmax(0, sin(((0:143) %% 48 - 12) / 48 * 2 * pi)), 2)
 #' )
-#' wood <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-#' x <- sapflow(velocity = vh, probe = "symmetrical", wood = wood,
+#' tree <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
+#' x <- sapflow(velocity = vh, probe = "symmetrical", tree = tree,
 #'              site = list(tz = "UTC"))
 #' x <- aggregate_flux(integrate_flux(calc_flux_density(x)))
 #' plot_flux(x, level = "daily")

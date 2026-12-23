@@ -44,8 +44,8 @@ vh <- data.frame(
   sensor_position = rep(c("outer", "inner"), each = 144),
   vh_raw_cm_hr = rep(5 * pmax(0, sin(((0:143) \%\% 48 - 12) / 48 * 2 * pi)), 2)
 )
-wood <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-x <- sapflow(velocity = vh, probe = "symmetrical", wood = wood,
+tree <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
+x <- sapflow(velocity = vh, probe = "symmetrical", tree = tree,
              site = list(tz = "UTC"))
 x <- aggregate_flux(integrate_flux(calc_flux_density(x)))
 plot_flux(x, level = "daily")

@@ -1,0 +1,27 @@
+# Tree settings for the bundled example. Invented values, not a measured tree.
+description: Invented jarrah tree for the bundled synthetic example
+
+tree:
+  species: Eucalyptus marginata
+  dbh_cm: 47.3
+  bark_at_dbh_cm: 1.1         # where the DBH was measured
+  bark_at_probe_cm: 0.5       # left at the probe after shaving
+  sapwood_thickness_cm: 2
+
+site:
+  latitude: -31.95
+  longitude: 115.86
+  timezone: Australia/Perth
+
+wood:
+  fresh_weight_g: 0.212
+  dry_weight_g: 0.117
+  fresh_volume_cm3: 0.193
+  temperature_c: 20
+
+installation:
+  drill_bit_diameter_mm: 1.3
+  wound_addition_mm: 0.3      # on each side
+  installed: 2024-09-02
+  removed: 2025-08-29
+  final_wound_diameter_mm: 2.6

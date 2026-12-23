@@ -35,14 +35,11 @@ undone by rerunning an earlier step do not appear. The Shiny app exports
 its scripts with this function too.
 }
 \details{
-Probe and wood objects are written as the \code{\link[=load_probe_config]{load_probe_config()}} or
-\code{\link[=load_wood_properties]{load_wood_properties()}} call that made them, with a bundled preset named
-rather than given as a path inside the R library, and a YAML file of your
-own written as its path. Before writing, each object is rebuilt from that
-call and compared with the one the analysis used. An object changed after
-loading (for example \code{probe$heat_pulse_duration <- 3}), or built in code,
-can't be rebuilt that way: the script then has \code{NULL} in its place with a
-comment saying why, and \code{write_script()} warns.
+Tree and probe settings are written as the path of your own file, or as a
+\code{\link[=load_tree]{load_tree()}} or \code{\link[=load_probe]{load_probe()}} call. The call names the file or preset they
+came from and lists each setting that differs from it, whether it was changed
+with \code{overrides} or afterwards (for example \code{probe$heat_pulse_duration_s <- 3}). Settings that came from a list, or from a file that is no longer there,
+are written out in full.
 
 Each step is written with the settings it used, whether they were given or
 came from the analysis settings, so the script shows what was done and a

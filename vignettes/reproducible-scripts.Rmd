@@ -27,7 +27,7 @@ pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   trim_to_days(from = "2024-11-02", to = "2024-11-06", tz = tz)
 
 x <- sapflow(pulses = pulses, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+             tree = example_file("Sample_Tree.yaml"), tree_id = "jarrah_1") |>
   calc_velocity(methods = "HRM", baseline = "mean_3s") |>
   flag_quality() |>
   find_zero_flow(approach = "manual", dates = as.Date("2024-11-03"))
@@ -67,22 +67,22 @@ differ from the package defaults:
 write_script(x, file = "jarrah_1_analysis.R")
 ```
 
-## Changed probe and wood settings
+## Changed probe and tree settings
 
-To change a value from a probe or wood file, load the file with the change
+To change a value from a probe or tree file, load the file with the change
 rather than editing a copy. The script then names your file and shows exactly
 what was changed:
 
 ```{r overrides}
-wood <- load_wood_properties(example_file("Sample_Wood_Config.yml"),
-                             overrides = list(final_diameter_mm = 2.9),
-                             tree_overrides = list(dbh = 48.3))
-write_script(sapflow(pulses = pulses, probe = "symmetrical", wood = wood,
+tree <- load_tree(example_file("Sample_Tree.yaml"),
+                  overrides = list(dbh_cm = 48.3, final_wound_diameter_mm = 2.9))
+write_script(sapflow(pulses = pulses, probe = "symmetrical", tree = tree,
                      tree_id = "jarrah_1"))
 ```
 
-`load_probe_config()` does the same with `custom_params`. Both take any
-setting by its name in the YAML file, and stop if they don't know the name.
+`load_probe()` works the same way. Both take any setting by its name in the
+file, and stop if they don't know the name. A setting changed after loading, such
+as `tree$tree$dbh_cm <- 48.3`, is listed in the script too.
 
 The script names the original files by their full paths. Move the files, or
 edit the paths, before running it on another computer.
@@ -118,7 +118,7 @@ differ from the package defaults:
 
 ```{r config}
 z <- sapflow(pulses = pulses, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"),
+             tree = example_file("Sample_Tree.yaml"),
              config = list(quality_calculation = list(max_change_cm_hr = 6)))
 grep("config", write_script(z), value = TRUE)
 ```
@@ -127,5 +127,5 @@ grep("config", write_script(z), value = TRUE)
 
 The shiny-sapfluxr app builds the same object and calls the same functions.
 Its "Export script" button calls `write_script()`, so the script you download
-from the app is the analysis you ran in it. A probe or wood value edited in the
+from the app is the analysis you ran in it. A probe or tree setting edited in the
 app is written as a change to the preset or file you loaded, as above.

@@ -12,7 +12,7 @@ segment_example <- function() {
   d <- data.frame(datetime = rep(times, 2), pulse_id = rep(seq_along(times), 2),
                   method = "HRM", sensor_position = rep(c("outer", "inner"), each = length(times)),
                   vh_raw_cm_hr = c(vh, vh + 0.2))
-  x <- sapflow(velocity = d, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(velocity = d, probe = "symmetrical", tree = "generic",
               site = list(tz = "UTC"))
   find_zero_flow(x, approach = "manual", dates = as.Date(c("2024-10-04", "2024-10-07")))
 }

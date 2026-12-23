@@ -51,7 +51,7 @@ vh <- data.frame(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+  tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
   site = list(tz = "UTC")
 )
 x <- calc_flux_density(x)

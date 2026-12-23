@@ -30,7 +30,7 @@ test_that("flux density reproduces legacy for HRM and calibrated MHR", {
   # which is what legacy's HRM rows hold.
   expect_false(anyNA(m$index))
   expect_equal(m$new$jv_cm3_cm2_hr, m$legacy$Jv_cm3_cm2_hr, tolerance = 1e-10)
-  expect_equal(x$flux$conversion$z, golden_wood()$derived_properties$sap_flux_conversion_factor)
+  expect_equal(x$flux$conversion$z, golden_tree()$derived$sap_flux_conversion_factor)
 })
 
 test_that("sDMA is a method of its own, and HRM stays HRM", {
@@ -67,11 +67,17 @@ test_that("flux density can follow temperature", {
   x <- golden_through_sdma()
   static <- flux(calc_flux_density(x, temperature = "static", temperature_c = 20), "density")
   dynamic <- flux(calc_flux_density(x, temperature = "dynamic"), "density")
-  z20 <- sap_flux_conversion_factor_at_temp(x$tree$wood, 20)
+  derived <- x$tree$settings$derived
+  z20 <- sap_flux_conversion_factor_at_temp(derived, 1000, 20)
   expect_equal(static$jv_cm3_cm2_hr, static$vh_cm_hr * z20)
-  z_row <- sap_flux_conversion_factor_at_temp(x$tree$wood, velocity(x)$prepulse_temp_c)
+  z_row <- sap_flux_conversion_factor_at_temp(derived, 1000, velocity(x)$prepulse_temp_c)
   measured <- dynamic$method != "sDMA"  # sDMA rows are copies appended after them
   expect_equal(dynamic$jv_cm3_cm2_hr[measured], dynamic$vh_cm_hr[measured] * z_row)
+  # Without a temperature, the tree settings' own is used, and recorded.
+  own <- calc_flux_density(x, temperature = "static")
+  expect_identical(flux(own, "density"), static)
+  expect_match(one_line(write_script(own)), "temperature_c = 20", fixed = TRUE)
+  x$tree$settings$wood$temperature_c <- NULL
   expect_error(calc_flux_density(x, temperature = "static"), "temperature_c")
 })
 
@@ -155,8 +161,10 @@ test_that("aggregation options and reruns behave", {
   outer_only <- integrate_flux(calc_flux_density(golden_through_sdma()), sensors = "outer")
   expect_true(all(flux(outer_only, "tree")$q_inner_cm3_hr == 0))
   expect_error(integrate_flux(calc_flux_density(golden_through_sdma()),
-                              geometry = list(dbh = NULL, sapwood_thickness = "a")),
-               "Missing required tree geometry")
+                              geometry = list(dbh_cm = NULL, sapwood_thickness_cm = "a")),
+               "add dbh_cm, sapwood_thickness_cm to the tree settings")
+  expect_error(integrate_flux(calc_flux_density(golden_through_sdma()),
+                              geometry = list(dbh = 40)), "did you mean `dbh_cm`")
 })
 
 test_that("the whole pipeline runs end to end and its script reproduces it", {

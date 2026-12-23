@@ -25,8 +25,8 @@ hrm_pulse <- function(interval = 1, pre = 30, post = 140) {
 # HRM for one pulse through calc_velocity(), with heat pulse duration
 # `duration` (s) and the HRM options in `...`.
 hrm_velocity <- function(p, duration = 3, ...) {
-  probe <- load_probe_config("symmetrical",
-                             custom_params = list(heat_pulse_duration = duration))
+  probe <- load_probe("symmetrical",
+                             overrides = list(heat_pulse_duration_s = duration))
   x <- sapflow(pulses = p$data, probe = probe, site = list(tz = "UTC"))
   v <- velocity(calc_velocity(x, methods = "HRM", k = 0.0025, probe_spacing = 0.6, ...))
   v[v$method == "HRM", ]
@@ -82,7 +82,7 @@ test_that("the HRM window is found at sampling intervals that are not exact", {
 })
 
 test_that("calc_velocity() takes and records the HRM options", {
-  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   expect_error(calc_velocity(x, methods = "HRM", hrm_averaging = "median"),
                "hrm_averaging")
@@ -98,7 +98,7 @@ test_that("calc_velocity() takes and records the HRM options", {
   z <- calc_velocity(x, methods = "HRM")
   w <- velocity(z)
   expect_true(all(w$hrm_window_start_sec[w$method == "HRM" & !is.na(w$vh_raw_cm_hr)] ==
-                    60 + x$tree$probe$heat_pulse_duration))
+                    60 + x$tree$probe$heat_pulse_duration_s))
 })
 
 test_that("the ICT options reproduce Sap Flow Tool's uncorrected HRM velocities", {
@@ -114,8 +114,8 @@ test_that("the ICT options reproduce Sap Flow Tool's uncorrected HRM velocities"
   sft <- utils::read.csv(sft_file, skip = 5, check.names = FALSE)
   key <- format(as.POSIXct(paste(sft$Date, sft$Time), format = "%d/%m/%Y %H:%M:%S",
                            tz = "UTC"), "%Y-%m-%d %H:%M:%S")
-  probe <- load_probe_config("symmetrical", custom_params = list(heat_pulse_duration = 3))
-  x <- sapflow(pulses = read_heat_pulse(bin), probe = probe, wood = "eucalyptus")
+  probe <- load_probe("symmetrical", overrides = list(heat_pulse_duration_s = 3))
+  x <- sapflow(pulses = read_heat_pulse(bin), probe = probe, tree = "generic")
   # The window from the end of the pulse is the default; the averaging is not.
   v <- velocity(calc_velocity(x, methods = "HRM", k = 0.0025, probe_spacing = 0.6,
                               hrm_averaging = "ratio_of_means"))

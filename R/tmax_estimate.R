@@ -121,11 +121,11 @@ first_present <- function(...) {
 #'   `"spacing"` for needle distance from the heater (cm) given `k`.
 #' @param k Optional single positive finite numeric thermal diffusivity
 #'   (cm^2/s). When `solve_for = "spacing"`, this is the known value used in
-#'   the calculation (defaulting to the wood property or device setting in `x`).
+#'   the calculation (defaulting to the tree settings' or the logger's in `x`).
 #'   When `solve_for = "k"`, this is the assumed value used for comparison.
 #' @param probe_spacing Optional single positive finite numeric needle spacing
 #'   (cm). When `solve_for = "k"`, this is the known value used in the
-#'   calculation (defaulting to the probe configuration or device setting in
+#'   calculation (defaulting to the probe settings' or the logger's in
 #'   `x`). When `solve_for = "spacing"`, this is the assumed value used for
 #'   comparison.
 #' @param heat_pulse_duration Optional single positive finite numeric heat
@@ -253,7 +253,7 @@ estimate_from_tmax <- function(x,
 
   t0 <- first_present(
     heat_pulse_duration,
-    x$tree$probe$heat_pulse_duration,
+    x$tree$probe$heat_pulse_duration_s,
     x$tree$device$heat_pulse_duration
   )
   if (is.null(t0)) {
@@ -261,11 +261,10 @@ estimate_from_tmax <- function(x,
   }
   t0 <- positive_number(t0, "heat_pulse_duration")
 
-  wood_k_actual <- x$tree$wood$derived_properties$thermal_diffusivity_actual_cm2_s
-  wood_k_default <- x$tree$wood$wood_constants$thermal_diffusivity_default_cm2_s
+  tree_k <- x$tree$settings$derived$thermal_diffusivity_cm2_s
   device_k <- x$tree$device$k
 
-  probe_x <- x$tree$probe$required_parameters$x
+  probe_x <- probe_spacing_cm(x$tree$probe)
   device_spacing <- x$tree$device$probe_spacing
 
   if (solve_for == "k") {
@@ -278,15 +277,15 @@ estimate_from_tmax <- function(x,
     }
     spacing <- positive_number(spacing, "probe_spacing")
 
-    assumed <- first_present(k, wood_k_actual, wood_k_default, device_k)
+    assumed <- first_present(k, tree_k, device_k)
     if (!is.null(assumed)) {
       assumed <- positive_number(assumed, "k")
     }
     unit <- "cm^2/s"
   } else {
-    k_use <- first_present(k, wood_k_actual, wood_k_default, device_k)
+    k_use <- first_present(k, tree_k, device_k)
     if (is.null(k_use)) {
-      stop("Give `k` (cm^2/s) or supply `wood` to sapflow().", call. = FALSE)
+      stop("Give `k` (cm^2/s) or supply `tree` to sapflow().", call. = FALSE)
     }
     k_use <- positive_number(k_use, "k")
 

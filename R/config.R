@@ -29,9 +29,8 @@ config_defaults <- function() {
 
 #' Resolve the analysis settings
 #'
-#' Merges the package defaults, then `user`, then `overrides`. Keys that the
-#' defaults do not define are dropped with a warning, so a misspelt setting
-#' never passes silently.
+#' Merges the package defaults, then `user`, then `overrides`. A setting the
+#' defaults do not define is an error, so a misspelt one never passes silently.
 #'
 #' @param user `NULL`, a named list, or the path of a YAML file.
 #' @param overrides Named list applied last.
@@ -41,10 +40,12 @@ config_defaults <- function() {
 resolve_config <- function(user = NULL, overrides = list()) {
   defaults <- config_defaults()
 
+  label <- "`config`"
   if (is.character(user) && length(user) == 1) {
     if (!file.exists(user)) {
-      stop("Configuration file not found: ", user, call. = FALSE)
+      stop("Analysis settings file not found: ", user, call. = FALSE)
     }
+    label <- paste0("'", basename(user), "'")
     user <- yaml::read_yaml(user)
   }
   user <- user %||% list()
@@ -53,10 +54,19 @@ resolve_config <- function(user = NULL, overrides = list()) {
          call. = FALSE)
   }
 
-  unknown <- c(unknown_keys(user, defaults), unknown_keys(overrides, defaults))
+  unknown <- unique(c(unknown_keys(user, defaults), unknown_keys(overrides, defaults)))
   if (length(unknown) > 0) {
-    warning("Unknown configuration key(s) ignored: ",
-            paste(unique(unknown), collapse = ", "), ".", call. = FALSE)
+    # Compared by the last part of the path, so a setting under the wrong
+    # section is found too.
+    known <- setting_paths(defaults)
+    hints <- vapply(unknown, function(path) {
+      last <- function(p) sub(".*\\.", "", p)
+      near <- known[last(known) %in% similar_names(last(path), unique(last(known)))]
+      if (length(near) == 0L) "" else
+        paste0(" (did you mean ", paste0("`", utils::head(near, 3), "`", collapse = " or "), "?)")
+    }, character(1))
+    stop("Unknown analysis setting", if (length(unknown) > 1) "s", " in ", label, ": ",
+         paste0("`", unknown, "`", hints, collapse = ", "), ".", call. = FALSE)
   }
 
   merge_config(merge_config(defaults, user), overrides)
@@ -105,6 +115,23 @@ unknown_keys <- function(new, base, prefix = "") {
     }
   }
   keys
+}
+
+#' Dotted paths of every setting in a settings list
+#'
+#' @param settings Nested list.
+#' @param prefix Dotted path of the current level.
+#' @return Character vector, sections included.
+#' @keywords internal
+#' @noRd
+setting_paths <- function(settings, prefix = "") {
+  unlist(lapply(names(settings), function(name) {
+    path <- paste0(prefix, name)
+    value <- settings[[name]]
+    c(path, if (is.list(value) && !is.null(names(value))) {
+      setting_paths(value, paste0(path, "."))
+    })
+  }))
 }
 
 #' Look up one setting

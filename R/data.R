@@ -100,9 +100,9 @@
 #'   \item{`Sample_Meteorological_Data.txt`}{Raw weather-station CSV (air
 #'     temperature, relative humidity, atmospheric pressure). Read with
 #'     [read_weather()] (`tz = "Australia/Perth"`).}
-#'   \item{`Sample_Wood_Config.yml`}{An invented wood/tree/site configuration
-#'     for *Eucalyptus marginata*, including wood properties, sapwood and tree
-#'     measurements, wound-correction parameters, and site location.}
+#'   \item{`Sample_Tree.yaml`}{Settings for an invented *Eucalyptus marginata*:
+#'     its size, site, wood sample and probe installation. Read with
+#'     [load_tree()], or give its path to `sapflow(tree = )`.}
 #'   \item{`Sample_SFM1_Summary.csv`}{A synthetic ICT SFM1 logger-summary export
 #'     (processed pulses with no raw traces), built to reproduce the structure and
 #'     the hazards of real exports: four deployments, two header sections,

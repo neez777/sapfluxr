@@ -14,7 +14,7 @@ temperature CSV, or velocities a logger has already calculated (ICT SFM1,
 Implexx and Edaphic TOA5, or your own tables), with weather, dendrometer and
 soil moisture records alongside.
 
-* **One object per tree.** `sapflow()` holds the data, the probe, wood and site
+* **One object per tree.** `sapflow()` holds the data, the tree and probe
   settings, and every result. Each step takes it and returns it.
 * **Nothing is overwritten.** The uncorrected velocity is kept, and each
   correction writes its own column.
@@ -33,7 +33,7 @@ weather <- read_weather("weather.csv") |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 
 x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
-             wood = "my_tree.yaml", tree_id = "tree_1") |>
+             tree = "tree_1.yaml") |>
   calc_velocity(methods = c("HRM", "MHR")) |>   # heat pulse velocity
   flag_quality() |>                              # quality flags
   fill_gaps() |>                                 # short gaps

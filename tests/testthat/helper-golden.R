@@ -18,15 +18,12 @@ golden_stage <- function(name) {
   stage$output
 }
 
-# The wood and probe objects the fixtures were recorded with.
-golden_wood <- function() {
-  # The real tree the fixtures were recorded with; the shipped example tree is
-  # invented, so this copy stays with the (build-ignored) golden fixtures.
-  path <- testthat::test_path("fixtures", "golden", "legacy_wood_config.yml")
-  testthat::skip_if_not(file.exists(path), "golden wood configuration not available")
-  suppressMessages(suppressWarnings(
-    calculate_wood_properties(load_wood_properties(path))
-  ))
+# The tree the fixtures were recorded with. The shipped example tree is invented,
+# so this one stays with the (build-ignored) golden fixtures.
+golden_tree <- function() {
+  path <- testthat::test_path("fixtures", "golden", "legacy_tree.yaml")
+  testthat::skip_if_not(file.exists(path), "golden tree settings not available")
+  load_tree(path)
 }
 
 # Legacy HRM: the mean of the per-sample ratios over 60-100 s on a time axis
@@ -38,7 +35,7 @@ golden_hrm_config <- list(hrm = list(start_seconds = 59, end_seconds = 99,
 
 golden_sapflow <- function(weather = FALSE) {
   sapflow(pulses = golden_stage("trim_heat_pulse"), probe = "symmetrical",
-          wood = golden_wood(), tree_id = "example",
+          tree = golden_tree(), tree_id = "example",
           weather = if (weather) golden_stage("vpd"),
           site = list(latitude = -31.95077, longitude = 115.85103,
                       tz = "Australia/Perth"),

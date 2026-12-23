@@ -35,7 +35,7 @@ ratio at each sample, averaged; Burgess et al. 2001). Default from the
 \item{hrm_timing}{Where the HRM window (\code{hrm.start_seconds} to
 \code{hrm.end_seconds}, 60 to 100 s) is counted from: \code{"pulse_end"}, the end of
 the heat pulse (ICT International / Sap Flow Tool), so it starts the
-probe's \code{heat_pulse_duration} later; or \code{"pulse_start"}, the start of the
+probe's \code{heat_pulse_duration_s} later; or \code{"pulse_start"}, the start of the
 pulse. Default from the \code{hrm.timing} setting (\code{"pulse_end"}). Raw traces
 only.}
 
@@ -49,11 +49,11 @@ at the logger's sampling interval. Default from \code{smoothing.sg_window_s}.}
 \code{smoothing.sg_order}.}
 
 \item{k}{Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
-wood properties (the measured value when available). Imported velocities
-need \code{k} or the wood properties.}
+tree settings: the value given there, else the one calculated from the
+wood sample, else 0.0025. Imported velocities need \code{k} or tree settings.}
 
 \item{probe_spacing}{Distance between heater and temperature needles, cm.
-Default from the probe configuration; for imported velocities, the
+Default from the probe settings; for imported velocities, the
 spacing the logger used.}
 }
 \value{

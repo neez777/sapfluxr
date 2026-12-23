@@ -38,13 +38,13 @@ test_that("Peclet is calculated from the velocity just before wound correction",
   expect_equal(v$peclet, hrm_pe)
 })
 
-test_that("wound settings come from the argument, the wood or an error", {
+test_that("wound settings come from the argument, the tree or an error", {
   vh <- data.frame(
     datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:3 * 1800,
     pulse_id = 1:4, method = "HRM", sensor_position = "outer",
     vh_raw_cm_hr = c(0.5, 2, 6, 10)
   )
-  x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
 
   y <- correct_wound(x, wound_diameter = 0.2)
@@ -63,7 +63,7 @@ test_that("wound settings come from the argument, the wood or an error", {
   # The linear B approximates Eq. 6: the two cross near 18 cm/hr for a
   # 0.20 cm wound, and agree within 3% at 10 and 20 cm/hr.
   z <- sapflow(velocity = transform(vh, vh_raw_cm_hr = c(10, 20, 10, 20)),
-               probe = "symmetrical", wood = "eucalyptus", site = list(tz = "UTC"))
+               probe = "symmetrical", tree = "generic", site = list(tz = "UTC"))
   ratio <- velocity(correct_wound(z, wound_diameter = 0.2, math = "polynomial"))$vh_wound_cm_hr /
     velocity(correct_wound(z, wound_diameter = 0.2))$vh_wound_cm_hr
   expect_true(all(abs(ratio - 1) < 0.03))
@@ -78,7 +78,7 @@ test_that("wound settings come from the argument, the wood or an error", {
                "one of \"5mm\", \"6mm\", \"7.5mm\"")
   expect_identical(y$tree$wound$coefficients_source, "Burgess et al. (2001)")
 
-  wide <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  wide <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
                   site = list(tz = "UTC"))
   wide$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = 1.2)
   expect_error(correct_wound(wide, wound_diameter = 0.2), "12 mm needle spacing")

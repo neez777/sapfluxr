@@ -14,7 +14,7 @@
 #                                                and vine import fixtures
 #   data/example_heat_pulse.rda, data/example_weather.rda
 #
-# inst/extdata/Sample_Wood_Config.yml is a hand-written, invented tree.
+# inst/extdata/Sample_Tree.yaml is a hand-written, invented tree.
 # Drafted by the Antigravity CLI from a spec and reviewed.
 #
 # Run from the package root: Rscript data-raw/synthetic_examples.R

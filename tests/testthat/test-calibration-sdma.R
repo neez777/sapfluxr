@@ -138,7 +138,7 @@ test_that("data holding only HRM skip calibration and sDMA", {
     pulse_id = 1:10, method = "HRM", sensor_position = "outer",
     vh_raw_cm_hr = seq(0.5, 5, length.out = 10)
   )
-  x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   x <- correct_wound(x, wound_diameter = 0.2)
 

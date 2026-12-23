@@ -1,11 +1,11 @@
-# Sensor position check: depth from the probe and wood settings against the
+# Sensor position check: depth from the probe and tree settings against the
 # daily flow signal.
 
 # Half-hourly HRM (and optionally MHR) for two sensors with a daytime cycle.
 # The sample wood has 2 cm of sapwood; the symmetrical probe puts the outer
 # sensor 0.75 cm and the inner sensor 2.25 cm from the cambium.
 position_data <- function(days = 5, outer_amp = 12, inner_amp = 0.3,
-                          sapwood = NULL, mhr = FALSE, wood = TRUE) {
+                          sapwood = NULL, mhr = FALSE, tree = TRUE) {
   set.seed(11)
   times <- seq(as.POSIXct("2024-11-01 00:00", tz = "UTC"), by = "30 min",
                length.out = days * 48)
@@ -28,23 +28,21 @@ position_data <- function(days = 5, outer_amp = 12, inner_amp = 0.3,
   }
   x <- sapflow(
     velocity = vh, probe = "symmetrical",
-    wood = if (wood) {
-      system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
+    tree = if (tree) {
+      system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
     },
     site = list(tz = "UTC")
   )
-  if (!is.null(sapwood)) x$tree$wood$tree_measurements$sapwood_thickness <- sapwood
+  if (!is.null(sapwood)) x$tree$settings$tree$sapwood_thickness_cm <- sapwood
   x
 }
 
 row_for <- function(tab, sensor) tab[tab$sensor_position == sensor, ]
 
 test_that("probe depths come from the probe and the bark at the probe", {
-  d <- sapfluxr:::probe_sensor_depths(NULL, 0.5)
+  d <- probe_sensor_depths(load_probe(), 0.5)
   expect_equal(unname(d[c("outer", "inner", "tip")]), c(0.75, 2.25, 3))
-  d <- sapfluxr:::probe_sensor_depths(list(length = 35, outer_sensor = 22.5,
-                                           inner_sensor = 7.5,
-                                           spacer_thickness = 2.5), 0.5)
+  d <- probe_sensor_depths(load_probe(overrides = list(spacer_thickness_mm = 2.5)), 0.5)
   expect_equal(unname(d[["inner"]]), 2)
   expect_equal(attr(d, "spacer_cm"), 0.25)
 })
@@ -108,11 +106,11 @@ test_that("short records and missing geometry are not judged", {
   expect_identical(unique(tab$flag_reason), "not_enough_days")
   expect_true(all(is.na(tab$daily_flow)))
 
-  tab <- check_sensor_position(position_data(wood = FALSE))
+  tab <- check_sensor_position(position_data(tree = FALSE))
   expect_true(all(is.na(tab$expected)))
   expect_identical(unique(tab$flag_reason), "no_geometry")
   expect_identical(tab$daily_flow, c(TRUE, FALSE))
-  expect_no_warning(flag_quality(position_data(wood = FALSE)))
+  expect_no_warning(flag_quality(position_data(tree = FALSE)))
 })
 
 test_that("thresholds can be set by argument and are checked", {

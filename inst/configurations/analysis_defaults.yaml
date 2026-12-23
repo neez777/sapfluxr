@@ -1,11 +1,25 @@
 # sapfluxr Analysis Defaults
 # Package-level computation defaults for HPV analysis.
-# Override individual values by passing a custom YAML path to load_analysis_config().
+# Override individual values with sapflow(config = ): a YAML file laid out like
+# this one, or a list, holding only the values to change.
 
-metadata:
-  config_name: sapfluxr Analysis Defaults
-  description: Package-level computation defaults for HPV analysis
-  version: "1.0"
+# Thermal diffusivity of the sapwood when the tree file gives neither a value nor
+# a wood sample to calculate one from. The nominal value of Burgess et al. (2001).
+thermal_diffusivity:
+  default_cm2_s: 0.0025
+
+# Physical constants for the wood properties calculated from a wood sample
+physical_constants:
+  sap_density_kg_m3: 1000              # water
+  sap_specific_heat_j_kg_k: 4186       # water at 20 degrees C
+  sap_conductivity_w_m_k: 0.5984       # water at 20 degrees C
+  cell_wall_density_kg_m3: 1530
+  dry_wood_specific_heat_j_kg_k: 1200  # at 20 degrees C
+  dry_wood_conductivity_coef: 0.04186  # Siau (1984): K = coef * (21 - 20 * void fraction)
+
+# Wound width where the tree file doesn't give it
+wound:
+  addition_mm: 0.3              # wound tissue added on each side of the drill hole
 
 # Deployments in one imported file (find_deployments, select_deployment)
 # Design: knowledge_docs/function_reasoning/20261207_deployments_reasoning.md
@@ -15,7 +29,6 @@ deployments:
 # Pre-pulse baseline calculation
 baseline:
   method: mean_30s              # Options: mean_30s, mean_3s, slope_intercept
-  mean_window_seconds: 30       # Used if method = mean_30s
   short_window_seconds: 3       # Used if method = mean_3s
 
 # Heat pulse recording: seconds of trace recorded before the heat pulse fires
@@ -40,13 +53,11 @@ wound_coefficients:
   spacing_tolerance_mm: 0.05    # needle spacings this close count as the same
   needle_tolerance_mm: 0.2      # needle diameters this close need no warning
 
-# Quality control  - computation thresholds (species-independent)
-# NOTE: species-specific physiological limits live in wood_*.yaml under quality_thresholds
+# Quality control
 quality_calculation:
-  calc_extreme_vh_cm_hr: 200
-  hard_max_vh_cm_hr: 500
+  calc_extreme_vh_cm_hr: 200    # above this calc_velocity() gives a WARNING
+  hard_max_vh_cm_hr: 200        # larger than this in either direction is an ERROR
   extreme_negative_vh_cm_hr: -50
-  interval_tolerance_seconds: 5
   rolling_window_size: 5
   rolling_outlier_threshold: 3
   cross_sensor_threshold: 3

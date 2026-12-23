@@ -26,7 +26,7 @@ pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
   apply_clock_offset(utc_offset = 8, tz = tz) |>
   trim_to_days(from = "2024-11-02", to = "2024-11-04", tz = tz)
 x <- sapflow(pulses = pulses, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1")
+             tree = example_file("Sample_Tree.yaml"), tree_id = "jarrah_1")
 ```
 
 ## The methods
@@ -171,8 +171,14 @@ table(velocity(s)$method)
 ## Thermal diffusivity and needle spacing
 
 Every method needs the sapwood's thermal diffusivity, k (cm^2^ s^-1^), and the
-distance from the heater to each needle. They come from the wood properties
-and the probe, or you can give them to `calc_velocity(k = , probe_spacing = )`.
+distance from the heater to each needle. They come from the tree and probe
+settings, or you can give them to `calc_velocity(k = , probe_spacing = )`.
+
+The tree file sets k in one of three ways. `thermal_diffusivity_cm2_s` is used
+if it is there. Otherwise k is calculated from the wood sample, if its weights
+and volume (or its dry and fresh densities) are there. Otherwise it is
+0.0025 cm^2^ s^-1^, the nominal value of Burgess et al. (2001). `load_tree()`
+shows which was used.
 
 Check that the probe matches the installed one. The `"symmetrical"` preset has
 needles 0.5 cm from the heater and `"symmetrical_6mm"` has them 0.6 cm away

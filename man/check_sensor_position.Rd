@@ -14,7 +14,7 @@ check_sensor_position(
 )
 }
 \arguments{
-\item{x}{A \code{sapflow} object containing velocity data (and optionally wood
+\item{x}{A \code{sapflow} object containing velocity data (and optionally tree
 and probe configurations).}
 
 \item{min_days}{Minimum number of qualifying days (days) with at least 12
@@ -69,7 +69,7 @@ heartwood) with whether the sensor's velocity trace shows a clear daily
 cycle of meaningful size. Two mismatches are flagged as warnings: a sensor
 placed in heartwood that still shows clear daily flow, or a sensor placed
 in sapwood that shows no daily flow. Either mismatch suggests checking
-\code{sapwood_thickness}, \code{bark_thickness_probe}, and the probe spacer (or,
+\code{sapwood_thickness_cm}, \code{bark_at_probe_cm}, and the probe spacer (or,
 when no flow is detected, checking whether the sensor has failed or is
 badly wounded).
 }
@@ -112,10 +112,7 @@ vh <- data.frame(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = system.file(
-    "extdata", "Sample_Wood_Config.yml",
-    package = "sapfluxr"
-  ),
+  tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
   site = list(tz = "UTC")
 )
 check_sensor_position(x)

@@ -36,7 +36,7 @@ test_that("prerequisites give the reason a step is not ready", {
   expect_false(row("correct_spacing")$ready)
   expect_match(row("correct_spacing")$reason, "find_zero_flow")
   expect_false(row("calc_flux_density")$ready)
-  expect_match(row("calc_flux_density")$reason, "wood properties")
+  expect_match(row("calc_flux_density")$reason, "tree settings are not set")
 })
 
 test_that("done follows the history, including reruns", {

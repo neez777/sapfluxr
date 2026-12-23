@@ -18,9 +18,9 @@ correct_wound(
 \item{x}{A \code{sapflow} object.}
 
 \item{wound_diameter}{Optional single positive numeric wound diameter in cm.
-When \code{NULL} (the default), wound diameters are obtained from
-\code{x$tree$wood$wound_correction}, either as a time-varying diameter from
-\code{drill_bit_diameter_mm} or as a fixed \code{wound_diameter_cm}. Units: cm.}
+When \code{NULL} (the default), the width comes from the tree file's
+\code{installation} settings: the measured \code{wound_diameter_mm}, or a width that
+starts at \code{drill_bit_diameter_mm} and grows (see \code{\link[=load_tree]{load_tree()}}).}
 
 \item{math}{Character string specifying the wound correction equation:
 \code{"linear"} (default, \code{B * vh}) or \code{"polynomial"}
@@ -47,16 +47,15 @@ warning when the probe's are clearly different.}
 \item{reinstall_dates}{Optional times the probe was taken out and put in a
 fresh hole (\code{POSIXct}, or text such as \code{"2025-03-14 10:30"} in site
 standard time). The wound goes back to its starting size (drill bit plus
-the wound addition on each side) at each one. Replaces any
-\code{reinstall_dates} in the wood properties (an empty vector removes
-them). Needs the wood properties'
-time-varying wound (\code{drill_bit_diameter_mm}); not used with a fixed
-\code{wound_diameter}.}
+the wound addition on each side) at each one. Replaces the
+\code{reinstalled} dates in the tree settings (an empty vector removes
+them). Needs the tree settings' \code{drill_bit_diameter_mm}; not used with a
+fixed \code{wound_diameter}.}
 
 \item{reinstall_diameters}{Optional wound diameters (mm) measured when the
 probe was taken out, one per \code{reinstall_dates} (\code{NA} when not measured).
 Each sets how fast the wound grew before that reinstallation, from the
-wood properties' \code{initial_date} (or the first reading when there is
+tree settings' \code{installed} date (or the first reading when there is
 none); without one the growth rate of the last installation is used.}
 }
 \value{
@@ -96,7 +95,7 @@ during calibration.
 \section{Prerequisites}{
 
 Heat pulse velocities must already be present on \code{x}, together with either
-\code{wound_diameter} or wound settings supplied via \code{wood} in \code{\link[=sapflow]{sapflow()}}.
+\code{wound_diameter} or tree settings with an \code{installation} section.
 }
 
 \examples{
@@ -108,7 +107,7 @@ vh <- data.frame(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = "eucalyptus",
+  tree = "generic",
   site = list(tz = "UTC")
 )
 x <- correct_wound(x, wound_diameter = 0.2)

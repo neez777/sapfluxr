@@ -31,7 +31,7 @@ vh <- data.frame(
   method = rep(c("HRM", "MHR"), each = n), sensor_position = "outer",
   vh_raw_cm_hr = c(0.2 + 0.9 * mhr + stats::rnorm(n, sd = 0.2), mhr)
 )
-x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
              site = list(tz = "UTC"))
 x <- calibrate_methods(x, threshold = 20, min_points = 20)
 plot_calibration(x)

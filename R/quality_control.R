@@ -13,10 +13,9 @@
 #' left out by later steps.
 #'
 #' Checks, in order, on rows not already flagged:
-#' * **illogical** (`ERROR`, `illogical_value`): |Vh| above `hard_max`, or
-#'   above the species limit in the wood properties
-#'   (`quality_thresholds$max_velocity_cm_hr`). This check also applies to
-#'   rows that only carry a `WARNING`, such as `extreme_velocity`.
+#' * **illogical** (`ERROR`, `illogical_value`): |Vh| above `hard_max`. This
+#'   check also applies to rows that only carry a `WARNING`, such as
+#'   `extreme_velocity`.
 #' * **outlier** (`SUSPECT`, `outlier`): more than `outlier_threshold`
 #'   standard deviations from the mean of the surrounding
 #'   `2 * outlier_window + 1` values.
@@ -37,7 +36,7 @@
 #'
 #' Then, when `check_position`, each sensor's position is checked against its
 #' daily flow signal (see [check_sensor_position()]). A sensor the probe and
-#' wood settings place in heartwood that shows clear daily flow, or one placed
+#' tree settings place in heartwood that shows clear daily flow, or one placed
 #' in sapwood that shows none, gives a warning: the sapwood depth, the bark
 #' thickness at the probe or the probe spacer may be wrong.
 #'
@@ -89,9 +88,6 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
   max_change <- resolve_arg(max_change, x, "quality_calculation.max_change_cm_hr")
   cross_threshold <- resolve_arg(cross_sensor_threshold, x,
                                  "quality_calculation.cross_sensor_threshold")
-  species_max <- if (!is.null(x$tree$wood)) {
-    x$tree$wood$quality_thresholds$max_velocity_cm_hr
-  }
 
   v <- x$velocity
   vh <- v$vh_cm_hr
@@ -102,9 +98,8 @@ flag_quality <- function(x, hard_max = NULL, outlier_window = NULL,
     add_flags(x, keys(rows), level, reason, "flag_quality")
   }
 
-  limit <- min(c(hard_max, species_max[is.finite(species_max)]))
   # Also escalates rows that only carry a warning, such as extreme_velocity.
-  illogical <- v$quality_flag %in% c("OK", "WARNING") & is.finite(vh) & abs(vh) > limit
+  illogical <- v$quality_flag %in% c("OK", "WARNING") & is.finite(vh) & abs(vh) > hard_max
   x <- flag(x, illogical, "ERROR", "illogical_value")
   ok <- ok & !illogical
 

@@ -96,7 +96,7 @@ test_that("plot_data() returns the tidy data behind each plot", {
 
 test_that("the pulse trace shows the windows and peaks the calculation used", {
   hp <- example_heat_pulse
-  x <- sapflow(pulses = hp, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(pulses = hp, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   pid <- hp$diagnostics$pulse_id[!hp$diagnostics$is_missing_pulse][40]
 
@@ -158,7 +158,7 @@ test_that("the pulse trace shows the windows and peaks the calculation used", {
 
 test_that("with smoothing, the pulse trace also marks the smoothed peaks", {
   hp <- example_heat_pulse
-  x <- sapflow(pulses = hp, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(pulses = hp, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   pid <- hp$diagnostics$pulse_id[!hp$diagnostics$is_missing_pulse][40]
   x <- calc_velocity(x, methods = c("HRM", "MHR", "Tmax_Coh"), smoothing = "sg")

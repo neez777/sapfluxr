@@ -31,7 +31,7 @@
 #' The calibration window is set in Peclet numbers (`Pe = Vh x / k`, from the
 #' spacing-corrected HRM velocity before wound correction, the same value
 #' [apply_sdma()] switches on), so that it means the same on every tree,
-#' probe and wood. Each method is fitted only where both it and HRM respond to
+#' probe and tree settings. Each method is fitted only where both it and HRM respond to
 #' flow: MHR changes little at low flow, and Tmax meets HRM only from about
 #' `Pe = 0.7`, so readings below those points would steepen the fit and make
 #' the calibrated method overshoot where it is used. The window's upper end is
@@ -163,8 +163,8 @@
 #'   vh_raw_cm_hr = c(hrm, mhr)
 #' )
 #'
-#' # The probe and wood give the spacing and k for the Peclet number.
-#' x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+#' # The probe and tree give the spacing and k for the Peclet number.
+#' x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
 #'              site = list(tz = "UTC"))
 #' x <- calibrate_methods(x, threshold = 20, min_points = 20)
 #' x$calibration$fits

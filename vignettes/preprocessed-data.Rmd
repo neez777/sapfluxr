@@ -65,7 +65,7 @@ are kept, so you can undo it:
 
 ```{r sfm1-k}
 x <- sapflow(velocity = d, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"), tree_id = "sfm1_tree")
+             tree = example_file("Sample_Tree.yaml"), tree_id = "sfm1_tree")
 x <- calc_velocity(x, k = 0.0028)
 summary(velocity(x)$vh_raw_cm_hr - d$vh_raw_cm_hr)
 ```

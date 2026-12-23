@@ -7,12 +7,12 @@ bundled example.
 ## One object, one history
 
 * `sapflow()` builds one object per tree. It holds the raw pulses or imported
-  velocities, the weather and other logger series, the probe, wood and site
-  settings, and every result. Each step takes the object and returns it, so
+  velocities, the weather and other logger series, the tree and probe settings,
+  and every result. Each step takes the object and returns it, so
   the whole analysis is a pipe:
 
   ```r
-  x <- sapflow(pulses = hp, weather = wx, probe = "symmetrical", wood = "my_tree.yaml") |>
+  x <- sapflow(pulses = hp, weather = wx, probe = "symmetrical", tree = "tree_1.yaml") |>
     calc_velocity() |> flag_quality() |> find_zero_flow() |>
     correct_spacing() |> correct_wound() |> calc_flux_density() |>
     integrate_flux() |> aggregate_flux()
@@ -28,28 +28,40 @@ bundled example.
   clock offset, drift correction and trimming applied before `sapflow()`.
   The Shiny app uses this to export its script, so the script and the
   analysis can no longer drift apart.
-* **Probe and wood objects in scripts.** `load_probe_config()` and
-  `load_wood_properties()` record the call that made the object
-  (`source_call`), and `write_script()` writes that call, so a probe loaded
-  with `custom_params` or wood loaded with `overrides` or `tree_overrides`
-  is rebuilt with the same values. Before, the script named only the file it
-  came from, and the rerun silently lost the changes. Each object is first
-  rebuilt from its call and compared with the one the analysis used: a
-  setting changed on the object afterwards (`probe$heat_pulse_duration <- 3`)
-  is written as `NULL` with a comment naming it, and `write_script()` warns.
-  Bundled presets are written by name rather than as a path inside the R
-  library, so scripts run on other computers. A YAML file of your own,
-  loaded unchanged, is still written as its path.
-* **Change any setting of a probe or wood file as it is loaded.**
-  `load_wood_properties(overrides = )` and `load_probe_config(custom_params = )`
-  take any setting by its name in the YAML file, such as
-  `overrides = list(density_dry_kg_m3 = 610, temperature = 18)`. Before,
-  `overrides` reached only the wood constants and `custom_params` only the
-  pulse duration and the two needle distances. A name that isn't a setting is
-  now an error that suggests the right one; it used to be ignored. Changing a
-  wood measurement or constant recalculates the derived properties, so a
-  bundled preset no longer keeps the sap flux conversion factor and thermal
-  diffusivity stored for its original densities.
+* **One file each for the tree, the probe and the analysis settings.** A tree
+  file holds everything about one tree, in four sections: its size (`tree`), its
+  location (`site`), the wood sample (`wood`) and the probe's installation and
+  wound (`installation`). `sapflow(tree = "tree_1.yaml")` reads it. A probe file
+  holds the needle geometry and the heat pulse. Every name says its unit, such
+  as `dbh_cm`. To start a file, copy the bundled `generic` tree, which explains
+  each setting. `load_tree()` and `load_probe()` load the files and replace
+  `load_wood_properties()` and `load_probe_config()`; both return plain lists.
+* **A misspelt setting stops with a message.** An unknown name, a name under the
+  wrong section, or a value of the wrong kind is an error in a tree, probe or
+  analysis settings file, and the message suggests the right name. Unknown names
+  in tree and probe files used to be ignored, so the value was lost without a
+  word. Sizes that can't be right, such as sapwood thicker than the stem, give a
+  warning as the tree is loaded.
+* **Change any setting as a file is loaded.** `load_tree("tree_1.yaml", overrides
+  = list(dbh_cm = 48.3))` changes any setting by its name in the file, and
+  `load_probe()` does the same. A setting can also be changed afterwards
+  (`probe$heat_pulse_duration_s <- 3`). Either way `write_script()` names the
+  file and lists what was changed, so the script rebuilds the same settings.
+* **Which thermal diffusivity is used.** A `thermal_diffusivity_cm2_s` in the tree
+  file is always used. Without one, it is calculated from the wood sample, and
+  without a sample it is 0.0025 cm^2/s. Before, a value given with a wood sample
+  had no effect. `load_tree()` shows the value and where it came from.
+* **Constants and limits are analysis settings.** The physical constants, the
+  default thermal diffusivity and the largest plausible velocity moved from the
+  wood files to the analysis settings. The Siau conductivity coefficient there
+  now has an effect; it was fixed in the code. The velocity limit
+  (`quality_calculation.hard_max_vh_cm_hr`) is 200 cm/hr for every analysis;
+  it was 500 when no wood file was given.
+* **Calculated values are never read from a file.** Wood files used to store
+  them rounded, and those were used, so velocities and sap flux can differ from
+  before by up to about 0.002%.
+* **The eucalyptus and pine presets are gone.** Their thermal diffusivities had
+  no source.
 * **Scripts show what was done.** `write_script()` writes each step with the
   settings it used, including those that came from the analysis settings
   (`calc_velocity(methods = "HRM", baseline = "mean_30s", hrm_averaging =
@@ -96,8 +108,8 @@ bundled example.
 * A heat pulse duration recorded by the logger (SFM1 R1-6 `.bin` files) is
   used in place of a probe preset's value, with a message when they differ.
   It sets the start of the HRM window and the Tmax (Kluitenberg) and Tmax
-  spacing calculations. A probe settings file or `ProbeConfiguration` you
-  supply keeps its own value.
+  spacing calculations. A probe file, or the result of `load_probe()`,
+  keeps its own value.
 * `read_velocity()` reads velocities a logger has already calculated:
   * ICT SFM1 exports, read whole with each row's logger serial;
   * Implexx and Edaphic Campbell TOA5 files, with one table per probe. HRM
@@ -145,13 +157,11 @@ bundled example.
   plain R, working on the whole series at once; the C++ kernel is gone. It
   sums each window in the same order the kernel did, so the same readings
   are flagged.
-* **Wood files that can't be found now stop.** `load_wood_properties()` (and
-  `sapflow(wood = )`) stops when the name is neither a preset nor an existing
-  file, saying where it looked and which presets exist, and when a file can't
-  be read or is empty. It used to swap in generic softwood without densities,
-  so the analysis failed later at `calc_flux_density()`. The built-in copy of
-  the presets is gone; the YAML files in `inst/configurations` are the only
-  source.
+* **Settings files that can't be found now stop.** `load_tree()`, `load_probe()`
+  and `sapflow()` stop when the name is neither a preset nor an existing file,
+  saying where they looked and which presets exist, and when a file can't be
+  read or is empty. They used to swap in built-in values with a warning, so the
+  analysis failed later or used the wrong probe.
 * **Split files read as one record.** A long record saved as several files
   (`SFM1B70P_part1.bin`, `SFM1B70P_part2.bin`, ...) is read as one by giving
   `read_heat_pulse()` all the paths; the new `find_file_parts()` lists a split

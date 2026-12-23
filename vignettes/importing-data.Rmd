@@ -188,7 +188,7 @@ dendro <- trim_to_days(dendro, from = min(days), to = max(days), tz = tz)
 
 ```{r sapflow}
 x <- sapflow(pulses = pulses, weather = weather, series = dendro,
-             probe = "symmetrical", wood = example_file("Sample_Wood_Config.yml"),
+             probe = "symmetrical", tree = example_file("Sample_Tree.yaml"),
              tree_id = "jarrah_1")
 x
 write_script(x)

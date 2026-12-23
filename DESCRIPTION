@@ -51,7 +51,6 @@ Imports:
     tibble (>= 3.0.0),
     lubridate (>= 1.8.0),
     tidyr (>= 1.2.0),
-    R6,
     progressr (>= 0.13.0),
     yaml (>= 2.3.0),
     ggplot2 (>= 3.4.0),

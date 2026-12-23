@@ -106,10 +106,10 @@ test_that("imported velocities are recalculated from their ratio with a new k", 
 
   expect_error(calc_velocity(x), "Give `k`")
 
-  # Without `k`, the wood properties give it (the measured value here).
-  ex <- system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr")
-  xw <- sapflow(velocity = vh, probe = "symmetrical", wood = ex)
-  k_wood <- xw$tree$wood$derived_properties$thermal_diffusivity_actual_cm2_s
+  # Without `k`, the tree settings give it (from the wood sample here).
+  ex <- system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")
+  xw <- sapflow(velocity = vh, probe = "symmetrical", tree = ex)
+  k_wood <- xw$tree$settings$derived$thermal_diffusivity_cm2_s
   expect_true(is.numeric(k_wood))
   expect_equal(calc_velocity(xw)$velocity$vh_raw_cm_hr,
                calc_velocity(xw, k = k_wood)$velocity$vh_raw_cm_hr)
@@ -121,7 +121,7 @@ test_that("imported velocities are recalculated from their ratio with a new k", 
 })
 
 test_that("calc_velocity() reports its progress through progressr", {
-  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   updates <- list()
   # progressr is off by default outside interactive sessions.

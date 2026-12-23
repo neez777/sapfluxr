@@ -24,14 +24,16 @@
 #' own, `"sDMA"`, and the HRM rows are converted from the HRM velocity before
 #' sDMA, so the two can be integrated and compared side by side.
 #'
-#' @param x A `sapflow` object containing heat velocities and wood properties.
+#' @param x A `sapflow` object containing heat velocities and tree settings with
+#'   a complete wood sample.
 #' @param temperature Character scalar specifying how temperature is handled
 #'   when computing the conversion factor `Z`: `"constant"` (default, uses the
-#'   pre-computed factor in `x$tree$wood`), `"static"` (evaluates `Z` at
+#'   factor calculated from the wood sample), `"static"` (evaluates `Z` at
 #'   `temperature_c`), or `"dynamic"` (evaluates `Z` per pulse from
 #'   `prepulse_temp_c`, in degrees C).
 #' @param temperature_c Numeric scalar giving the wood temperature in degrees C
-#'   when `temperature = "static"`; ignored otherwise (default `NULL`).
+#'   when `temperature = "static"`; ignored otherwise. When `NULL` (the
+#'   default), the tree settings' `temperature_c` is used.
 #'
 #' @return The updated `sapflow` object with `x$flux$density` (a tibble with
 #'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_cm_hr` in
@@ -39,8 +41,8 @@
 #'   `x$flux$conversion` (conversion metadata).
 #'
 #' @section Prerequisites:
-#' Heat velocities in `x$velocity` and wood properties in `x$tree$wood` with dry
-#' density and moisture content.
+#' Heat velocities in `x$velocity`, and tree settings with a wood sample: its
+#' weights and volume, or its dry and fresh densities.
 #'
 #' @references
 #' Barrett D.J., Hatton T.J., Ash J.E. & Ball M.C. (1995) Evaluation of the heat
@@ -70,7 +72,7 @@
 #' x <- sapflow(
 #'   velocity = vh,
 #'   probe = "symmetrical",
-#'   wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+#'   tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
 #'   site = list(tz = "UTC")
 #' )
 #' x <- calc_flux_density(x)
@@ -82,6 +84,10 @@ calc_flux_density <- function(x,
                               temperature_c = NULL) {
   temperature <- match.arg(temperature)
   x <- begin_step(x, "calc_flux_density")
+  settings <- x$tree$settings
+  if (temperature == "static") {
+    temperature_c <- temperature_c %||% settings$wood$temperature_c
+  }
   args <- list(temperature = temperature, temperature_c = temperature_c)
 
   vel <- x$velocity
@@ -93,42 +99,29 @@ calc_flux_density <- function(x,
   }
   vel <- flux_velocity_rows(vel)
 
-  wood <- x$tree$wood
-  if (is.null(wood)) {
+  z <- settings$derived$sap_flux_conversion_factor
+  if (is.null(z) || !is.finite(z)) {
     stop(
-      "The sap flux conversion factor is not available: ",
-      "the wood properties need dry density and moisture content.",
+      "The sap flux conversion factor is not available: the tree settings need ",
+      "a wood sample (its weights and volume, or its dry and fresh densities).",
       call. = FALSE
     )
   }
+  rho_s <- config_value(x, "physical_constants.sap_density_kg_m3")
 
   if (temperature == "constant") {
-    z <- wood$derived_properties$sap_flux_conversion_factor
-    if (is.null(z) || length(z) != 1L || !is.numeric(z) || !is.finite(z)) {
-      stop(
-        "The sap flux conversion factor is not available: ",
-        "the wood properties need dry density and moisture content.",
-        call. = FALSE
-      )
-    }
+    # z, as calculated from the wood sample.
   } else if (temperature == "static") {
     if (is.null(temperature_c) || !is.numeric(temperature_c) ||
         length(temperature_c) != 1L || !is.finite(temperature_c)) {
       stop(
         "'temperature_c' must be a single finite number when ",
-        "temperature = \"static\".",
+        "temperature = \"static\", or be given in the tree settings.",
         call. = FALSE
       )
     }
-    z <- sap_flux_conversion_factor_at_temp(wood, temperature_c,
+    z <- sap_flux_conversion_factor_at_temp(settings$derived, rho_s, temperature_c,
                                             config_value(x, "becker_edwards"))
-    if (is.null(z) || length(z) != 1L || !is.numeric(z) || !is.finite(z)) {
-      stop(
-        "The sap flux conversion factor is not available: ",
-        "the wood properties need dry density and moisture content.",
-        call. = FALSE
-      )
-    }
   } else {
     if (!"prepulse_temp_c" %in% names(vel)) {
       stop(
@@ -140,7 +133,7 @@ calc_flux_density <- function(x,
     z <- if (nrow(vel) == 0L) {
       numeric(0)
     } else {
-      sap_flux_conversion_factor_at_temp(wood, vel$prepulse_temp_c,
+      sap_flux_conversion_factor_at_temp(settings$derived, rho_s, vel$prepulse_temp_c,
                                          config_value(x, "becker_edwards"))
     }
   }
@@ -223,9 +216,9 @@ flux_velocity_rows <- function(vel) {
 #'   estimated: `"linear_decay"` (default) or `"constant_velocity"`.
 #' @param sensors Character vector of sensor positions to include: `"outer"`,
 #'   `"inner"`, or both (default `c("outer", "inner")`).
-#' @param geometry Optional named list overriding tree dimensions from
-#'   `x$tree$wood$tree_measurements`. Recognised entries (all in cm): `dbh`,
-#'   `bark_thickness_dbh`, `bark_thickness_probe`, and `sapwood_thickness`.
+#' @param geometry Optional named list of tree dimensions to use instead of
+#'   those in the tree settings: `dbh_cm`, `bark_at_dbh_cm`, `bark_at_probe_cm`
+#'   and `sapwood_thickness_cm`.
 #' @param methods Velocity methods to integrate. Default `NULL`: every method
 #'   with at least one sap flux density value, so a method that failed on every
 #'   pulse (for example Tmax at slow flow) is left out rather than shown as zero
@@ -239,9 +232,8 @@ flux_velocity_rows <- function(vel) {
 #'   tree dimensions).
 #'
 #' @section Prerequisites:
-#' [calc_flux_density()], a probe configuration in `x$tree$probe`, and tree
-#' geometry (`dbh`, `bark_thickness_dbh`, `bark_thickness_probe`, and
-#' `sapwood_thickness`).
+#' [calc_flux_density()], probe settings, and the tree's dimensions, from the
+#' tree settings or `geometry`.
 #'
 #' @references
 #' Hatton T.J., Catchpole E.A. & Vertessy R.A. (1990) Integration of sapflow
@@ -266,7 +258,7 @@ flux_velocity_rows <- function(vel) {
 #' x <- sapflow(
 #'   velocity = vh,
 #'   probe = "symmetrical",
-#'   wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+#'   tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
 #'   site = list(tz = "UTC")
 #' )
 #' x <- calc_flux_density(x)
@@ -293,20 +285,20 @@ integrate_flux <- function(x,
   }
   if (is.null(x$tree$probe)) {
     stop(
-      "A probe configuration is required to integrate sap flux.",
+      "Probe settings are required to integrate sap flux: supply `probe` to sapflow().",
       call. = FALSE
     )
   }
 
-  geom <- resolve_tree_geometry(x$tree$wood, geometry)
+  geom <- resolve_tree_geometry(x$tree$settings$tree, geometry)
 
   areas <- calc_sapwood_areas(
-    dbh = geom$dbh,
-    bark_thickness_dbh = geom$bark_thickness_dbh,
-    bark_thickness_probe = geom$bark_thickness_probe,
-    sapwood_thickness = geom$sapwood_thickness,
+    dbh = geom$dbh_cm,
+    bark_thickness_dbh = geom$bark_at_dbh_cm,
+    bark_thickness_probe = geom$bark_at_probe_cm,
+    sapwood_thickness = geom$sapwood_thickness_cm,
     sensor_positions = sensors,
-    probe_config = x$tree$probe
+    probe = x$tree$probe
   )
 
   d <- x$flux$density
@@ -398,7 +390,7 @@ integrate_flux <- function(x,
 #' x <- sapflow(
 #'   velocity = vh,
 #'   probe = "symmetrical",
-#'   wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+#'   tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
 #'   site = list(tz = "UTC")
 #' )
 #' x <- calc_flux_density(x)
@@ -472,48 +464,43 @@ aggregate_flux <- function(x,
   validate_sapflow(x)
 }
 
-#' Resolve tree geometry from wood properties and user overrides
+#' The tree's dimensions, from its settings and any given for this run
 #'
+#' @param tree The tree settings' `tree` section, or `NULL`.
+#' @param geometry `NULL` or a named list of dimensions to use instead.
+#' @return List with `dbh_cm`, `bark_at_dbh_cm`, `bark_at_probe_cm` and
+#'   `sapwood_thickness_cm`.
 #' @keywords internal
 #' @noRd
-resolve_tree_geometry <- function(wood, geometry) {
-  required <- c(
-    "dbh",
-    "bark_thickness_dbh",
-    "bark_thickness_probe",
-    "sapwood_thickness"
-  )
-
-  geom <- list()
-  if (!is.null(wood) && is.list(wood$tree_measurements)) {
-    geom <- wood$tree_measurements
-  }
+resolve_tree_geometry <- function(tree, geometry) {
+  required <- c("dbh_cm", "bark_at_dbh_cm", "bark_at_probe_cm", "sapwood_thickness_cm")
+  geom <- as.list(tree)[intersect(required, names(tree))]
 
   if (!is.null(geometry)) {
     if (!is.list(geometry) ||
         (length(geometry) > 0L &&
          (is.null(names(geometry)) || any(!nzchar(names(geometry)))))) {
-      stop("'geometry' must be a named list.", call. = FALSE)
+      stop("`geometry` must be a named list.", call. = FALSE)
     }
-    for (nm in names(geometry)) {
-      geom[[nm]] <- geometry[[nm]]
+    unknown <- setdiff(names(geometry), required)
+    if (length(unknown) > 0L) {
+      stop("Unknown name in `geometry`: ",
+           paste0("`", unknown, "`", vapply(unknown, did_you_mean, character(1),
+                                            choices = required), collapse = ", "),
+           ".", call. = FALSE)
     }
+    geom[names(geometry)] <- geometry
   }
 
   is_missing <- vapply(required, function(nm) {
     val <- geom[[nm]]
     is.null(val) || length(val) != 1L || !is.numeric(val) || !is.finite(val)
   }, logical(1L))
-
   if (any(is_missing)) {
-    stop(
-      "Missing required tree geometry: ",
-      paste(required[is_missing], collapse = ", "),
-      ".",
-      call. = FALSE
-    )
+    stop("The tree's dimensions are needed: add ",
+         paste(required[is_missing], collapse = ", "),
+         " to the tree settings, or give them in `geometry`.", call. = FALSE)
   }
-
   geom[required]
 }
 

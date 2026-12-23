@@ -18,9 +18,9 @@ export (single-line JSON of raw probe temperatures), gzipped. Read with
 \item{\code{Sample_Meteorological_Data.txt}}{Raw weather-station CSV (air
 temperature, relative humidity, atmospheric pressure). Read with
 \code{\link[=read_weather]{read_weather()}} (\code{tz = "Australia/Perth"}).}
-\item{\code{Sample_Wood_Config.yml}}{An invented wood/tree/site configuration
-for \emph{Eucalyptus marginata}, including wood properties, sapwood and tree
-measurements, wound-correction parameters, and site location.}
+\item{\code{Sample_Tree.yaml}}{Settings for an invented \emph{Eucalyptus marginata}:
+its size, site, wood sample and probe installation. Read with
+\code{\link[=load_tree]{load_tree()}}, or give its path to \code{sapflow(tree = )}.}
 \item{\code{Sample_SFM1_Summary.csv}}{A synthetic ICT SFM1 logger-summary export
 (processed pulses with no raw traces), built to reproduce the structure and
 the hazards of real exports: four deployments, two header sections,

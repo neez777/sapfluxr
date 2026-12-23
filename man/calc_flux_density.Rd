@@ -11,16 +11,18 @@ calc_flux_density(
 )
 }
 \arguments{
-\item{x}{A \code{sapflow} object containing heat velocities and wood properties.}
+\item{x}{A \code{sapflow} object containing heat velocities and tree settings with
+a complete wood sample.}
 
 \item{temperature}{Character scalar specifying how temperature is handled
 when computing the conversion factor \code{Z}: \code{"constant"} (default, uses the
-pre-computed factor in \code{x$tree$wood}), \code{"static"} (evaluates \code{Z} at
+factor calculated from the wood sample), \code{"static"} (evaluates \code{Z} at
 \code{temperature_c}), or \code{"dynamic"} (evaluates \code{Z} per pulse from
 \code{prepulse_temp_c}, in degrees C).}
 
 \item{temperature_c}{Numeric scalar giving the wood temperature in degrees C
-when \code{temperature = "static"}; ignored otherwise (default \code{NULL}).}
+when \code{temperature = "static"}; ignored otherwise. When \code{NULL} (the
+default), the tree settings' \code{temperature_c} is used.}
 }
 \value{
 The updated \code{sapflow} object with \code{x$flux$density} (a tibble with
@@ -47,8 +49,8 @@ sDMA, so the two can be integrated and compared side by side.
 }
 \section{Prerequisites}{
 
-Heat velocities in \code{x$velocity} and wood properties in \code{x$tree$wood} with dry
-density and moisture content.
+Heat velocities in \code{x$velocity}, and tree settings with a wood sample: its
+weights and volume, or its dry and fresh densities.
 }
 
 \examples{
@@ -62,7 +64,7 @@ vh <- data.frame(
 x <- sapflow(
   velocity = vh,
   probe = "symmetrical",
-  wood = system.file("extdata", "Sample_Wood_Config.yml", package = "sapfluxr"),
+  tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
   site = list(tz = "UTC")
 )
 x <- calc_flux_density(x)

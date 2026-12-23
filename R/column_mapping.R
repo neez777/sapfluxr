@@ -6,18 +6,19 @@
 #' List the available presets
 #'
 #' Shows the file formats sapfluxr can read without column mapping
-#' (`"import"`), and the probe and wood configurations that can be given to
-#' [sapflow()] by name.
+#' (`"import"`), and the probe and tree settings that can be given to
+#' [sapflow()] by name. A preset's file is also a starting point for your own:
+#' copy it, change the values and give its path instead of the name.
 #'
-#' @param type Which presets: `"import"`, `"probe"` or `"wood"`.
+#' @param type Which presets: `"import"`, `"probe"` or `"tree"`.
 #' @return A tibble with `name`, `description` and `file`.
-#' @seealso [sapflow()]
+#' @seealso [sapflow()], [load_probe()], [load_tree()]
 #' @export
 #'
 #' @examples
 #' list_presets("probe")
 #' list_presets("import")
-list_presets <- function(type = c("import", "probe", "wood")) {
+list_presets <- function(type = c("import", "probe", "tree")) {
   type <- match.arg(type)
 
   if (type == "import") {
@@ -30,11 +31,12 @@ list_presets <- function(type = c("import", "probe", "wood")) {
   } else {
     dir <- system.file("configurations", package = "sapfluxr")
     prefix <- paste0(type, "_")
-    files <- list.files(dir, pattern = paste0("^", prefix, ".*\\.ya?ml$"),
+    files <- list.files(dir, pattern = paste0("^", prefix, ".*\\.yaml$"),
                         full.names = TRUE)
-    names_out <- sub("\\.ya?ml$", "", sub(prefix, "", basename(files), fixed = TRUE))
+    names_out <- sub("\\.yaml$", "", sub(prefix, "", basename(files), fixed = TRUE))
     descriptions <- vapply(files, function(f) {
-      as.character(yaml::read_yaml(f)$metadata$description %||% "")
+      values <- yaml::read_yaml(f)
+      values$description %||% values$probe$description %||% ""
     }, character(1))
   }
 

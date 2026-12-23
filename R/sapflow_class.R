@@ -255,7 +255,7 @@ new_sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
                         series = NULL, tree = list(), config = list(),
                         history = list(), capabilities = list()) {
   tree_defaults <- list(
-    tree_id = "tree", probe = NULL, wood = NULL,
+    tree_id = "tree", probe = NULL, settings = NULL,
     site = list(latitude = NA_real_, longitude = NA_real_, tz = "UTC"),
     device = list()
   )
@@ -429,7 +429,7 @@ velocity_problems <- function(velocity, x) {
 
 #' Create a sapflow object for one tree
 #'
-#' Brings together one tree's heat pulse data, its probe and wood settings, and
+#' Brings together one tree's heat pulse data, its tree and probe settings, and
 #' any weather or other logger series, ready for the processing steps. Supply
 #' either raw temperature traces (`pulses`) or velocities already calculated
 #' by a logger (`velocity`), not both. Every later step takes and returns this
@@ -452,16 +452,18 @@ velocity_problems <- function(velocity, x) {
 #'   deficit (kPa) is added.
 #' @param series Optional long data frame of other logger series (dendrometer,
 #'   soil moisture) with `datetime`, `series`, `variable`, `value` and `unit`.
-#' @param probe Probe configuration: a `ProbeConfiguration` object, or the name
-#'   or YAML path of one (see [list_presets()]). When `NULL` and the
+#' @param probe Probe settings: the path of a probe file, the name of a preset
+#'   (see [list_presets()]) or the result of [load_probe()]. When `NULL` and the
 #'   velocities come from [read_velocity()] for a known sensor (for example
 #'   Implexx IX-SF30), that sensor's probe preset is used.
-#' @param wood Wood properties: a `WoodProperties` object, or the name or YAML
-#'   path of one.
+#' @param tree Tree settings: the path of a tree file, or the result of
+#'   [load_tree()]. They give the tree's size, its site, the wood sample and how
+#'   the probe was installed.
 #' @param site Optional list with `latitude`, `longitude` (decimal degrees) and
 #'   `tz` (an IANA time zone, ideally from [site_standard_tz()]). When `NULL`,
-#'   the wood properties' site location is used.
-#' @param tree_id Name of the tree, used in printed output and scripts.
+#'   the tree file's site is used.
+#' @param tree_id Name of the tree, used in printed output and scripts. When
+#'   `NULL`, the tree file's `id` is used, or `"tree"` when it has none.
 #' @param config Optional analysis settings that override the package
 #'   defaults: a named list or the path of a YAML file.
 #'
@@ -482,8 +484,8 @@ velocity_problems <- function(velocity, x) {
 #'                          tz = "Etc/GMT-8"))
 #' x
 sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
-                    series = NULL, probe = NULL, wood = NULL, site = NULL,
-                    tree_id = "tree", config = NULL) {
+                    series = NULL, probe = NULL, tree = NULL, site = NULL,
+                    tree_id = NULL, config = NULL) {
   if (is.null(pulses) == is.null(velocity)) {
     stop("Supply exactly one of `pulses` (raw temperature traces) or ",
          "`velocity` (pre-processed velocities).", call. = FALSE)
@@ -507,10 +509,12 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   probe_arg <- probe %||% device$probe
   probe_obj <- apply_logger_pulse_duration(as_probe(probe_arg), probe_arg,
                                            device$heat_pulse_duration)
-  wood_obj <- as_wood(wood)
+  settings <- resolve_config(user = config)
+  tree_obj <- as_tree(tree, settings)
+  tree_id <- tree_id %||% tree_obj$tree$id %||% "tree"
 
   datetimes <- if (is.null(velocity)) pulses$measurements$datetime else velocity$datetime
-  site_resolved <- resolve_site(site, wood_obj, datetimes)
+  site_resolved <- resolve_site(site, tree_obj$site, datetimes)
   tz <- site_resolved$tz
 
   if (!is.null(pulses)) {
@@ -528,9 +532,9 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
 
   x <- new_sapflow(
     pulses = pulses, velocity = velocity, weather = weather, series = series,
-    tree = list(tree_id = tree_id, probe = probe_obj, wood = wood_obj,
+    tree = list(tree_id = tree_id, probe = probe_obj, settings = tree_obj,
                 site = site_resolved, device = device),
-    config = resolve_config(user = config),
+    config = settings,
     capabilities = list(input_type = if (is.null(pulses)) "velocity" else "raw",
                         methods = methods)
   )
@@ -542,7 +546,7 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   }
 
   x <- record_step(x, "sapflow",
-                   args = list(probe = probe, wood = wood, site = site,
+                   args = list(probe = probe, tree = tree, site = site,
                                tree_id = tree_id, config = config),
                    inputs = inputs)
   # The defaults the settings were resolved from, for check_settings().
@@ -550,14 +554,14 @@ sapflow <- function(pulses = NULL, velocity = NULL, weather = NULL,
   validate_sapflow(x)
 }
 
-#' Apply a logger-recorded heat pulse duration to a probe configuration
+#' Apply a logger-recorded heat pulse duration to the probe settings
 #'
-#' When the probe came from a bundled preset, its `heat_pulse_duration` is
-#' updated to match the logger file (with a message if the two differ). When
-#' the user supplied a custom YAML file or `ProbeConfiguration` object, its
-#' value is kept unchanged and a message notes any mismatch.
+#' When the probe was given as a bundled preset's name, its
+#' `heat_pulse_duration_s` is updated to match the logger file (with a message
+#' if the two differ). When the user gave a file or a `probe_settings` object,
+#' its value is kept and a message notes any mismatch.
 #'
-#' @param probe_obj A `ProbeConfiguration` object, or `NULL`.
+#' @param probe_obj A `probe_settings` object, or `NULL`.
 #' @param probe_arg The original `probe` argument (or `device$probe` when
 #'   `probe` was `NULL`).
 #' @param duration Heat pulse duration recorded by the logger (s), or `NULL`.
@@ -574,23 +578,17 @@ apply_logger_pulse_duration <- function(probe_obj, probe_arg, duration) {
   is_preset <- is.null(probe_arg) ||
     (is.character(probe_arg) && length(probe_arg) == 1L &&
        probe_arg %in% list_presets("probe")$name)
-  old <- probe_obj$heat_pulse_duration
+  old <- probe_obj$heat_pulse_duration_s
 
   if (is_preset) {
-    probe_obj$heat_pulse_duration <- duration
-    if (is.list(probe_obj$required_parameters)) {
-      probe_obj$required_parameters$heat_pulse_duration <- duration
-    }
-    if (is.null(old) || !is.numeric(old) || length(old) != 1L || !is.finite(old)) {
-      message(sprintf("Heat pulse duration %g s, from the logger file.", duration))
-    } else if (abs(old - duration) > 1e-6) {
+    probe_obj$heat_pulse_duration_s <- as.numeric(duration)
+    if (abs(old - duration) > 1e-6) {
       message(sprintf(
         "Heat pulse duration %g s, from the logger file (the probe preset says %g s).",
         duration, old
       ))
     }
-  } else if (is.numeric(old) && length(old) == 1L && is.finite(old) &&
-             abs(old - duration) > 1e-6) {
+  } else if (abs(old - duration) > 1e-6) {
     message(sprintf(
       "The logger file records a %g s heat pulse; the probe settings give %g s, which is used.",
       duration, old
@@ -689,74 +687,18 @@ import_flags <- function(x) {
   refresh_flags(x)
 }
 
-#' Load a probe configuration if given by name
-#'
-#' @param probe `NULL`, a `ProbeConfiguration`, or a name or path.
-#' @return A `ProbeConfiguration` or `NULL`.
-#' @keywords internal
-#' @noRd
-as_probe <- function(probe) {
-  if (is.null(probe) || inherits(probe, "ProbeConfiguration")) return(probe)
-  if (is.character(probe) && length(probe) == 1) return(load_probe_config(probe))
-  stop("`probe` must be a ProbeConfiguration object or the name or path of one.",
-       call. = FALSE)
-}
-
-#' Load wood properties if given by name
-#'
-#' @param wood `NULL`, a `WoodProperties`, or a name or path.
-#' @return A `WoodProperties` or `NULL`.
-#' @keywords internal
-#' @noRd
-as_wood <- function(wood) {
-  if (is.null(wood)) return(NULL)
-  if (is.character(wood) && length(wood) == 1) {
-    wood <- load_wood_properties(wood)
-  } else if (inherits(wood, "WoodProperties")) {
-    wood <- wood$clone(deep = TRUE)
-  } else {
-    stop("`wood` must be a WoodProperties object or the name or path of one.",
-         call. = FALSE)
-  }
-  derive_wood(wood)
-}
-
-#' Derive wood properties when the measurements allow it
-#'
-#' Calculates dry density, moisture content, the sap flux conversion factor
-#' and the measured thermal diffusivity from the wood measurements, if that
-#' has not been done, and the sapwood area from the DBH, the bark thickness at
-#' DBH and the sapwood thickness (`derived_properties$sapwood_area_cm2`, `NULL`
-#' when they are missing). Wood without the measurements keeps the rest unset.
-#'
-#' @param wood A `WoodProperties` object.
-#' @return The `WoodProperties` object.
-#' @keywords internal
-#' @noRd
-derive_wood <- function(wood) {
-  if (is.null(wood$derived_properties$sap_flux_conversion_factor)) {
-    derived <- suppressMessages(suppressWarnings(
-      tryCatch(calculate_wood_properties(wood), error = function(e) NULL)
-    ))
-    wood <- derived %||% wood
-  }
-  wood$derived_properties$sapwood_area_cm2 <- tree_sapwood_area(wood$tree_measurements)
-  wood
-}
-
 #' Work out the site location and time zone
 #'
 #' @param site `NULL` or a list with `latitude`, `longitude` and `tz`.
-#' @param wood A `WoodProperties` or `NULL`.
+#' @param tree_site The tree settings' `site` section, or `NULL`.
 #' @param datetimes POSIXct vector from the input data.
 #' @return List with `latitude`, `longitude` and `tz`.
 #' @keywords internal
 #' @noRd
-resolve_site <- function(site, wood, datetimes) {
-  if (is.null(site) && !is.null(wood) && is.list(wood$site_location)) {
-    loc <- wood$site_location
-    site <- list(latitude = loc$latitude, longitude = loc$longitude,
-                 tz = loc$timezone)
+resolve_site <- function(site, tree_site, datetimes) {
+  if (is.null(site) && !is.null(tree_site)) {
+    site <- list(latitude = tree_site$latitude, longitude = tree_site$longitude,
+                 tz = tree_site$timezone)
   }
   site <- site %||% list()
   if (!is.list(site)) {
@@ -985,22 +927,22 @@ summary.sapflow <- function(object, ...) {
     sensors = if (!is.null(velocity)) sort(unique(velocity$sensor_position)) else character(),
     steps = vapply(x$history, function(e) e$step, character(1)),
     flags = flag_counts,
-    probe = config_label(x$tree$probe),
-    wood = config_label(x$tree$wood),
+    probe = probe_label(x$tree$probe),
+    species = if (is.null(x$tree$settings)) "no tree settings" else
+      x$tree$settings$tree$species %||% "species not given",
     site = x$tree$site
   ), class = "summary_sapflow")
 }
 
-#' Name of a probe or wood configuration
+#' Name of the probe, for printing
 #'
-#' @param obj A configuration object or `NULL`.
+#' @param probe A `probe_settings` object or `NULL`.
 #' @return Single string.
 #' @keywords internal
 #' @noRd
-config_label <- function(obj) {
-  if (is.null(obj)) return("not set")
-  label <- tryCatch(obj$config_name, error = function(e) NULL)
-  if (is.character(label) && length(label) == 1 && nzchar(label)) label else "custom"
+probe_label <- function(probe) {
+  if (is.null(probe)) return("not set")
+  probe$name %||% paste0(format(probe_spacing_cm(probe) * 10), " mm needle spacing")
 }
 
 #' @export
@@ -1024,7 +966,8 @@ print.summary_sapflow <- function(x, ...) {
                              "; sensors: ", paste(x$sensors, collapse = ", ")))
   }
   lines <- c(lines,
-    paste0("  Probe:   ", x$probe, "; wood: ", x$wood),
+    paste0("  Tree:    ", x$species),
+    paste0("  Probe:   ", x$probe),
     paste0("  Steps:   ", paste(x$steps, collapse = " > "))
   )
   if (!is.null(x$flags)) {

@@ -1,43 +1,14 @@
-# Sap Flow Analysis Configuration - HRM Symmetric Standard
-# Generated on: 2025-09-24
-# Symmetric probe configuration optimised for HRM method
-
-metadata:
-  config_name: ICT Complete Standard
-  description: Complete ICT standard configuration
-  created_date: '2025-09-24'
-  version: '1.0'
-  default: true
-
+# Probe settings for sapflow(probe = ). Distances are in mm.
 probe:
-  heater_position: 0           # mm, heater at origin
-  upstream_distance: 5         # mm, sensor distance upstream of heater
-  downstream_distance: 5       # mm, sensor distance downstream of heater
-  diameter: 1.27              # mm, standard probe diameter
-  length: 35                  # mm, standard probe length
-  needle_diameter: 1.27       # mm, needle diameter
-  inner_sensor: 7.5           # mm, distance from probe tip
-  outer_sensor: 22.5          # mm, distance from probe tip
-  spacer_thickness: 0         # mm, gap between needle hub/flange and shaved bark surface (0 = fully seated)
-  manufacturer: ICT           # probe manufacturer
-  model: SFM1                # probe model
-  heat_pulse_duration: 2      # seconds, typical ICT pulse duration
-
-methods:
-  compatible:
-    - HRM
-    - MHR
-    - DMA
-    - Tmax_Coh
-    - Tmax_Klu
-    - HRMx
-  recommended:
-    - HRM
-    - Tmax_Coh
-    - MHR
-    - DMA
-  priority_order:
-    - HRM
-    - Tmax_Coh
-    - MHR
-    - DMA
+  name: "ICT SFM1, 5 mm"
+  description: "ICT SFM1, needles 5 mm either side of the heater"
+  manufacturer: ICT
+  model: SFM1
+  upstream_distance_mm: 5        # heater to the upstream (lower) needle
+  downstream_distance_mm: 5      # heater to the downstream (upper) needle
+  needle_length_mm: 35
+  needle_diameter_mm: 1.27
+  inner_sensor_from_tip_mm: 7.5
+  outer_sensor_from_tip_mm: 22.5
+  spacer_thickness_mm: 0         # between the needle hub and the shaved bark (0 = fully seated)
+  heat_pulse_duration_s: 2

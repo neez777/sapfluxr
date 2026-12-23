@@ -4,23 +4,24 @@
 \alias{list_presets}
 \title{List the available presets}
 \usage{
-list_presets(type = c("import", "probe", "wood"))
+list_presets(type = c("import", "probe", "tree"))
 }
 \arguments{
-\item{type}{Which presets: \code{"import"}, \code{"probe"} or \code{"wood"}.}
+\item{type}{Which presets: \code{"import"}, \code{"probe"} or \code{"tree"}.}
 }
 \value{
 A tibble with \code{name}, \code{description} and \code{file}.
 }
 \description{
 Shows the file formats sapfluxr can read without column mapping
-(\code{"import"}), and the probe and wood configurations that can be given to
-\code{\link[=sapflow]{sapflow()}} by name.
+(\code{"import"}), and the probe and tree settings that can be given to
+\code{\link[=sapflow]{sapflow()}} by name. A preset's file is also a starting point for your own:
+copy it, change the values and give its path instead of the name.
 }
 \examples{
 list_presets("probe")
 list_presets("import")
 }
 \seealso{
-\code{\link[=sapflow]{sapflow()}}
+\code{\link[=sapflow]{sapflow()}}, \code{\link[=load_probe]{load_probe()}}, \code{\link[=load_tree]{load_tree()}}
 }

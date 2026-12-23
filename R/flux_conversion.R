@@ -56,7 +56,7 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #' Recomputes the sap flux conversion factor \eqn{Z} with the Becker & Edwards
 #' (1999) temperature-dependent heat-capacity coefficient \eqn{k(T)} in place of
 #' the fixed dry-wood / sap specific-heat ratio used by
-#' \code{\link{calculate_wood_properties}}.
+#' \code{calculate_wood()}.
 #'
 #' This underlies both temperature-dependent modes of
 #' `calc_flux_density()`. Supplying a single temperature gives the
@@ -76,8 +76,9 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #' source article in
 #' \code{knowledge_docs/function_reasoning/260702_becker_edwards_heat_capacity_reasoning.md}.
 #'
-#' @param wood_properties WoodProperties R6 object with derived properties
-#'   (run \code{\link{calculate_wood_properties}} first).
+#' @param derived The tree settings' calculated values: `dry_density_kg_m3` and
+#'   `moisture_content_kg_kg` are used.
+#' @param sap_density Density of sap (kg/m^3), from the analysis settings.
 #' @param temperature Numeric vector of wood temperatures (degrees Celsius).
 #' @param coefficients The analysis's \code{becker_edwards} settings, passed to
 #'   \code{calc_becker_edwards_k()}.
@@ -88,24 +89,8 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #' @family flux density functions
 #' @keywords internal
 #' @noRd
-sap_flux_conversion_factor_at_temp <- function(wood_properties, temperature,
+sap_flux_conversion_factor_at_temp <- function(derived, sap_density, temperature,
                                                coefficients = NULL) {
-  if (!inherits(wood_properties, "WoodProperties")) {
-    stop("wood_properties must be a WoodProperties R6 object")
-  }
-  deriv  <- wood_properties$derived_properties
-  const  <- wood_properties$wood_constants
-  rho_dw <- deriv$rho_dw_kg_m3
-  mc     <- deriv$mc_kg_kg
-  rho_s  <- const$rho_sap_kg_m3
-
-  if (is.null(rho_dw) || is.na(rho_dw) || is.null(mc) || is.na(mc) ||
-      is.null(rho_s) || is.na(rho_s)) {
-    stop("wood_properties must have derived rho_dw_kg_m3 and mc_kg_kg and a sap ",
-         "density constant. Run calculate_wood_properties() first.")
-  }
-
   k_T <- calc_becker_edwards_k(temperature, coefficients)
-  (rho_dw / rho_s) * (k_T + mc)
+  (derived$dry_density_kg_m3 / sap_density) * (k_T + derived$moisture_content_kg_kg)
 }
-

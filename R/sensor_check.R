@@ -171,7 +171,7 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 #' cycle of meaningful size. Two mismatches are flagged as warnings: a sensor
 #' placed in heartwood that still shows clear daily flow, or a sensor placed
 #' in sapwood that shows no daily flow. Either mismatch suggests checking
-#' `sapwood_thickness`, `bark_thickness_probe`, and the probe spacer (or,
+#' `sapwood_thickness_cm`, `bark_at_probe_cm`, and the probe spacer (or,
 #' when no flow is detected, checking whether the sensor has failed or is
 #' badly wounded).
 #'
@@ -182,7 +182,7 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 #' its 24-hour harmonic fit (`shape_r2`) and its absolute and relative daily
 #' amplitudes exceed their thresholds.
 #'
-#' @param x A `sapflow` object containing velocity data (and optionally wood
+#' @param x A `sapflow` object containing velocity data (and optionally tree
 #'   and probe configurations).
 #' @param min_days Minimum number of qualifying days (days) with at least 12
 #'   readings, including midday and predawn readings, required before judging
@@ -258,10 +258,7 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 #' x <- sapflow(
 #'   velocity = vh,
 #'   probe = "symmetrical",
-#'   wood = system.file(
-#'     "extdata", "Sample_Wood_Config.yml",
-#'     package = "sapfluxr"
-#'   ),
+#'   tree = system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr"),
 #'   site = list(tz = "UTC")
 #' )
 #' check_sensor_position(x)
@@ -349,30 +346,13 @@ check_sensor_position <- function(x,
   depth_cm <- rep(NA_real_, n_sensors)
   sapwood_cm <- rep(NA_real_, n_sensors)
 
-  wood <- if (!is.null(x$tree)) x$tree$wood else NULL
-  probe <- if (!is.null(x$tree)) x$tree$probe else NULL
-
-  if (!is.null(wood) && !is.null(probe)) {
-    geom <- tryCatch(
-      resolve_tree_geometry(wood, NULL),
-      error = function(e) NULL
-    )
-    if (!is.null(geom) &&
-        is.numeric(geom$sapwood_thickness) &&
-        length(geom$sapwood_thickness) == 1L &&
-        is.finite(geom$sapwood_thickness) &&
-        is.numeric(geom$bark_thickness_probe) &&
-        length(geom$bark_thickness_probe) == 1L &&
-        is.finite(geom$bark_thickness_probe)) {
-      depths <- tryCatch(
-        probe_sensor_depths(probe, geom$bark_thickness_probe),
-        error = function(e) NULL
-      )
-      if (!is.null(depths) && is.numeric(depths)) {
-        sapwood_cm <- rep(as.numeric(geom$sapwood_thickness), n_sensors)
-        depth_cm <- as.numeric(unname(depths[sig$sensor_position]))
-      }
-    }
+  tree <- x$tree$settings$tree
+  probe <- x$tree$probe
+  if (!is.null(probe) && !is.null(tree$bark_at_probe_cm) &&
+      !is.null(tree$sapwood_thickness_cm)) {
+    depths <- probe_sensor_depths(probe, tree$bark_at_probe_cm)
+    sapwood_cm <- rep(tree$sapwood_thickness_cm, n_sensors)
+    depth_cm <- as.numeric(unname(depths[sig$sensor_position]))
   }
 
   has_geom <- is.finite(depth_cm) & is.finite(sapwood_cm)
@@ -441,7 +421,7 @@ check_sensor_position <- function(x,
             "The %s sensor shows a clear daily cycle ",
             "(median amplitude %.2f cm/hr) but sits %.2f cm from the ",
             "cambium, beyond the %.2f cm of sapwood. Check ",
-            "sapwood_thickness, bark_thickness_probe and the probe spacer."
+            "sapwood_thickness_cm, bark_at_probe_cm and the probe spacer."
           ),
           pos, amp, dep, sw
         )
@@ -466,7 +446,7 @@ check_sensor_position <- function(x,
             "The %s sensor shows no clear daily cycle ",
             "(median amplitude %.2f cm/hr) but sits %.2f cm from the ",
             "cambium, within the %.2f cm of sapwood. Check ",
-            "sapwood_thickness, bark_thickness_probe and the probe ",
+            "sapwood_thickness_cm, bark_at_probe_cm and the probe ",
             "spacer, or whether the sensor has failed."
           ),
           pos, amp, dep, sw

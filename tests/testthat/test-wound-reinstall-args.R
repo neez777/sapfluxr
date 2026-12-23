@@ -4,14 +4,14 @@ wound_test_object <- function() {
     pulse_id = 1:96, method = "HRM", sensor_position = "outer",
     vh_raw_cm_hr = 5
   )
-  sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
           site = list(tz = "UTC"))
 }
 
 test_that("reinstallations can be given to correct_wound()", {
   x <- wound_test_object()
   base <- correct_wound(x)
-  # Eucalyptus: 2.0 mm drill bit plus 0.3 mm each side, no growth.
+  # Generic tree: 2.0 mm drill bit plus 0.3 mm each side, no growth.
   expect_equal(unique(velocity(base)$wound_diameter_cm), 0.26)
 
   # The wound measured at removal sets the growth from the start of the
@@ -35,10 +35,10 @@ test_that("reinstallations can be given to correct_wound()", {
   expect_equal(at(z, "2024-10-04 06:00"), 0.26)
 })
 
-test_that("an empty reinstall list removes the wood's reinstallations", {
+test_that("an empty reinstall list removes the tree's reinstallations", {
   x <- wound_test_object()
-  x$tree$wood$wound_correction$reinstall_dates <- "2024-10-03 12:00"
-  x$tree$wood$wound_correction$reinstall_measured_diameters <- 3
+  x$tree$settings$installation$reinstalled <- "2024-10-03 12:00"
+  x$tree$settings$installation$wound_when_removed_mm <- 3
   kept <- velocity(correct_wound(x))
   expect_gt(max(kept$wound_diameter_cm), 0.29)
   removed <- velocity(correct_wound(x, reinstall_dates = character(0)))

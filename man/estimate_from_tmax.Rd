@@ -23,12 +23,12 @@ estimate_from_tmax(
 
 \item{k}{Optional single positive finite numeric thermal diffusivity
 (cm^2/s). When \code{solve_for = "spacing"}, this is the known value used in
-the calculation (defaulting to the wood property or device setting in \code{x}).
+the calculation (defaulting to the tree settings' or the logger's in \code{x}).
 When \code{solve_for = "k"}, this is the assumed value used for comparison.}
 
 \item{probe_spacing}{Optional single positive finite numeric needle spacing
 (cm). When \code{solve_for = "k"}, this is the known value used in the
-calculation (defaulting to the probe configuration or device setting in
+calculation (defaulting to the probe settings' or the logger's in
 \code{x}). When \code{solve_for = "spacing"}, this is the assumed value used for
 comparison.}
 

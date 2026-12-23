@@ -15,7 +15,7 @@ window_example <- function(floor = 2) {
     method = rep(c("HRM", "MHR"), each = n), sensor_position = "outer",
     vh_raw_cm_hr = c(hrm, mhr)
   )
-  x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   correct_wound(x, wound_diameter = 0.2)
 }

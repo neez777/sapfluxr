@@ -210,18 +210,14 @@ test_that("calc_sapwood_areas matches Tim's reference geometry exactly", {
   #   sapwood_area  = pi*(7.4^2-4.4^2) = 111.21 cm^2
   #   outer sensor  = (35-22.5-7.5)/10 = 0.50 cm from cambium
   #   inner sensor  = (35-7.5-7.5)/10  = 2.00 cm from cambium
-  probe <- list(
-    probe = list(
-      length = 35, outer_sensor = 22.5, inner_sensor = 7.5, spacer_thickness = 2.5
-    )
-  )
+  probe <- load_probe("symmetrical", overrides = list(spacer_thickness_mm = 2.5))
 
   areas <- calc_sapwood_areas(
     dbh                  = 18.2,
     bark_thickness_dbh   = 1.7,
     bark_thickness_probe = 0.5,
     sapwood_thickness    = 3.0,
-    probe_config         = probe
+    probe                = probe
   )
 
   expect_equal(areas$tree_dimensions$cambium_radius_cm, 7.4, tolerance = 0.001)
@@ -491,9 +487,7 @@ test_that("calc_sapwood_areas return value includes all required fields", {
     bark_thickness_dbh   = 1.7,
     bark_thickness_probe = 0.5,
     sapwood_thickness    = 3.0,
-    probe_config         = list(
-      probe = list(length = 35, outer_sensor = 22.5, inner_sensor = 7.5, spacer_thickness = 2.5)
-    )
+    probe = load_probe("symmetrical", overrides = list(spacer_thickness_mm = 2.5))
   )
 
   # tree_dimensions must expose both bark thicknesses and spacer
@@ -530,8 +524,7 @@ test_that("calc_sapwood_areas matches reference fixture values", {
   ref <- read.csv(fixture_path, stringsAsFactors = FALSE)
 
   probe_fn <- function(spacer_mm) {
-    list(probe = list(length = 35, outer_sensor = 22.5, inner_sensor = 7.5,
-                      spacer_thickness = spacer_mm))
+    load_probe("symmetrical", overrides = list(spacer_thickness_mm = spacer_mm))
   }
 
   for (i in seq_len(nrow(ref))) {
@@ -543,7 +536,7 @@ test_that("calc_sapwood_areas matches reference fixture values", {
       bark_thickness_dbh   = r$bark_thickness_dbh,
       bark_thickness_probe = r$bark_thickness_probe,
       sapwood_thickness    = r$sapwood_thickness,
-      probe_config         = probe_fn(r$spacer_mm)
+      probe                = probe_fn(r$spacer_mm)
     )
 
     expect_equal(a$tree_dimensions$cambium_radius_cm,   r$cambium_radius_cm,   tolerance = 0.001, label = paste(lbl, "cambium_r"))

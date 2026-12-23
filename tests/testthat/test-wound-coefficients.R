@@ -11,7 +11,7 @@ probe_at <- function(spacing_cm) {
     pulse_id = 1:4, method = "HRM", sensor_position = "outer",
     vh_raw_cm_hr = c(0.5, 2, 6, 10)
   )
-  x <- sapflow(velocity = vh, probe = "symmetrical", wood = "eucalyptus",
+  x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
   x$tree$velocity_parameters <- list(k = 0.0025, probe_spacing = spacing_cm)
   x

@@ -38,7 +38,7 @@ pulses <- read_heat_pulse(example_file("Sample_HeatPulse_Data.txt.gz")) |>
 weather <- read_weather(example_file("Sample_Meteorological_Data.txt")) |>
   apply_clock_offset(utc_offset = 8, tz = tz)
 x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
-             wood = example_file("Sample_Wood_Config.yml"), tree_id = "jarrah_1") |>
+             tree = example_file("Sample_Tree.yaml"), tree_id = "jarrah_1") |>
   calc_velocity(methods = c("HRM", "MHR")) |>
   flag_quality() |>
   fill_gaps() |>

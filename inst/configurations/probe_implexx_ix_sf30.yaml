@@ -1,43 +1,19 @@
-# Sap Flow Analysis Configuration - Implexx IX-SF30-G2
-# Generated on: 2026-12-01
-# Geometry from the Implexx Sap Flow Sensor manual (July 2025). Needle spacing
-# is 8 mm, as in the manual and confirmed for these sensors by Grant's
-# supervisor (2026-12-01). The 6 mm in the needle-misalignment guide is a
-# worked example, not these sensors. Zero-flow peak times in the field data
-# (about 64.5 s at k = 0.0025) agree with 8 mm.
-
-metadata:
-  config_name: Implexx IX-SF30-G2
-  description: Implexx IX-SF30-G2 sap flow sensor (30 mm needles, two thermistors, 3 s pulse)
-  created_date: '2026-12-01'
-  version: '1.0'
-  default: false
-
+# Probe settings for sapflow(probe = ). Distances are in mm.
+# Geometry from the Implexx Sap Flow Sensor manual (July 2025). The 8 mm needle
+# spacing is as in the manual and confirmed for these sensors by Grant's
+# supervisor (2026-12-01). The 6 mm in the needle-misalignment guide is a worked
+# example, not these sensors. Zero-flow peak times in the field data (about
+# 64.5 s at k = 0.0025) agree with 8 mm.
 probe:
-  heater_position: 0           # mm, heater at origin
-  upstream_distance: 8         # mm, sensor distance upstream of heater
-  downstream_distance: 8       # mm, sensor distance downstream of heater
-  diameter: 1.8               # mm, needle diameter
-  length: 30                  # mm, needle length
-  needle_diameter: 1.8        # mm, needle diameter
-  inner_sensor: 10            # mm, distance from probe tip (20 mm from the enclosure)
-  outer_sensor: 20            # mm, distance from probe tip (10 mm from the enclosure)
-  spacer_thickness: 0         # mm, gap between enclosure and shaved bark surface
-  manufacturer: Implexx       # probe manufacturer
-  model: IX-SF30-G2           # probe model
-  heat_pulse_duration: 3      # seconds, sensor default
-
-methods:
-  compatible:
-    - HRM
-    - MHR
-    - Tmax_Coh
-    - Tmax_Klu
-  recommended:
-    - HRM
-    - Tmax_Klu
-  priority_order:
-    - HRM
-    - Tmax_Klu
-    - Tmax_Coh
-    - MHR
+  name: Implexx IX-SF30-G2
+  description: "Implexx IX-SF30-G2, needles 8 mm either side of the heater, 3 s pulse"
+  manufacturer: Implexx
+  model: IX-SF30-G2
+  upstream_distance_mm: 8        # heater to the upstream (lower) needle
+  downstream_distance_mm: 8      # heater to the downstream (upper) needle
+  needle_length_mm: 30
+  needle_diameter_mm: 1.8
+  inner_sensor_from_tip_mm: 10
+  outer_sensor_from_tip_mm: 20
+  spacer_thickness_mm: 0         # between the enclosure and the shaved bark (0 = fully seated)
+  heat_pulse_duration_s: 3

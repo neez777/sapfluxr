@@ -136,7 +136,7 @@ test_that("TOA5 velocities start a pipeline with the Implexx probe preset", {
   x <- sapflow(velocity = a, site = perth_site, tree_id = "probe_a")
 
   expect_equal(x$capabilities$methods, c("HRM", "Tmax_Coh", "Tmax_Klu"))
-  expect_equal(x$tree$probe$required_parameters$x, 0.8)
+  expect_equal(probe_spacing_cm(x$tree$probe), 0.8)
   script <- paste(write_script(x), collapse = "\n")
   expect_match(script, "read_velocity(", fixed = TRUE)
   expect_match(script, "select = \"a\"", fixed = TRUE)
