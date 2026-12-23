@@ -7,6 +7,7 @@
 # a wood sample to calculate one from. The nominal value of Burgess et al. (2001).
 thermal_diffusivity:
   default_cm2_s: 0.0025
+  logger_tolerance_percent: 1   # imported velocities: a larger gap between the logger's and tree's values gives a warning
 
 # Physical constants for the wood properties calculated from a wood sample
 physical_constants:

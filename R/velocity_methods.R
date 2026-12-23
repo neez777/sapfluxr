@@ -63,7 +63,9 @@ velocity_methods <- function() {
 #' For velocities imported from a logger, `calc_velocity()` instead
 #' recalculates HRM and MHR from the stored temperature ratio, for example
 #' with a measured thermal diffusivity `k`. The imported values are kept so
-#' undoing this step restores them.
+#' undoing this step restores them. Without this step the velocities keep the
+#' logger's diffusivity, and the first step after [sapflow()] warns if that is
+#' more than 1% from the tree's (`thermal_diffusivity.logger_tolerance_percent`).
 #'
 #' Calculating from raw traces reports its progress through the progressr
 #' package. Nothing is shown unless you ask for it, for example by wrapping
@@ -748,6 +750,53 @@ flag_extreme_velocity <- function(x, step) {
   extreme <- is.finite(vh) & (abs(vh) > high | vh < low)
   add_flags(x, v[extreme, c("pulse_id", "method", "sensor_position")], "WARNING",
             "extreme_velocity", step)
+}
+
+#' Warn when imported velocities use a different diffusivity from the tree's
+#'
+#' Loggers calculate velocities with their own thermal diffusivity, and those
+#' values are kept until `calc_velocity()` is run. Says nothing when either
+#' value is unknown, or when the tree's is only the default because its file
+#' gives neither a value nor a wood sample.
+#'
+#' @param x A `sapflow` object.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+warn_logger_diffusivity <- function(x) {
+  logger_k <- x$tree$device$k
+  tree_k <- x$tree$settings$derived$thermal_diffusivity_cm2_s
+  source <- x$tree$settings$derived$thermal_diffusivity_source
+  if (!identical(x$capabilities$input_type, "velocity") || is.null(tree_k) ||
+      identical(source, "default") || length(logger_k) != 1L ||
+      !is.finite(logger_k)) {
+    return(invisible(NULL))
+  }
+  difference <- 100 * (logger_k / tree_k - 1)
+  tolerance <- config_value(x, "thermal_diffusivity.logger_tolerance_percent")
+  if (abs(difference) <= tolerance) return(invisible(NULL))
+
+  v <- x$velocity
+  from_ratio <- v$method %in% c("HRM", "MHR")
+  methods <- unique(v$method[from_ratio])
+  has_ratio <- "temp_ratio" %in% names(v) && any(v$temp_ratio[from_ratio] > 0, na.rm = TRUE)
+  show_k <- function(k) format(signif(k, 3), scientific = FALSE)
+  warning(
+    "The imported velocities use the logger's thermal diffusivity (", show_k(logger_k),
+    " cm^2/s), not the tree's (", show_k(tree_k), ").",
+    if (length(methods) > 0) {
+      sprintf(" The %s velocities are %.*f%% %s than the tree's value gives.",
+              paste(methods, collapse = " and "), if (abs(difference) < 10) 1L else 0L,
+              abs(difference), if (difference > 0) "higher" else "lower")
+    },
+    if (has_ratio) {
+      " Run calc_velocity() before the other steps to use the tree's value."
+    } else {
+      " They have no temperature ratios, so calc_velocity() can't recalculate them."
+    },
+    call. = FALSE
+  )
+  invisible(NULL)
 }
 
 #' Recalculate imported HRM and MHR velocities from their ratios

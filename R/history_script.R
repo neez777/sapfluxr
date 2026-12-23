@@ -257,6 +257,11 @@ record_step <- function(x, step, args = list(), inputs = NULL) {
               paste(later, collapse = ", "), ".", call. = FALSE)
     }
   }
+  # Imported velocities still hold the logger's diffusivity when the first step
+  # after sapflow() isn't calc_velocity().
+  if (identical(history_steps(x), "sapflow") && step != "calc_velocity") {
+    warn_logger_diffusivity(x)
+  }
   entry <- list(
     step = step,
     args = args,

@@ -256,7 +256,10 @@ bundled example.
 * The Peclet number is now computed once, from the spacing-corrected HRM
   velocity before wound correction, and read by `apply_sdma()`.
 * `calc_velocity(k = )` recalculates imported velocities from their ratios with
-  a new thermal diffusivity, and keeps the imported values.
+  a new thermal diffusivity, and keeps the imported values. Without it they keep
+  the logger's value, and the first step after `sapflow()` now warns when that is
+  more than 1% from the tree's. HRM and MHR velocities, and the sap flow
+  calculated from them, are out by the same percentage.
 * `check_sensor_position()` compares each sensor's depth from the cambium
   with the sapwood depth, and with whether its trace shows a daily cycle of
   meaningful size. A sensor placed in heartwood that shows clear daily flow,

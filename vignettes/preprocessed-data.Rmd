@@ -61,7 +61,8 @@ table(d$quality_flag, d$flag_reason)
 
 The logger used its own k (here `r attr(d, "sapfluxr_device")$k`). To use a
 measured k instead, recalculate from the stored ratios. The imported values
-are kept, so you can undo it:
+are kept, so you can undo it. If you leave this step out and the logger's k is
+more than 1% from the tree's, the next step warns you:
 
 ```{r sfm1-k}
 x <- sapflow(velocity = d, probe = "symmetrical",

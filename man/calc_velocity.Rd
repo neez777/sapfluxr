@@ -106,7 +106,9 @@ side by side, to compare them before choosing.
 For velocities imported from a logger, \code{calc_velocity()} instead
 recalculates HRM and MHR from the stored temperature ratio, for example
 with a measured thermal diffusivity \code{k}. The imported values are kept so
-undoing this step restores them.
+undoing this step restores them. Without this step the velocities keep the
+logger's diffusivity, and the first step after \code{\link[=sapflow]{sapflow()}} warns if that is
+more than 1\% from the tree's (\code{thermal_diffusivity.logger_tolerance_percent}).
 
 Calculating from raw traces reports its progress through the progressr
 package. Nothing is shown unless you ask for it, for example by wrapping

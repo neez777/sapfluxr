@@ -120,6 +120,51 @@ test_that("imported velocities are recalculated from their ratio with a new k", 
   sapfluxr:::validate_sapflow(y)
 })
 
+test_that("imported velocities that keep the logger's diffusivity give a warning", {
+  v <- make_velocity(n = 6)
+  v$temp_ratio <- exp(v$vh_raw_cm_hr * 0.5 / (0.0025 * 3600))
+  build <- function(data = v, logger_k = 0.0025, k = 0.0020, ...) {
+    attr(data, "sapfluxr_device") <- list(k = logger_k, probe_spacing = 0.5)
+    sapflow(velocity = data, probe = "symmetrical", site = list(tz = "UTC"),
+            tree = load_tree("generic", overrides = list(thermal_diffusivity_cm2_s = k)), ...)
+  }
+  wound <- function(x) correct_wound(x, wound_diameter = 0.2)
+
+  # Building the object says nothing: calc_velocity() may be next.
+  expect_no_warning(x <- build())
+  expect_warning(y <- wound(x), "logger's.*0.0025.*tree's \\(0.002\\).*HRM velocities are 25% higher.*calc_velocity")
+  # Only the first step warns.
+  expect_warning(flagged <- flag_quality(x), "logger's")
+  expect_no_warning(wound(flagged))
+
+  # Recalculated: no warning, and the difference was the percentage given.
+  expect_no_warning(z <- wound(calc_velocity(x)))
+  expect_equal(velocity(y)$vh_wound_cm_hr, 1.25 * velocity(z)$vh_wound_cm_hr)
+
+  expect_warning(wound(build(k = 0.0026)), "3.8% lower")
+  expect_no_warning(wound(build(k = 0.00252)))
+  expect_warning(wound(build(k = 0.00252, config = list(
+    thermal_diffusivity = list(logger_tolerance_percent = 0.5)))), "0.8% lower")
+
+  bare <- v[names(v) != "temp_ratio"]
+  expect_warning(wound(build(bare)), "no temperature ratios")
+})
+
+test_that("an unknown diffusivity gives no warning", {
+  v <- make_velocity(n = 6)
+  start <- function(logger_k, tree) {
+    attr(v, "sapfluxr_device") <- list(k = logger_k, probe_spacing = 0.5)
+    correct_wound(sapflow(velocity = v, probe = "symmetrical", tree = tree,
+                          site = list(tz = "UTC")), wound_diameter = 0.2)
+  }
+  known <- load_tree("generic", overrides = list(thermal_diffusivity_cm2_s = 0.0020))
+  unknown <- load_tree(list(tree = list(id = "no wood")))
+  expect_identical(unknown$derived$thermal_diffusivity_source, "default")
+  expect_no_warning(start(NULL, known))
+  expect_no_warning(start(NA_real_, known))
+  expect_no_warning(start(0.0030, unknown))
+})
+
 test_that("calc_velocity() reports its progress through progressr", {
   x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", tree = "generic",
                site = list(tz = "UTC"))
