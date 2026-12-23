@@ -31,7 +31,7 @@ legacy_ref <- "legacy-0.9.3"
 
 sx_files <- list(
   signal  = "E:/SapFlow/Tree data/Old data/SX01O204.txt",
-  wood    = "E:/SapFlow/Tree data/SX01O204.yaml",
+  wood    = "E:/SapFlow/Tree data/Old YAML layout/SX01O204.yaml",
   weather = "E:/run_through_data/MU_BankWoodland_110925.csv"
 )
 
