@@ -134,6 +134,20 @@ test_that("unlikely or incomplete settings warn", {
   expect_no_warning(sapflow(velocity = make_velocity(), tree = tree))
 })
 
+test_that("densities used because a weight or the volume is missing warn", {
+  densities <- list(dry_density_kg_m3 = 540, fresh_density_kg_m3 = 1010)
+  # The typical tree's densities, left in a copy of the template.
+  expect_warning(
+    tree <- load_tree("generic", list(fresh_weight_g = 0.212, dry_weight_g = 0.117)),
+    "densities in the tree settings are used instead.*add fresh_volume_cm3\\.$"
+  )
+  expect_equal(tree$derived, load_tree("generic")$derived)
+  expect_warning(load_tree(list(wood = c(densities, fresh_volume_cm3 = 0.193))),
+                 "add fresh_weight_g and dry_weight_g\\.$")
+  # Densities on their own are fine.
+  expect_no_warning(load_tree(list(wood = densities)))
+})
+
 # Overrides ------------------------------------------------------------------
 
 test_that("overrides reach every section, and NULL removes a setting", {

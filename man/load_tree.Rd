@@ -41,7 +41,9 @@ that isn't in this list is an error, so a misspelt one can't be missed.
 and \code{sapwood_thickness_cm}.}
 \item{\code{site}}{\code{latitude}, \code{longitude} (decimal degrees) and \code{timezone}.}
 \item{\code{wood}}{The wood sample: \code{fresh_weight_g}, \code{dry_weight_g} and
-\code{fresh_volume_cm3}, or \code{dry_density_kg_m3} and \code{fresh_density_kg_m3}.
+\code{fresh_volume_cm3}, or \code{dry_density_kg_m3} and \code{fresh_density_kg_m3}
+(both per fresh volume). The weights and volume are used when all three
+are there, otherwise the densities.
 Also \code{thermal_diffusivity_cm2_s} and \code{temperature_c}, the typical wood
 temperature.}
 \item{\code{installation}}{\code{drill_bit_diameter_mm}, \code{wound_addition_mm} (on

@@ -30,7 +30,9 @@
 #'     and `sapwood_thickness_cm`.}
 #'   \item{`site`}{`latitude`, `longitude` (decimal degrees) and `timezone`.}
 #'   \item{`wood`}{The wood sample: `fresh_weight_g`, `dry_weight_g` and
-#'     `fresh_volume_cm3`, or `dry_density_kg_m3` and `fresh_density_kg_m3`.
+#'     `fresh_volume_cm3`, or `dry_density_kg_m3` and `fresh_density_kg_m3`
+#'     (both per fresh volume). The weights and volume are used when all three
+#'     are there, otherwise the densities.
 #'     Also `thermal_diffusivity_cm2_s` and `temperature_c`, the typical wood
 #'     temperature.}
 #'   \item{`installation`}{`drill_bit_diameter_mm`, `wound_addition_mm` (on
@@ -115,6 +117,11 @@ check_tree_sense <- function(settings) {
     missing <- if (any(has_weights)) weights[!has_weights] else densities[!has_densities]
     warning("The wood sample is incomplete, so nothing is calculated from it: add ",
             paste(missing, collapse = " and "), ".", call. = FALSE)
+  } else if (any(has_weights) && !all(has_weights)) {
+    # Easily missed: a copied template already has typical densities in it.
+    warning("The wood sample's weights and volume are incomplete, so the densities in the ",
+            "tree settings are used instead. To use the weights and volume, add ",
+            paste(weights[!has_weights], collapse = " and "), ".", call. = FALSE)
   }
   if (all(has_weights) && wood$fresh_weight_g < wood$dry_weight_g) {
     warning("The fresh wood sample weighs less than the dry one.", call. = FALSE)
