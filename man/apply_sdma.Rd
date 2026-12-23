@@ -85,7 +85,7 @@ x <- sapflow(
   tree = "generic",
   site = list(tz = "UTC")
 )
-x <- calibrate_methods(x, threshold = 20, min_points = 20)
+x <- calibrate_methods(x, breakpoint = 20, min_points = 20)
 x <- apply_sdma(x)
 table(velocity(x)$sdma_source)
 }

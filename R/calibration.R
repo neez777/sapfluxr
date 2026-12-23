@@ -15,11 +15,11 @@
 #'
 #' @details
 #' **What it does.** For each sensor and each secondary method:
-#' 1. Finds the threshold: the HRM velocity above which HRM stops keeping up
-#'    with the other method. It is the breakpoint of a segmented regression of
-#'    that method on HRM (Muggeo 2003), or the `threshold` you give. If no
-#'    breakpoint can be found, 10 cm/hr is used (the
-#'    `calibration.fallback_threshold_cm_hr` setting).
+#' 1. Finds the breakpoint: the HRM velocity above which HRM stops keeping up
+#'    with the other method. It comes from a segmented regression of that
+#'    method on HRM (Muggeo 2003), unless you give your own with `breakpoint`.
+#'    If none can be found, 10 cm/hr is used (the
+#'    `calibration.fallback_breakpoint_cm_hr` setting).
 #' 2. Fits corrected HRM against the method, using only the readings inside
 #'    the calibration window.
 #' 3. Applies the fit to all of the method's readings. The result goes in
@@ -32,9 +32,9 @@
 #' method both respond to flow. It is set in Peclet numbers (`Pe = Vh x / k`,
 #' explained in [correct_wound()]) rather than velocities, so it means the same
 #' for every tree and probe. The defaults (`calibration.window` settings) are:
-#' * MHR: from 0.3 up to the threshold, because MHR hardly changes at low flow.
+#' * MHR: from 0.3 up to the breakpoint, because MHR hardly changes at low flow.
 #' * Tmax: from 0.7 to 1, because Tmax meets HRM only from about 0.7.
-#' * Any other method: from 0 up to the threshold.
+#' * Any other method: from 0 up to the breakpoint.
 #'
 #' Readings below those points would make the fit too steep, and the calibrated
 #' method would read too high at fast flow. The Peclet numbers are those
@@ -65,22 +65,22 @@
 #'   method.
 #' @param secondary Methods to calibrate, for example `"MHR"`. Default `NULL`:
 #'   every method in `x$velocity` except HRM.
-#' @param threshold HRM velocity (cm/hr, after wound correction) above which
-#'   HRM is not reliable. A window that ends at `"threshold"` ends here. `NULL`
+#' @param breakpoint HRM velocity (cm/hr, after wound correction) above which
+#'   HRM is not reliable. A window that ends at `"breakpoint"` ends here. `NULL`
 #'   (the default) finds it by regression for each sensor and method. Or give
 #'   one number for all of them, or a named vector: a method (`c(MHR = 20)`) or
 #'   a sensor and method (`c(outer_MHR = 20)`), which takes priority. Any left
 #'   out are found by regression.
-#' @param regression How to find the threshold: `"segmented"`, or `"enhanced"`,
-#'   which also tests whether the relation above the breakpoint is curved and
+#' @param regression How to find the breakpoint: `"segmented"`, or
+#'   `"enhanced"`, which also tests whether the relation above it is curved and
 #'   keeps the curve in `comparisons` when it fits clearly better. Both give
-#'   the same threshold and calibration. Default from the
+#'   the same breakpoint and calibration. Default from the
 #'   `calibration.regression` setting (`"segmented"`).
 #' @param window Calibration window, as `c(lower, upper)` Peclet numbers.
-#'   `upper` can be `"threshold"`. Give one window for every method, for
-#'   example `c(0.3, "threshold")`, or a list named by method (`"MHR"`) or by
+#'   `upper` can be `"breakpoint"`. Give one window for every method, for
+#'   example `c(0.3, "breakpoint")`, or a list named by method (`"MHR"`) or by
 #'   sensor and method (`"outer_MHR"`), for example
-#'   `list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))`. Methods left out
+#'   `list(MHR = c(0.3, "breakpoint"), Tmax_Coh = c(0.7, 1))`. Methods left out
 #'   use the defaults (see Details).
 #' @param fit `"linear"`, `"quadratic"` or `"auto"`, which uses a straight line
 #'   unless a quadratic raises R-squared by more than 0.02. Default from the
@@ -94,12 +94,12 @@
 #'   updated, sensors and methods that could not be calibrated flagged, and
 #'   `x$calibration` holding:
 #'   - `primary`: the method calibrated to (`"HRM"`).
-#'   - `regression`: the regression used to find the thresholds.
+#'   - `regression`: the regression used to find the breakpoints.
 #'   - `fits`: a tibble with one row per sensor and method: `sensor_position`,
-#'     `method`, `threshold`, `threshold_source`, `fit_type`, `intercept`,
+#'     `method`, `breakpoint`, `breakpoint_source`, `fit_type`, `intercept`,
 #'     `slope`, `quadratic`, `r_squared`, `rmse`, `n_points`,
 #'     `window_lower_pe` and `window_upper_pe` (`NA` when the window ends at
-#'     the threshold), `window_lower_cm_hr` and `window_upper_cm_hr` (the range
+#'     the breakpoint), `window_lower_cm_hr` and `window_upper_cm_hr` (the range
 #'     of corrected HRM fitted), `calibrated`, and `reason`, which says why a
 #'     pair was not calibrated.
 #'   - `comparisons`: the breakpoint regressions, a list named
@@ -151,15 +151,15 @@
 #' # The probe and tree give the spacing and k for the Peclet number.
 #' x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
 #'              site = list(tz = "UTC"))
-#' x <- calibrate_methods(x, threshold = 20, min_points = 20)
+#' x <- calibrate_methods(x, breakpoint = 20, min_points = 20)
 #' x$calibration$fits
 #'
-#' # MHR fitted only from Pe 0.1 up to the threshold
-#' x <- calibrate_methods(x, threshold = 20, window = c(0.1, "threshold"),
+#' # MHR fitted only from Pe 0.1 up to the breakpoint
+#' x <- calibrate_methods(x, breakpoint = 20, window = c(0.1, "breakpoint"),
 #'                        min_points = 20)
 calibrate_methods <- function(x,
                               secondary = NULL,
-                              threshold = NULL,
+                              breakpoint = NULL,
                               regression = NULL,
                               window = NULL,
                               fit = NULL,
@@ -168,7 +168,7 @@ calibrate_methods <- function(x,
   x <- begin_step(x, "calibrate_methods")
   args <- list(
     secondary = secondary,
-    threshold = threshold,
+    breakpoint = breakpoint,
     regression = regression,
     window = window,
     fit = fit,
@@ -188,8 +188,8 @@ calibrate_methods <- function(x,
   )
   fit <- resolve_arg(fit, x, "calibration.fit")
   min_points <- resolve_arg(min_points, x, "calibration.min_points")
-  fallback_threshold <- resolve_arg(
-    NULL, x, "calibration.fallback_threshold_cm_hr"
+  fallback_breakpoint <- resolve_arg(
+    NULL, x, "calibration.fallback_breakpoint_cm_hr"
   )
 
   check_calibration_args(
@@ -197,7 +197,7 @@ calibrate_methods <- function(x,
     fit = fit,
     min_points = min_points
   )
-  check_threshold_arg(threshold)
+  check_breakpoint_arg(breakpoint)
   check_window_arg(window)
 
   v <- x$velocity
@@ -255,17 +255,17 @@ calibrate_methods <- function(x,
       }
 
       win <- pair_window(window, window_config, sensor, method)
-      thr_info <- pair_threshold(
+      bp_info <- pair_breakpoint(
         v = v,
         primary = primary,
         method = method,
         sensor = sensor,
-        threshold = threshold,
+        breakpoint = breakpoint,
         regression = regression,
-        fallback_threshold = fallback_threshold,
+        fallback_breakpoint = fallback_breakpoint,
         warn = is.na(win$upper)
       )
-      comparisons[pair_key] <- list(thr_info$comparison)
+      comparisons[pair_key] <- list(bp_info$comparison)
 
       cal_out <- tryCatch(
         list(
@@ -275,7 +275,7 @@ calibrate_methods <- function(x,
               primary_method = primary,
               secondary_method = method,
               sensor_position = sensor,
-              threshold_velocity = thr_info$threshold,
+              threshold_velocity = bp_info$breakpoint,
               window = win,
               fit_type = fit,
               min_points = min_points,
@@ -305,7 +305,7 @@ calibrate_methods <- function(x,
         )
         cal_data[pair_key] <- list(NULL)
         fit_rows[[length(fit_rows) + 1L]] <- uncalibrated_fit_row(
-          sensor, method, scalar_num(thr_info$threshold), thr_info$source,
+          sensor, method, scalar_num(bp_info$breakpoint), bp_info$source,
           cal_out$error, win
         )
         next
@@ -334,20 +334,20 @@ calibrate_methods <- function(x,
       hw_lower <- if (length(hw) >= 1L) as.numeric(hw[1L]) else NA_real_
       hw_upper <- if (length(hw) >= 2L) as.numeric(hw[2L]) else NA_real_
 
-      res_thr <- if (
+      res_bp <- if (
         !is.null(cal_res$threshold) && length(cal_res$threshold) == 1L
       ) {
         as.numeric(cal_res$threshold)
       } else {
-        scalar_num(thr_info$threshold)
+        scalar_num(bp_info$breakpoint)
       }
 
       cal_data[pair_key] <- list(cal_res$calibration_data)
       fit_rows[[length(fit_rows) + 1L]] <- list(
         sensor_position = sensor,
         method = method,
-        threshold = res_thr,
-        threshold_source = thr_info$source,
+        breakpoint = res_bp,
+        breakpoint_source = bp_info$source,
         fit_type = fit_type_res,
         intercept = intercept,
         slope = slope,
@@ -528,47 +528,47 @@ check_secondary_methods <- function(secondary, primary, methods_present) {
   secondary
 }
 
-#' Validate the threshold argument
+#' Validate the breakpoint argument
 #'
 #' @keywords internal
 #' @noRd
-check_threshold_arg <- function(threshold) {
-  if (is.null(threshold)) {
+check_breakpoint_arg <- function(breakpoint) {
+  if (is.null(breakpoint)) {
     return(invisible(TRUE))
   }
 
-  if (!is.numeric(threshold) || length(threshold) == 0L) {
+  if (!is.numeric(breakpoint) || length(breakpoint) == 0L) {
     stop(
-      "'threshold' must be NULL, a positive number, or a named numeric vector.",
+      "'breakpoint' must be NULL, a positive number, or a named numeric vector.",
       call. = FALSE
     )
   }
 
-  if (any(!is.finite(threshold)) || any(threshold <= 0)) {
+  if (any(!is.finite(breakpoint)) || any(breakpoint <= 0)) {
     stop(
-      "All 'threshold' values must be finite positive numbers.",
+      "All 'breakpoint' values must be finite positive numbers.",
       call. = FALSE
     )
   }
 
-  nms <- names(threshold)
+  nms <- names(breakpoint)
   if (is.null(nms)) {
-    if (length(threshold) != 1L) {
+    if (length(breakpoint) != 1L) {
       stop(
-        "An unnamed 'threshold' must be a single positive number.",
+        "An unnamed 'breakpoint' must be a single positive number.",
         call. = FALSE
       )
     }
   } else {
     if (anyNA(nms) || any(!nzchar(nms))) {
       stop(
-        "All entries in a named 'threshold' vector must have non-empty names.",
+        "All entries in a named 'breakpoint' vector must have non-empty names.",
         call. = FALSE
       )
     }
     if (anyDuplicated(nms) > 0L) {
       stop(
-        "Names in 'threshold' must be unique.",
+        "Names in 'breakpoint' must be unique.",
         call. = FALSE
       )
     }
@@ -577,26 +577,26 @@ check_threshold_arg <- function(threshold) {
   invisible(TRUE)
 }
 
-#' Look up a manual threshold for a sensor and method pair
+#' Look up a manual breakpoint for a sensor and method pair
 #'
 #' @keywords internal
 #' @noRd
-manual_threshold_for <- function(threshold, sensor, method) {
-  if (is.null(threshold)) {
+manual_breakpoint_for <- function(breakpoint, sensor, method) {
+  if (is.null(breakpoint)) {
     return(NULL)
   }
 
-  nms <- names(threshold)
+  nms <- names(breakpoint)
   if (is.null(nms)) {
-    return(unname(as.numeric(threshold[1L])))
+    return(unname(as.numeric(breakpoint[1L])))
   }
 
   pair_key <- paste0(sensor, "_", method)
   if (pair_key %in% nms) {
-    return(unname(as.numeric(threshold[[pair_key]])))
+    return(unname(as.numeric(breakpoint[[pair_key]])))
   }
   if (method %in% nms) {
-    return(unname(as.numeric(threshold[[method]])))
+    return(unname(as.numeric(breakpoint[[method]])))
   }
 
   NULL
@@ -605,9 +605,9 @@ manual_threshold_for <- function(threshold, sensor, method) {
 #' Read one calibration window
 #'
 #' @param w A length-2 vector or list: a lower Peclet number and an upper
-#'   Peclet number or `"threshold"`.
+#'   Peclet number or `"breakpoint"`.
 #' @param what Where the window came from, for error messages.
-#' @return `list(lower, upper)`, with `upper` `NA` for "up to the threshold".
+#' @return `list(lower, upper)`, with `upper` `NA` for "up to the breakpoint".
 #' @keywords internal
 #' @noRd
 normalise_window <- function(w, what = "window") {
@@ -622,13 +622,13 @@ normalise_window <- function(w, what = "window") {
                  what), call. = FALSE)
   }
   up <- parts[[2L]]
-  if (is.character(up) && identical(tolower(trimws(up)), "threshold")) {
+  if (is.character(up) && identical(tolower(trimws(up)), "breakpoint")) {
     return(list(lower = lower, upper = NA_real_))
   }
   upper <- suppressWarnings(as.numeric(up))
   if (length(upper) != 1L || !is.finite(upper) || upper <= lower) {
     stop(sprintf(
-      "The upper end of %s must be \"threshold\" or a Peclet number above its lower end.",
+      "The upper end of %s must be \"breakpoint\" or a Peclet number above its lower end.",
       what), call. = FALSE)
   }
   list(lower = lower, upper = upper)
@@ -712,22 +712,22 @@ pulse_peclet <- function(v, x, primary) {
   pe[match(keys, keys[is_primary])]
 }
 
-#' Resolve threshold for one sensor and method pair
+#' Resolve the breakpoint for one sensor and method pair
 #'
 #' @keywords internal
 #' @noRd
-pair_threshold <- function(v,
-                                    primary,
-                                    method,
-                                    sensor,
-                                    threshold,
-                                    regression,
-                                    fallback_threshold,
-                                    warn = TRUE) {
-  manual_thr <- manual_threshold_for(threshold, sensor, method)
-  if (!is.null(manual_thr)) {
+pair_breakpoint <- function(v,
+                            primary,
+                            method,
+                            sensor,
+                            breakpoint,
+                            regression,
+                            fallback_breakpoint,
+                            warn = TRUE) {
+  manual_bp <- manual_breakpoint_for(breakpoint, sensor, method)
+  if (!is.null(manual_bp)) {
     return(list(
-      threshold = manual_thr,
+      breakpoint = manual_bp,
       source = "manual",
       comparison = NULL
     ))
@@ -767,29 +767,29 @@ pair_threshold <- function(v,
   bp <- if (!is.null(comp_out$result)) comp_out$result$breakpoint else NA_real_
   if (is.numeric(bp) && length(bp) == 1L && is.finite(bp)) {
     return(list(
-      threshold = unname(as.numeric(bp)),
+      breakpoint = unname(as.numeric(bp)),
       source = regression,
       comparison = comp_out$result
     ))
   }
 
-  # A window that ends at a Peclet number does not use the threshold, so a
-  # missing breakpoint only matters when the window ends at it.
+  # A window that ends at a Peclet number does not use the breakpoint, so a
+  # missing one only matters when the window ends at it.
   if (warn) {
     warning(
       sprintf(
         paste0(
           "Could not estimate breakpoint for %s (%s); ",
-          "using fallback threshold of %g cm hr^-1."
+          "using the fallback breakpoint of %g cm hr^-1."
         ),
-        method, sensor, fallback_threshold
+        method, sensor, fallback_breakpoint
       ),
       call. = FALSE
     )
   }
 
   list(
-    threshold = unname(as.numeric(fallback_threshold)),
+    breakpoint = unname(as.numeric(fallback_breakpoint)),
     source = "fallback",
     comparison = comp_out$result
   )
@@ -803,8 +803,8 @@ fits_tibble <- function(rows) {
   tibble::tibble(
     sensor_position = vapply(rows, `[[`, character(1L), "sensor_position"),
     method = vapply(rows, `[[`, character(1L), "method"),
-    threshold = vapply(rows, `[[`, numeric(1L), "threshold"),
-    threshold_source = vapply(rows, `[[`, character(1L), "threshold_source"),
+    breakpoint = vapply(rows, `[[`, numeric(1L), "breakpoint"),
+    breakpoint_source = vapply(rows, `[[`, character(1L), "breakpoint_source"),
     fit_type = vapply(rows, `[[`, character(1L), "fit_type"),
     intercept = vapply(rows, `[[`, numeric(1L), "intercept"),
     slope = vapply(rows, `[[`, numeric(1L), "slope"),
@@ -824,17 +824,17 @@ fits_tibble <- function(rows) {
 #' A fits row for a pair that was not calibrated
 #'
 #' @param sensor,method Sensor position and secondary method.
-#' @param threshold,threshold_source Threshold found, if any, and its source.
+#' @param breakpoint,breakpoint_source Threshold found, if any, and its source.
 #' @param reason Why the pair was not calibrated.
 #' @param window The pair's calibration window from `pair_window()`, if known.
 #' @return Named list in the layout `fits_tibble()` expects.
 #' @keywords internal
 #' @noRd
-uncalibrated_fit_row <- function(sensor, method, threshold, threshold_source,
+uncalibrated_fit_row <- function(sensor, method, breakpoint, breakpoint_source,
                                  reason, window = NULL) {
   list(
-    sensor_position = sensor, method = method, threshold = threshold,
-    threshold_source = threshold_source, fit_type = NA_character_,
+    sensor_position = sensor, method = method, breakpoint = breakpoint,
+    breakpoint_source = breakpoint_source, fit_type = NA_character_,
     intercept = NA_real_, slope = NA_real_, quadratic = NA_real_,
     r_squared = NA_real_, rmse = NA_real_, n_points = NA_integer_,
     window_lower_pe = window$lower %||% NA_real_,

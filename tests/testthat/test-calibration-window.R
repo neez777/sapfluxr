@@ -25,9 +25,9 @@ hrm_rows <- function(x) {
   v[v$method == "HRM", , drop = FALSE]
 }
 
-test_that("the MHR default fits only from Pe 0.3 up to the threshold", {
+test_that("the MHR default fits only from Pe 0.3 up to the breakpoint", {
   x <- window_example()
-  y <- calibrate_methods(x, threshold = 1000, min_points = 20)
+  y <- calibrate_methods(x, breakpoint = 1000, min_points = 20)
   fit <- y$calibration$fits
 
   expect_identical(fit$window_lower_pe, 0.3)
@@ -47,9 +47,9 @@ test_that("the MHR default fits only from Pe 0.3 up to the threshold", {
 
 test_that("starting the window at zero lets the MHR floor steepen the fit", {
   x <- window_example()
-  from_zero <- calibrate_methods(x, threshold = 1000, min_points = 20,
-                                 window = c(0, "threshold"))
-  from_03 <- calibrate_methods(x, threshold = 1000, min_points = 20)
+  from_zero <- calibrate_methods(x, breakpoint = 1000, min_points = 20,
+                                 window = c(0, "breakpoint"))
+  from_03 <- calibrate_methods(x, breakpoint = 1000, min_points = 20)
   expect_gt(from_zero$calibration$fits$slope, from_03$calibration$fits$slope)
 
   v0 <- velocity(from_zero)
@@ -60,10 +60,10 @@ test_that("starting the window at zero lets the MHR floor steepen the fit", {
   expect_lt(abs(v3$vh_cal_cm_hr[peak] - hrm_peak), 0.1)
 })
 
-test_that("an upper Peclet number replaces the threshold", {
+test_that("an upper Peclet number replaces the breakpoint", {
   x <- window_example()
   y <- expect_silent(
-    calibrate_methods(x, threshold = 0.5, window = c(0.2, 0.8), min_points = 20)
+    calibrate_methods(x, breakpoint = 0.5, window = c(0.2, 0.8), min_points = 20)
   )
   fit <- y$calibration$fits
   h <- hrm_rows(x)
@@ -75,8 +75,8 @@ test_that("an upper Peclet number replaces the threshold", {
 test_that("a window for the sensor beats one for the method", {
   x <- window_example()
   y <- calibrate_methods(
-    x, threshold = 1000, min_points = 20,
-    window = list(MHR = c(0.1, "threshold"), outer_MHR = c(0.5, "threshold"))
+    x, breakpoint = 1000, min_points = 20,
+    window = list(MHR = c(0.1, "breakpoint"), outer_MHR = c(0.5, "breakpoint"))
   )
   expect_identical(y$calibration$fits$window_lower_pe, 0.5)
   expect_true(any(grepl("window = list(", write_script(y), fixed = TRUE)))
@@ -85,7 +85,7 @@ test_that("a window for the sensor beats one for the method", {
 test_that("too narrow a window leaves the method uncalibrated with a reason", {
   x <- window_example()
   expect_error(
-    suppressWarnings(calibrate_methods(x, threshold = 1000, window = c(1.5, 2))),
+    suppressWarnings(calibrate_methods(x, breakpoint = 1000, window = c(1.5, 2))),
     "too few readings in the calibration window"
   )
 })
@@ -93,7 +93,7 @@ test_that("too narrow a window leaves the method uncalibrated with a reason", {
 test_that("window arguments are checked", {
   x <- window_example()
   expect_error(calibrate_methods(x, window = c(0.5, 0.2)), "above its lower end")
-  expect_error(calibrate_methods(x, window = c(-1, "threshold")), "0 or more")
+  expect_error(calibrate_methods(x, window = c(-1, "breakpoint")), "0 or more")
   expect_error(calibrate_methods(x, window = c(0.1, 0.2, 0.3)), "two values")
   expect_error(calibrate_methods(x, window = list(MHR = 0.3)), "two values")
   expect_error(calibrate_methods(x, window = list(c(0.1, 1), MHR = c(0.1, 1))),
@@ -101,7 +101,7 @@ test_that("window arguments are checked", {
 })
 
 test_that("each method takes its configured window, _SG variants their base's", {
-  config <- list(default = list(0, "threshold"), MHR = list(0.3, "threshold"),
+  config <- list(default = list(0, "breakpoint"), MHR = list(0.3, "breakpoint"),
                  Tmax_Coh = list(0.7, 1))
   expect_identical(pair_window(NULL, config, "outer", "MHR"),
                    list(lower = 0.3, upper = NA_real_))
@@ -122,7 +122,7 @@ test_that("each method takes its configured window, _SG variants their base's", 
 test_that("without wound correction the window uses Pe from the current HRM", {
   x <- window_example()
   x$velocity$peclet <- NULL
-  y <- calibrate_methods(x, threshold = 1000, min_points = 20)
+  y <- calibrate_methods(x, breakpoint = 1000, min_points = 20)
   expect_true(y$calibration$fits$calibrated)
   # Calibration works out Pe for itself and does not store it.
   expect_false("peclet" %in% names(velocity(y)))

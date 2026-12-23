@@ -122,16 +122,16 @@ dendro:
 # Method calibration (calibrate_methods)
 calibration:
   primary_method: HRM
-  regression: segmented         # segmented or enhanced: how the threshold is found
-  fallback_threshold_cm_hr: 10  # used when no breakpoint can be found
+  regression: segmented         # segmented or enhanced: how the breakpoint is found
+  fallback_breakpoint_cm_hr: 10 # used when no breakpoint can be found
   # Calibration window per method, as [lower, upper] Peclet numbers. Pe is
   # taken from spacing-corrected HRM before wound correction. upper may be
-  # "threshold": up to the HRM breakpoint (or the threshold given). Each
+  # "breakpoint": up to the HRM breakpoint found, or the one given. Each
   # method is fitted only where both it and HRM respond to flow.
   window:
-    default: [0.0, threshold]
-    MHR: [0.3, threshold]       # MHR is flat at low flow
-    MHR_SG: [0.3, threshold]
+    default: [0.0, breakpoint]
+    MHR: [0.3, breakpoint]      # MHR is flat at low flow
+    MHR_SG: [0.3, breakpoint]
     Tmax_Coh: [0.7, 1.0]        # Tmax meets HRM only from about Pe 0.7
     Tmax_Coh_SG: [0.7, 1.0]
     Tmax_Klu: [0.7, 1.0]

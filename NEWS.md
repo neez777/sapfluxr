@@ -325,9 +325,9 @@ bundled example.
   time zones east of UTC each dual-stable night was reported one day early.
   Dates are now local site dates.
 * **Calibration window.** 0.9.3 calibrated every secondary method on all
-  readings from zero flow up to the threshold. MHR is now fitted from Pe 0.3
+  readings from zero flow up to the breakpoint. MHR is now fitted from Pe 0.3
   and the Tmax methods from Pe 0.7 to 1, so their calibrated values differ.
-  `window = c(0, "threshold")` restores the old fit.
+  `window = c(0, "breakpoint")` restores the old fit.
 * **Extreme velocities from loggers.** Imported velocities beyond the
   extreme limit are flagged `WARNING` (`extreme_velocity`), as calculated
   ones were. `flag_quality()` then raises any that are also above the

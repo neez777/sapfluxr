@@ -7,7 +7,7 @@
 calibrate_methods(
   x,
   secondary = NULL,
-  threshold = NULL,
+  breakpoint = NULL,
   regression = NULL,
   window = NULL,
   fit = NULL,
@@ -22,24 +22,24 @@ method.}
 \item{secondary}{Methods to calibrate, for example \code{"MHR"}. Default \code{NULL}:
 every method in \code{x$velocity} except HRM.}
 
-\item{threshold}{HRM velocity (cm/hr, after wound correction) above which
-HRM is not reliable. A window that ends at \code{"threshold"} ends here. \code{NULL}
+\item{breakpoint}{HRM velocity (cm/hr, after wound correction) above which
+HRM is not reliable. A window that ends at \code{"breakpoint"} ends here. \code{NULL}
 (the default) finds it by regression for each sensor and method. Or give
 one number for all of them, or a named vector: a method (\code{c(MHR = 20)}) or
 a sensor and method (\code{c(outer_MHR = 20)}), which takes priority. Any left
 out are found by regression.}
 
-\item{regression}{How to find the threshold: \code{"segmented"}, or \code{"enhanced"},
-which also tests whether the relation above the breakpoint is curved and
+\item{regression}{How to find the breakpoint: \code{"segmented"}, or
+\code{"enhanced"}, which also tests whether the relation above it is curved and
 keeps the curve in \code{comparisons} when it fits clearly better. Both give
-the same threshold and calibration. Default from the
+the same breakpoint and calibration. Default from the
 \code{calibration.regression} setting (\code{"segmented"}).}
 
 \item{window}{Calibration window, as \code{c(lower, upper)} Peclet numbers.
-\code{upper} can be \code{"threshold"}. Give one window for every method, for
-example \code{c(0.3, "threshold")}, or a list named by method (\code{"MHR"}) or by
+\code{upper} can be \code{"breakpoint"}. Give one window for every method, for
+example \code{c(0.3, "breakpoint")}, or a list named by method (\code{"MHR"}) or by
 sensor and method (\code{"outer_MHR"}), for example
-\code{list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))}. Methods left out
+\code{list(MHR = c(0.3, "breakpoint"), Tmax_Coh = c(0.7, 1))}. Methods left out
 use the defaults (see Details).}
 
 \item{fit}{\code{"linear"}, \code{"quadratic"} or \code{"auto"}, which uses a straight line
@@ -58,12 +58,12 @@ updated, sensors and methods that could not be calibrated flagged, and
 \code{x$calibration} holding:
 \itemize{
 \item \code{primary}: the method calibrated to (\code{"HRM"}).
-\item \code{regression}: the regression used to find the thresholds.
+\item \code{regression}: the regression used to find the breakpoints.
 \item \code{fits}: a tibble with one row per sensor and method: \code{sensor_position},
-\code{method}, \code{threshold}, \code{threshold_source}, \code{fit_type}, \code{intercept},
+\code{method}, \code{breakpoint}, \code{breakpoint_source}, \code{fit_type}, \code{intercept},
 \code{slope}, \code{quadratic}, \code{r_squared}, \code{rmse}, \code{n_points},
 \code{window_lower_pe} and \code{window_upper_pe} (\code{NA} when the window ends at
-the threshold), \code{window_lower_cm_hr} and \code{window_upper_cm_hr} (the range
+the breakpoint), \code{window_lower_cm_hr} and \code{window_upper_cm_hr} (the range
 of corrected HRM fitted), \code{calibrated}, and \code{reason}, which says why a
 pair was not calibrated.
 \item \code{comparisons}: the breakpoint regressions, a list named
@@ -82,11 +82,11 @@ you calculated or imported only HRM, skip this step.
 \details{
 \strong{What it does.} For each sensor and each secondary method:
 \enumerate{
-\item Finds the threshold: the HRM velocity above which HRM stops keeping up
-with the other method. It is the breakpoint of a segmented regression of
-that method on HRM (Muggeo 2003), or the \code{threshold} you give. If no
-breakpoint can be found, 10 cm/hr is used (the
-\code{calibration.fallback_threshold_cm_hr} setting).
+\item Finds the breakpoint: the HRM velocity above which HRM stops keeping up
+with the other method. It comes from a segmented regression of that
+method on HRM (Muggeo 2003), unless you give your own with \code{breakpoint}.
+If none can be found, 10 cm/hr is used (the
+\code{calibration.fallback_breakpoint_cm_hr} setting).
 \item Fits corrected HRM against the method, using only the readings inside
 the calibration window.
 \item Applies the fit to all of the method's readings. The result goes in
@@ -101,9 +101,9 @@ method both respond to flow. It is set in Peclet numbers (\verb{Pe = Vh x / k},
 explained in \code{\link[=correct_wound]{correct_wound()}}) rather than velocities, so it means the same
 for every tree and probe. The defaults (\code{calibration.window} settings) are:
 \itemize{
-\item MHR: from 0.3 up to the threshold, because MHR hardly changes at low flow.
+\item MHR: from 0.3 up to the breakpoint, because MHR hardly changes at low flow.
 \item Tmax: from 0.7 to 1, because Tmax meets HRM only from about 0.7.
-\item Any other method: from 0 up to the threshold.
+\item Any other method: from 0 up to the breakpoint.
 }
 
 Readings below those points would make the fit too steep, and the calibrated
@@ -160,11 +160,11 @@ vh <- tibble::tibble(
 # The probe and tree give the spacing and k for the Peclet number.
 x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
              site = list(tz = "UTC"))
-x <- calibrate_methods(x, threshold = 20, min_points = 20)
+x <- calibrate_methods(x, breakpoint = 20, min_points = 20)
 x$calibration$fits
 
-# MHR fitted only from Pe 0.1 up to the threshold
-x <- calibrate_methods(x, threshold = 20, window = c(0.1, "threshold"),
+# MHR fitted only from Pe 0.1 up to the breakpoint
+x <- calibrate_methods(x, breakpoint = 20, window = c(0.1, "breakpoint"),
                        min_points = 20)
 }
 \references{

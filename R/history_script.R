@@ -513,7 +513,7 @@ step_settings <- function(x, step, args) {
         c(segment_percentile = "spacing.segment_percentile")
       }),
     calibrate_methods = c(
-      if (is.null(args$threshold)) c(regression = "calibration.regression"),
+      if (is.null(args$breakpoint)) c(regression = "calibration.regression"),
       fit = "calibration.fit", min_points = "calibration.min_points"),
     apply_sdma = c(threshold = "sdma.peclet_threshold")
   )
@@ -573,7 +573,7 @@ used_windows <- function(x, window) {
     if (method %in% names(window) || all(pairs %in% names(window))) next
     key <- intersect(c(method, sub("_SG$", "", method), "default"), names(config))[1]
     if (is.na(key)) next
-    # c(0.3, "threshold") is text throughout, as the user would write it.
+    # c(0.3, "breakpoint") is text throughout, as the user would write it.
     window[[method]] <- unlist(config[[key]], use.names = FALSE)
   }
   window

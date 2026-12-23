@@ -593,7 +593,7 @@ calibrate_method_to_primary <- function(vh_corrected,
   window_text <- sprintf(
     "Pe %g to %s", window$lower,
     if (is.na(window$upper)) {
-      sprintf("the threshold (%.1f cm/hr)", threshold_velocity)
+      sprintf("the breakpoint (%.1f cm/hr)", threshold_velocity)
     } else {
       format(window$upper)
     }

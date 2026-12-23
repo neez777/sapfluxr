@@ -1305,7 +1305,7 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
 #' )
 #' x <- sapflow(velocity = vh, probe = "symmetrical", tree = "generic",
 #'              site = list(tz = "UTC"))
-#' x <- calibrate_methods(x, threshold = 20, min_points = 20)
+#' x <- calibrate_methods(x, breakpoint = 20, min_points = 20)
 #' plot_calibration(x)
 plot_calibration <- function(x, methods = NULL) {
   df <- calibration_plot_data(x)

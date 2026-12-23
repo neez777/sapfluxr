@@ -152,7 +152,7 @@ test_that("flag_quality keeps the table and can skip the check", {
 test_that("calibration holds back a sensor with no daily flow", {
   x <- flag_quality(position_data(mhr = TRUE))
   expect_message(
-    x <- calibrate_methods(x, threshold = 20, min_points = 20),
+    x <- calibrate_methods(x, breakpoint = 20, min_points = 20),
     "MHR (inner) was not calibrated", fixed = TRUE
   )
   fits <- x$calibration$fits
@@ -186,9 +186,9 @@ test_that("no sensor is held back when none shows a daily cycle", {
 test_that("check_flow = FALSE calibrates every sensor", {
   x <- flag_quality(position_data(mhr = TRUE))
   # A window from zero flow, since the heartwood sensor never reaches Pe 0.3.
-  y <- suppressWarnings(calibrate_methods(x, threshold = 20, min_points = 20,
+  y <- suppressWarnings(calibrate_methods(x, breakpoint = 20, min_points = 20,
                                           check_flow = FALSE,
-                                          window = c(0, "threshold")))
+                                          window = c(0, "breakpoint")))
   expect_true(all(y$calibration$fits$calibrated))
   expect_true(any(grepl("check_flow = FALSE", write_script(y), fixed = TRUE)))
   expect_error(calibrate_methods(x, check_flow = NA), "check_flow")

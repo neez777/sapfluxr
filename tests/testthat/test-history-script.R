@@ -505,10 +505,10 @@ test_that("used_args() fills only the settings a step used", {
   zero$criteria <- list(velocity = list(sd_max = NULL))
   expect_identical(used(x, "find_zero_flow", zero)$criteria, zero$criteria)
 
-  # A given threshold needs no regression.
-  cal <- list(threshold = NULL, regression = NULL, fit = NULL)
+  # A given breakpoint needs no regression.
+  cal <- list(breakpoint = NULL, regression = NULL, fit = NULL)
   expect_identical(used(x, "calibrate_methods", cal)$regression, "segmented")
-  cal$threshold <- 10
+  cal$breakpoint <- 10
   expect_null(used(x, "calibrate_methods", cal)$regression)
 
   # Velocities from a logger have no baseline.
@@ -518,7 +518,7 @@ test_that("used_args() fills only the settings a step used", {
   x$calibration <- list(fits = data.frame(sensor_position = c("outer", "inner"),
                                           method = "MHR_SG"))
   expect_identical(used(x, "calibrate_methods", list(window = NULL))$window,
-                   list(MHR_SG = c("0.3", "threshold")))
+                   list(MHR_SG = c("0.3", "breakpoint")))
   one <- used(x, "calibrate_methods",
               list(window = list(outer_MHR_SG = c(0.1, 1))))$window
   expect_identical(names(one), c("outer_MHR_SG", "MHR_SG"))

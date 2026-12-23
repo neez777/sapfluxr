@@ -13,7 +13,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height
 ```
 
 A sap flow analysis involves many choices: the baseline, the zero-flow days,
-the correction models, the calibration threshold. sapfluxr records every one
+the correction models, the calibration breakpoint. sapfluxr records every one
 of them as the analysis runs, so you can see what was done, rerun it, or send
 it to a co-author as a plain R script.
 

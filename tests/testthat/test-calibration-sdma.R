@@ -28,8 +28,8 @@ test_that("the outer breakpoint and calibration reproduce legacy", {
 
   # The segmented fit iterates, which magnifies last-bit differences in the
   # velocities (row means add in a different order from mean()).
-  expect_equal(outer$threshold, legacy_breakpoint(), tolerance = 1e-9)
-  expect_identical(outer$threshold_source, "segmented")
+  expect_equal(outer$breakpoint, legacy_breakpoint(), tolerance = 1e-9)
+  expect_identical(outer$breakpoint_source, "segmented")
   expect_equal(c(outer$intercept, outer$slope), unname(legacy$coefficients[1:2]),
                tolerance = 1e-10)
   expect_identical(outer$fit_type, legacy$fit_type)
@@ -42,18 +42,18 @@ test_that("the outer breakpoint and calibration reproduce legacy", {
   expect_equal(m$new$vh_cm_hr, m$legacy$Vs_cm_hr, tolerance = 1e-10)
 })
 
-test_that("a manual threshold reproduces the legacy inner calibration", {
+test_that("a manual breakpoint reproduces the legacy inner calibration", {
   # Legacy calibrated inner at the OUTER breakpoint; reproduce with a manual
   # value. The inner sensor is in heartwood, so the flow check is turned off.
   bp <- legacy_breakpoint()
   x <- calibrate_methods(golden_wounded(), secondary = "MHR",
-                         threshold = c(outer_MHR = bp, inner_MHR = bp),
+                         breakpoint = c(outer_MHR = bp, inner_MHR = bp),
                          check_flow = FALSE, window = legacy_window)
   fits <- x$calibration$fits
   inner <- fits[fits$sensor_position == "inner", ]
   legacy <- golden_stage("calibration_inner")
 
-  expect_identical(inner$threshold_source, "manual")
+  expect_identical(inner$breakpoint_source, "manual")
   expect_equal(c(inner$intercept, inner$slope), unname(legacy$coefficients[1:2]),
                tolerance = 1e-10)
 
@@ -65,12 +65,12 @@ test_that("a manual threshold reproduces the legacy inner calibration", {
   # HRM rows are not calibrated.
   v <- velocity(x)
   expect_true(all(is.na(v$vh_cal_cm_hr[v$method == "HRM"])))
-  expect_true(any(grepl("threshold = c\\(outer_MHR = ", one_line(write_script(x)))))
+  expect_true(any(grepl("breakpoint = c\\(outer_MHR = ", one_line(write_script(x)))))
 })
 
 test_that("sDMA picks HRM below Pe 1 and the calibrated secondary above", {
   bp <- legacy_breakpoint()
-  x <- calibrate_methods(golden_wounded(), secondary = "MHR", threshold = bp,
+  x <- calibrate_methods(golden_wounded(), secondary = "MHR", breakpoint = bp,
                          window = legacy_window)
   x <- apply_sdma(x)
   v <- velocity(x)
@@ -120,14 +120,14 @@ test_that("sDMA checks its inputs", {
   expect_error(apply_sdma(x), "calibrate_methods")
 
   both <- suppressWarnings(calibrate_methods(
-    x, secondary = c("MHR", "Tmax_Klu"), threshold = bp, window = legacy_window))
+    x, secondary = c("MHR", "Tmax_Klu"), breakpoint = bp, window = legacy_window))
   # Tmax fails on every pulse of this example, so only MHR is calibrated.
   expect_false(any(both$calibration$fits$calibrated[both$calibration$fits$method == "Tmax_Klu"]))
   expect_true(all(grepl("not_calibrated",
                         velocity(both)$flag_reason[velocity(both)$method == "Tmax_Klu"])))
   expect_s3_class(apply_sdma(both), "sapflow")
   expect_error(apply_sdma(both, secondary = "Tmax_Klu"), "calibrated method")
-  expect_error(apply_sdma(calibrate_methods(x, secondary = "MHR", threshold = bp,
+  expect_error(apply_sdma(calibrate_methods(x, secondary = "MHR", breakpoint = bp,
                                             window = legacy_window),
                           threshold = -1), "positive")
 })
@@ -151,7 +151,7 @@ test_that("data holding only HRM skip calibration and sDMA", {
 
 test_that("rerunning wound correction undoes calibration and sDMA", {
   x <- apply_sdma(calibrate_methods(golden_wounded(), secondary = "MHR",
-                                    threshold = legacy_breakpoint(),
+                                    breakpoint = legacy_breakpoint(),
                                     window = legacy_window))
   expect_warning(y <- correct_wound(x), "removed the results of: calibrate_methods, apply_sdma.", fixed = TRUE)
   expect_null(y$calibration)

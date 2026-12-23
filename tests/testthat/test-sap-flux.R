@@ -8,7 +8,7 @@ golden_through_sdma <- local({
       x <- correct_wound(correct_spacing(x, model = "segment", math = "burgess"))
       bp <- golden_stage("calibration_segmented")$breakpoint
       # Legacy calibrated the heartwood inner sensor too.
-      x <- calibrate_methods(x, secondary = "MHR", threshold = bp, check_flow = FALSE,
+      x <- calibrate_methods(x, secondary = "MHR", breakpoint = bp, check_flow = FALSE,
                              window = legacy_window)
       cache <<- apply_sdma(x)
     }
