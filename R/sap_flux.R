@@ -2,9 +2,8 @@
 # sapwood, and daily or hourly totals.
 #
 # Drafted by the Antigravity CLI from a spec, reviewed and tested against the
-# legacy-0.9.3 golden fixtures. The maths is the legacy
-# sap_flux_conversion_factor_at_temp(), calc_sapwood_areas() and
-# calc_sap_flux(); aggregation multiplies each rate by the sampling interval
+# legacy-0.9.3 golden fixtures. The maths is the legacy calc_sapwood_areas()
+# and calc_sap_flux(); aggregation multiplies each rate by the sampling interval
 # as legacy aggregate_daily_flux() does.
 
 #' Convert heat velocity to sap flux density
@@ -107,7 +106,7 @@ calc_flux_density <- function(x,
       call. = FALSE
     )
   }
-  rho_s <- config_value(x, "physical_constants.sap_density_kg_m3")
+  constants <- config_value(x, "physical_constants")
 
   if (temperature == "constant") {
     # z, as calculated from the wood sample.
@@ -120,7 +119,7 @@ calc_flux_density <- function(x,
         call. = FALSE
       )
     }
-    z <- sap_flux_conversion_factor_at_temp(settings$derived, rho_s, temperature_c,
+    z <- sap_flux_conversion_factor_at_temp(settings$derived, constants, temperature_c,
                                             config_value(x, "becker_edwards"))
   } else {
     if (!"prepulse_temp_c" %in% names(vel)) {
@@ -133,7 +132,7 @@ calc_flux_density <- function(x,
     z <- if (nrow(vel) == 0L) {
       numeric(0)
     } else {
-      sap_flux_conversion_factor_at_temp(settings$derived, rho_s, vel$prepulse_temp_c,
+      sap_flux_conversion_factor_at_temp(settings$derived, constants, vel$prepulse_temp_c,
                                          config_value(x, "becker_edwards"))
     }
   }

@@ -55,8 +55,7 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #'
 #' Recomputes the sap flux conversion factor \eqn{Z} with the Becker & Edwards
 #' (1999) temperature-dependent heat-capacity coefficient \eqn{k(T)} in place of
-#' the fixed dry-wood / sap specific-heat ratio used by
-#' \code{calculate_wood()}.
+#' the fixed heat capacity of wood used by \code{calculate_wood()}.
 #'
 #' This underlies both temperature-dependent modes of
 #' `calc_flux_density()`. Supplying a single temperature gives the
@@ -65,20 +64,23 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #' refer to as the Becker & Edwards conversion because it is where the
 #' temperature dependence is actually exercised.
 #'
-#' The constant-temperature factor is
-#' \deqn{Z = (\rho_{dw}/\rho_s)\,((c_{dw} + mc\,c_s)/c_s)
-#'         = (\rho_{dw}/\rho_s)\,(c_{dw}/c_s + mc).}
-#' Becker & Edwards' coefficient \eqn{k(T)} is the dry-wood-to-water specific-heat
-#' ratio \eqn{c_{dw}/c_s}, so substituting gives the temperature-dependent factor
-#' \deqn{Z(T) = (\rho_{dw}/\rho_s)\,(k(T) + mc).}
+#' One cm^3 of sapwood holds \eqn{V_{wood} = \rho_{dw}/\rho_{cw}} of wood
+#' substance and \eqn{V_{water} = mc\,\rho_{dw}/\rho_s} of water. Edwards &
+#' Warwick (1984) convert heat velocity with \eqn{0.505\,V_{wood} + V_{water}},
+#' and Becker & Edwards replace the 0.505 with \eqn{k(T)}:
+#' \deqn{Z(T) = k(T)\,V_{wood} + V_{water}
+#'         = (\rho_{dw}/\rho_s)\,(k(T)\,\rho_s/\rho_{cw} + mc).}
 #'
-#' NOTE: this substitution is documented and flagged for verification against the
-#' source article in
+#' So \eqn{k(T)} is the heat capacity of wood substance over that of water for the
+#' same *volume*, \eqn{\rho_{cw} c_{dw} / (\rho_s c_s)}, and not the ratio of their
+#' specific heats, which are per unit of mass. At 20 degrees C \eqn{Z(T)} is
+#' within about 0.1% of the constant factor. See
 #' \code{knowledge_docs/function_reasoning/260702_becker_edwards_heat_capacity_reasoning.md}.
 #'
 #' @param derived The tree settings' calculated values: `dry_density_kg_m3` and
 #'   `moisture_content_kg_kg` are used.
-#' @param sap_density Density of sap (kg/m^3), from the analysis settings.
+#' @param constants The analysis's `physical_constants` settings:
+#'   `sap_density_kg_m3` and `cell_wall_density_kg_m3` are used.
 #' @param temperature Numeric vector of wood temperatures (degrees Celsius).
 #' @param coefficients The analysis's \code{becker_edwards} settings, passed to
 #'   \code{calc_becker_edwards_k()}.
@@ -89,8 +91,11 @@ calc_becker_edwards_k <- function(temperature, coefficients = NULL) {
 #' @family flux density functions
 #' @keywords internal
 #' @noRd
-sap_flux_conversion_factor_at_temp <- function(derived, sap_density, temperature,
+sap_flux_conversion_factor_at_temp <- function(derived, constants, temperature,
                                                coefficients = NULL) {
   k_T <- calc_becker_edwards_k(temperature, coefficients)
-  (derived$dry_density_kg_m3 / sap_density) * (k_T + derived$moisture_content_kg_kg)
+  wood_volume <- derived$dry_density_kg_m3 / constants$cell_wall_density_kg_m3
+  water_volume <- derived$moisture_content_kg_kg * derived$dry_density_kg_m3 /
+    constants$sap_density_kg_m3
+  k_T * wood_volume + water_volume
 }

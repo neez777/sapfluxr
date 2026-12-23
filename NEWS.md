@@ -394,6 +394,12 @@ bundled example.
   `sensor_2`) to the diagnostics. `example_heat_pulse` was rebuilt.
 * Imported heat pulse data record the sapfluxr version that read them
   (`metadata$package_version`). It was always recorded as "dev".
+* **Sap flux density at a wood temperature was too high.** With
+  `calc_flux_density(temperature = "static")` or `"dynamic"`, Becker and Edwards'
+  heat capacity coefficient was applied to the mass of wood instead of its
+  volume, which made sap flux density and water use about 13 to 15% too high.
+  At 20 degrees C both now agree with `"constant"`, which was right and has not
+  changed. 0.9.3 had the same error.
 * ICT text files in the older layout, with `"Rdg"` blocks, stop with an error
   that says what to do instead. They used to give an empty record.
 

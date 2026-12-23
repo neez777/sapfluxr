@@ -159,8 +159,9 @@ spacing:
   segment_percentile: 0
 
 # Becker & Edwards (1999) temperature-dependent heat-capacity coefficient
-# k(T) = a0 + a1*T + a2*T^2  (T in degrees Celsius). Used to make the
-# heat-capacity term of the sap-flux conversion (Z) temperature-dependent.
+# k(T) = a0 + a1*T + a2*T^2  (T in degrees Celsius): the heat capacity of wood
+# substance over that of water, for the same volume. Used by calc_flux_density()
+# when the temperature is "static" or "dynamic".
 becker_edwards:
   a0: 0.400
   a1: 0.00214

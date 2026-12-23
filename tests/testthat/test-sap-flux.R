@@ -68,9 +68,11 @@ test_that("flux density can follow temperature", {
   static <- flux(calc_flux_density(x, temperature = "static", temperature_c = 20), "density")
   dynamic <- flux(calc_flux_density(x, temperature = "dynamic"), "density")
   derived <- x$tree$settings$derived
-  z20 <- sap_flux_conversion_factor_at_temp(derived, 1000, 20)
+  constants <- config_defaults()$physical_constants
+  z20 <- sap_flux_conversion_factor_at_temp(derived, constants, 20)
   expect_equal(static$jv_cm3_cm2_hr, static$vh_cm_hr * z20)
-  z_row <- sap_flux_conversion_factor_at_temp(derived, 1000, velocity(x)$prepulse_temp_c)
+  z_row <- sap_flux_conversion_factor_at_temp(derived, constants,
+                                              velocity(x)$prepulse_temp_c)
   measured <- dynamic$method != "sDMA"  # sDMA rows are copies appended after them
   expect_equal(dynamic$jv_cm3_cm2_hr[measured], dynamic$vh_cm_hr[measured] * z_row)
   # Without a temperature, the tree settings' own is used, and recorded.
@@ -79,6 +81,29 @@ test_that("flux density can follow temperature", {
   expect_match(one_line(write_script(own)), "temperature_c = 20", fixed = TRUE)
   x$tree$settings$wood$temperature_c <- NULL
   expect_error(calc_flux_density(x, temperature = "static"), "temperature_c")
+})
+
+test_that("Becker and Edwards' coefficient applies to the volume of wood", {
+  constants <- config_defaults()$physical_constants
+  # By hand: 600 kg/m3 dry with a moisture content of 1 is 600/1530 wood and 0.6
+  # water by volume, and k is 0.4404 at 20 degrees C.
+  derived <- list(dry_density_kg_m3 = 600, moisture_content_kg_kg = 1)
+  expect_equal(sap_flux_conversion_factor_at_temp(derived, constants, 20),
+               0.4404 * 600 / 1530 + 0.6)
+
+  # The heat capacity it gives dry wood is a possible one, from 0 to 50 degrees C.
+  dry <- list(dry_density_kg_m3 = 600, moisture_content_kg_kg = 0)
+  heat_capacity <- sap_flux_conversion_factor_at_temp(dry, constants, c(0, 20, 50)) *
+    constants$sap_density_kg_m3 * constants$sap_specific_heat_j_kg_k / 600
+  expect_equal(heat_capacity, c(1100, 1200, 1350), tolerance = 0.01)
+
+  # So at 20 degrees C it agrees with the constant factor, for light and dense wood.
+  for (dry_density in c(300, 540, 900)) {
+    wood <- load_tree("generic", overrides = list(dry_density_kg_m3 = dry_density,
+                                                  fresh_density_kg_m3 = 1100))$derived
+    expect_equal(sap_flux_conversion_factor_at_temp(wood, constants, 20),
+                 wood$sap_flux_conversion_factor, tolerance = 0.005)
+  }
 })
 
 test_that("integration reproduces legacy whole-tree flow", {
