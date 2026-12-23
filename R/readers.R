@@ -862,10 +862,9 @@ read_heat_pulse <- function(
 
 #' Read velocities calculated by a logger
 #'
-#' Reads heat pulse velocity or temperature-ratio files where the logger has
-#' already computed velocities or ratios from the heat pulse traces. Because no
-#' raw temperature traces are present in these files, processing in
-#' \pkg{sapfluxr} starts after the velocity calculation step.
+#' Reads files in which the logger has already worked out heat velocities, or
+#' the temperature ratios they come from. These files hold no raw temperature
+#' traces, so the analysis starts after [calc_velocity()].
 #'
 #' Three logger formats are supported:
 #' \itemize{
@@ -886,67 +885,58 @@ read_heat_pulse <- function(
 #' }
 #'
 #' Logger-corrected outputs (such as ICT "Corrected" columns, or Implexx `SFD_*`
-#' and `TotalSapFlow_*` columns) are never imported because \pkg{sapfluxr}
-#' applies its own probe-spacing, wound, and sapwood-area corrections
-#' downstream.
+#' and `TotalSapFlow_*` columns) are never imported, because sapfluxr makes its
+#' own spacing and wound corrections and works out sap flow in later steps.
 #'
 #' Velocities keep the thermal diffusivity the logger used until
 #' [calc_velocity()] recalculates them from the temperature ratios with the
 #' tree's own. The first step after [sapflow()] warns when the two differ by
 #' more than 1%.
 #'
-#' In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
-#' (one Implexx probe letter, or one value of the mapped `tree` column in a
-#' generic file). When a file contains several, `read_velocity()` returns a
-#' named list of tibbles, one per unit, unless `select` narrows the result to a
-#' single unit. Deployments over time (a logger moved or restarted) are not
-#' split here: use [find_deployments()] and [select_deployment()] on the
-#' tibble.
+#' An analysis is for one tree, so each table returned holds one probe: one
+#' Implexx probe letter, or one value of the `tree` column in a generic file.
+#' When a file holds several, the result is a named list with a table for each;
+#' use `select` to get only the one you want. A record that covers several
+#' deployments (the logger was moved or restarted) is not split here: use
+#' [find_deployments()] and [select_deployment()] on the table.
 #'
-#' @param file Character string giving the path to the logger velocity file.
-#' @param preset Character string naming an import preset (`"auto"`,
-#'   `"ict_sfm1"`, `"implexx_toa5"`, `"generic_velocity"`) or a path to a custom
-#'   YAML preset file. Defaults to `"auto"`, which detects the format from the
-#'   file header (or uses the generic reader when `col_map` is supplied).
-#' @param col_map Optional named character vector mapping target column names
-#'   (e.g. `c(datetime = "time", vh_outer = "v_out")`) to column headers in
-#'   `file`. Overrides automatic column detection.
-#' @param ratio_type Optional character string specifying whether temperature
-#'   ratios in the file are `"linear"` (`dTd / dTu`) or `"log"`
-#'   (`ln(dTd / dTu)`). When `NULL`, uses the preset default (`"log"` for
-#'   Implexx TOA5, `"linear"` for generic files). Ratios are always stored as
-#'   linear values in the returned `temp_ratio` column.
-#' @param method Character string giving the heat pulse velocity method to
-#'   assign when a generic file does not contain a method column. Defaults to
-#'   `"HRM"`.
-#' @param tz Character string specifying the Olson time zone (e.g. `"UTC"`,
-#'   `"Etc/GMT-8"`, `"Australia/Perth"`) used to label timestamps. Defaults to
-#'   `"UTC"`.
-#' @param datetime_format Optional character string (or vector) of `strptime`
-#'   format(s) for parsing timestamps, overriding automatic detection and any
-#'   preset format.
-#' @param select Optional character vector of unit identifiers (probe letters
-#'   or `tree` values) to extract from a multi-unit file.
-#' @param k Optional single positive numeric thermal diffusivity of green wood
-#'   in cm^2/s. Used to compute heat pulse velocities from temperature ratios in
-#'   Implexx (default `0.0025` cm^2/s) and generic ratio-only files (required
-#'   when no velocity column is mapped). Not used for ICT SFM1 files.
-#' @param probe_spacing Optional single positive numeric distance between the
-#'   heater and temperature probes in cm. Used alongside `k` to calculate
-#'   velocities from ratios in Implexx (default `0.8` cm) and generic ratio-only
-#'   files. Not used for ICT SFM1 files.
-#' @param heat_pulse_duration Optional single positive numeric heat pulse
-#'   duration in s. Used for Kluitenberg Tmax (`"Tmax_Klu"`) velocity
-#'   calculations in Implexx files (default `3` s).
+#' @param file Path of the file.
+#' @param preset The file's format: `"ict_sfm1"`, `"implexx_toa5"`,
+#'   `"generic_velocity"` or the path of your own YAML preset. The default,
+#'   `"auto"`, works it out from the file's header, or uses the generic reader
+#'   when `col_map` is given.
+#' @param col_map Which column of the file holds what, as a named vector, for
+#'   example `c(datetime = "time", vh_outer = "v_out")`. Used in place of the
+#'   automatic detection.
+#' @param ratio_type How the file gives temperature ratios: `"linear"`
+#'   (`dTd / dTu`) or `"log"` (`ln(dTd / dTu)`). When `NULL`, the usual one for
+#'   the format is used (`"log"` for Implexx TOA5, `"linear"` for generic
+#'   files). The `temp_ratio` column returned is always linear.
+#' @param method Velocity method to record for a generic file that has no
+#'   method column. Default `"HRM"`.
+#' @param tz Time zone the file's times are in, such as `"Etc/GMT-8"` or
+#'   `"Australia/Perth"`. Default `"UTC"`.
+#' @param datetime_format The `strptime` format of the times, for example
+#'   `"%d/%m/%Y %H:%M"`, or several to try. When `NULL`, it is worked out from
+#'   the file or taken from the preset.
+#' @param select Probes to read from a file that holds several: probe letters,
+#'   or values of the `tree` column.
+#' @param k Thermal diffusivity of green wood, cm^2/s, for calculating
+#'   velocities from temperature ratios. Default 0.0025 for Implexx files.
+#'   Needed for a generic file that has ratios but no velocities. Not used for
+#'   ICT SFM1 files.
+#' @param probe_spacing Distance from the heater to the temperature needles,
+#'   cm, used with `k`. Default 0.8 for Implexx files. Not used for ICT SFM1
+#'   files.
+#' @param heat_pulse_duration Length of the heat pulse, s, for the Kluitenberg
+#'   Tmax method (`"Tmax_Klu"`) in Implexx files. Default 3.
 #'
-#' @return A single [tibble::tibble()] when the file (after applying `select`)
-#'   contains one unit, or a named list of tibbles (named by unit identifier in
-#'   file order) when multiple units are present. Each tibble contains columns
-#'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_raw_cm_hr`,
-#'   `quality_flag`, and `flag_reason`, followed by any populated diagnostic
-#'   columns (`temp_ratio`, `beta`, `prepulse_temp_c`, `tm_down_sec`,
-#'   `logger_serial`). Each
-#'   tibble carries `"sapfluxr_call"`, `"sapfluxr_device"`, and (for Implexx and
+#' @return A tibble, or a named list of tibbles when the file holds several
+#'   probes. The columns are `datetime`, `pulse_id`, `method`,
+#'   `sensor_position`, `vh_raw_cm_hr`, `quality_flag` and `flag_reason`, then
+#'   any of `temp_ratio`, `beta`, `prepulse_temp_c`, `tm_down_sec` and
+#'   `logger_serial` that the file gives (see [velocity()]). Each tibble
+#'   carries `"sapfluxr_call"`, `"sapfluxr_device"`, and (for Implexx and
 #'   generic files) `"column_mapping"` attributes.
 #'
 #' @seealso [sapflow()], [calc_velocity()], [find_deployments()]

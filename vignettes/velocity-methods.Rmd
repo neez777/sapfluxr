@@ -189,7 +189,7 @@ spacing.
 
 At zero flow, heat spreads by conduction alone. The time to the peak rise then
 depends only on k and the needle distance, so knowing one gives the other.
-`estimate_from_tmax()` does this for pulses near zero-flow anchors. These
+`estimate_from_tmax()` does this for pulses near the zero-flow days. These
 synthetic traces imitate a grapevine with needles 7 mm from the heater, logged
 at night, when the vine was not transpiring (they were generated with k =
 0.0045 cm^2^ s^-1^, so the estimate should come back close to that):

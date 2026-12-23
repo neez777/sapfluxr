@@ -14,21 +14,20 @@ calc_flux_density(
 \item{x}{A \code{sapflow} object containing heat velocities and tree settings with
 a complete wood sample.}
 
-\item{temperature}{Character scalar specifying how temperature is handled
-when computing the conversion factor \code{Z}: \code{"constant"} (default, uses the
-factor calculated from the wood sample), \code{"static"} (evaluates \code{Z} at
-\code{temperature_c}), or \code{"dynamic"} (evaluates \code{Z} per pulse from
-\code{prepulse_temp_c}, in degrees C).}
+\item{temperature}{The wood temperature to work out \code{Z} for: \code{"constant"}
+(the default) uses the factor from the wood sample whatever the
+temperature, \code{"static"} uses one temperature, \code{temperature_c}, and
+\code{"dynamic"} uses the temperature measured just before each pulse
+(\code{prepulse_temp_c}).}
 
-\item{temperature_c}{Numeric scalar giving the wood temperature in degrees C
-when \code{temperature = "static"}; ignored otherwise. When \code{NULL} (the
-default), the tree settings' \code{temperature_c} is used.}
+\item{temperature_c}{Wood temperature for \code{"static"}, degrees C. When \code{NULL}
+(the default), the tree settings' \code{temperature_c} is used.}
 }
 \value{
 The updated \code{sapflow} object with \code{x$flux$density} (a tibble with
 \code{datetime}, \code{pulse_id}, \code{method}, \code{sensor_position}, \code{vh_cm_hr} in
 cm/hr, \code{jv_cm3_cm2_hr} in cm^3/cm^2/hr, and \code{quality_flag}) and
-\code{x$flux$conversion} (conversion metadata).
+\code{x$flux$conversion} (the conversion factor and how it was worked out).
 }
 \description{
 Converts corrected heat pulse velocity (\code{vh_cm_hr}, cm/hr) into sap flux
@@ -38,11 +37,12 @@ flux density is the corrected heat velocity multiplied by a conversion factor
 heat capacities of wood and sap (Barrett et al. 1995; Burgess et al. 2001).
 }
 \details{
-The conversion factor \code{Z} can be held constant (\code{"constant"}), evaluated at a
-single specified wood temperature (\code{"static"}), or allowed to vary with each
-pulse's pre-pulse temperature (\code{"dynamic"}) using the temperature-dependent
-specific heat capacity of Becker & Edwards (1999). Every method present in
-\code{x$velocity} is converted from its current velocity (\code{vh_cm_hr}). When
+\strong{Temperature.} \code{Z} changes a little with wood temperature, because the
+heat capacity of wood does (Becker & Edwards 1999). \code{temperature} says
+whether to allow for that, and with which temperature.
+
+\strong{Which velocities.} Every method in the velocity table is converted, from
+its current velocity (\code{vh_cm_hr}). When
 \code{\link[=apply_sdma]{apply_sdma()}} has been run, its combined velocity becomes a method of its
 own, \code{"sDMA"}, and the HRM rows are converted from the HRM velocity before
 sDMA, so the two can be integrated and compared side by side.

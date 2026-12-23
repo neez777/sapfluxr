@@ -111,42 +111,40 @@ first_present <- function(...) {
 #' Ren et al. 2017). Systematic differences between the downstream and
 #' upstream needles point to misaligned needles.
 #'
-#' This function is a diagnostic only: it does not modify `x`, and it is not
-#' recorded in the processing history.
+#' This function only reports: it does not change `x`, and it is not recorded
+#' as a step.
 #'
-#' @param x A `sapflow` object containing calculated velocities (with
-#'   `tm_down_sec`) and zero-flow anchors from [find_zero_flow()].
-#' @param solve_for Character string specifying which quantity to estimate:
-#'   `"k"` for thermal diffusivity (cm^2/s) given needle spacing, or
-#'   `"spacing"` for needle distance from the heater (cm) given `k`.
-#' @param k Optional single positive finite numeric thermal diffusivity
-#'   (cm^2/s). When `solve_for = "spacing"`, this is the known value used in
-#'   the calculation (defaulting to the tree settings' or the logger's in `x`).
-#'   When `solve_for = "k"`, this is the assumed value used for comparison.
-#' @param probe_spacing Optional single positive finite numeric needle spacing
-#'   (cm). When `solve_for = "k"`, this is the known value used in the
-#'   calculation (defaulting to the probe settings' or the logger's in
-#'   `x`). When `solve_for = "spacing"`, this is the assumed value used for
-#'   comparison.
-#' @param heat_pulse_duration Optional single positive finite numeric heat
-#'   pulse duration (s). Defaults to the probe settings' or the logger's
-#'   in `x`.
-#' @param window_minutes Optional single positive finite numeric half-width
-#'   (minutes) on either side of each zero-flow anchor timestamp within which
-#'   pulses are included. Defaults to the `tmax_estimate.window_minutes`
-#'   analysis setting in `x`.
+#' @param x A `sapflow` object with times to peak (recorded by
+#'   [calc_velocity()], or imported from loggers that give them) and zero-flow
+#'   days from [find_zero_flow()].
+#' @param solve_for What to estimate: `"k"` for thermal diffusivity (cm^2/s),
+#'   given the needle spacing, or `"spacing"` for the needles' distance from
+#'   the heater (cm), given `k`.
+#' @param k Thermal diffusivity, cm^2/s. With `solve_for = "spacing"` it is
+#'   the known value; with `solve_for = "k"` it is the value the estimate is
+#'   compared with. When `NULL`, the one in `x` is used: from the tree
+#'   settings, or from the logger for imported velocities.
+#' @param probe_spacing Needle spacing, cm. With `solve_for = "k"` it is the
+#'   known value; with `solve_for = "spacing"` it is the value the estimate is
+#'   compared with. When `NULL`, the one in `x` is used: from the probe
+#'   settings, or from the logger for imported velocities.
+#' @param heat_pulse_duration Length of the heat pulse, s. When `NULL`, the
+#'   one in `x` is used: from the probe settings, or from the logger for
+#'   imported velocities.
+#' @param window_minutes Pulses this many minutes or less either side of the
+#'   time of each zero-flow offset are used. Default from the
+#'   `tmax_estimate.window_minutes` setting (60).
 #'
 #' @return A list of class `"tmax_estimate"` with elements:
 #' \describe{
-#'   \item{solve_for}{Character scalar, `"k"` or `"spacing"`.}
-#'   \item{unit}{Character scalar, `"cm^2/s"` or `"cm"`.}
-#'   \item{estimate}{Numeric scalar giving the overall median of
-#'     `pulses$estimate`.}
-#'   \item{assumed}{Numeric scalar giving the assumed value currently in use
-#'     for comparison, or `NULL` if unavailable.}
-#'   \item{inputs}{Named list containing the known value (`probe_spacing` when
-#'     `solve_for = "k"`, or `k` when `solve_for = "spacing"`),
-#'     `heat_pulse_duration`, `window_minutes`, and `n_anchors`.}
+#'   \item{solve_for}{What was estimated: `"k"` or `"spacing"`.}
+#'   \item{unit}{Its unit: `"cm^2/s"` or `"cm"`.}
+#'   \item{estimate}{The estimate: the median over every pulse and needle.}
+#'   \item{assumed}{The value the estimate is compared with, or `NULL` when
+#'     `x` has none.}
+#'   \item{inputs}{The values used: the known one (`probe_spacing` or `k`),
+#'     `heat_pulse_duration`, `window_minutes` and `n_anchors` (the number of
+#'     zero-flow days).}
 #'   \item{summary}{A tibble with one row per `sensor_position` and `needle`
 #'     (ordered outer before inner, downstream before upstream) containing `n`,
 #'     `tm_median_sec`, `estimate_median`, `estimate_q25`, `estimate_q75`, and
@@ -488,9 +486,12 @@ estimate_from_tmax <- function(x,
 
 #' Print a zero-flow peak-time estimate
 #'
+#' Prints the result of [estimate_from_tmax()]: the estimate, the value it is
+#' compared with, and the median for each sensor and needle.
+#'
 #' @param x An object of class `"tmax_estimate"` returned by
 #'   [estimate_from_tmax()].
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return `x`, invisibly.
 #' @export
@@ -561,13 +562,12 @@ print.tmax_estimate <- function(x, ...) {
 
 #' Plot a zero-flow peak-time estimate
 #'
-#' Produces boxplots of zero-flow peak-time estimates grouped by sensor
-#' position and needle, with a dashed horizontal reference line at the assumed
-#' value currently in use when available.
+#' Draws the estimates from [estimate_from_tmax()] as boxplots, one for each
+#' sensor and needle. A dashed line marks the value they are compared with.
 #'
 #' @param x An object of class `"tmax_estimate"` returned by
 #'   [estimate_from_tmax()].
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A `ggplot2` object.
 #' @export

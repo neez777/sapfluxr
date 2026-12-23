@@ -87,11 +87,15 @@
 
 #' Bundled raw example files
 #'
-#' In addition to the loaded objects [example_heat_pulse] and [example_weather],
-#' the package ships the raw files they are read from in its
-#' `extdata` directory, so the full import workflow can be demonstrated from
-#' scratch. Every file is synthetic: no values come from field measurements.
-#' Reach them with [system.file()]:
+#' Example logger, weather, dendrometer, soil moisture and tree files, for
+#' trying out the import functions. They include the raw files that
+#' [example_heat_pulse] and [example_weather] are read from. Every file is
+#' synthetic: no values come from field measurements.
+#'
+#' @details
+#' The files are in the package's `extdata` folder. Get the path of one with
+#' [system.file()], for example
+#' `system.file("extdata", "Sample_Tree.yaml", package = "sapfluxr")`.
 #'
 #' \describe{
 #'   \item{`Sample_HeatPulse_Data.txt.gz`}{Raw ICT "current" format heat pulse

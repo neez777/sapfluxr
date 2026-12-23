@@ -166,45 +166,46 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 
 #' Check sensor depths against the daily flow signal
 #'
-#' Compares where the probe and tree settings place each sensor (sapwood or
-#' heartwood) with whether the sensor's velocity trace shows a clear daily
-#' cycle of meaningful size. Two mismatches are flagged as warnings: a sensor
-#' placed in heartwood that still shows clear daily flow, or a sensor placed
-#' in sapwood that shows no daily flow. Either mismatch suggests checking
-#' `sapwood_thickness_cm`, `bark_at_probe_cm`, and the probe spacer (or,
-#' when no flow is detected, checking whether the sensor has failed or is
-#' badly wounded).
+#' Compares where the probe and tree settings place each sensor, in sapwood or
+#' in heartwood, with whether its velocities rise and fall each day as sap
+#' flow does. It warns about a sensor placed in heartwood that shows daily
+#' flow, and one placed in sapwood that shows none.
 #'
-#' A sensor sitting in heartwood can still exhibit a very clean 24-hour cycle
-#' from heat conducted in from neighbouring active sapwood, but its amplitude
-#' is tiny compared with a sapwood sensor. To avoid mistaking conducted heat
-#' for genuine sap flow, a sensor is judged to show daily flow only when both
-#' its 24-hour harmonic fit (`shape_r2`) and its absolute and relative daily
-#' amplitudes exceed their thresholds.
+#' @details
+#' After either warning, check `sapwood_thickness_cm`, `bark_at_probe_cm` and
+#' the probe spacer. When a sensor in sapwood shows no flow, it may also have
+#' failed or be badly wounded.
+#'
+#' A sensor in heartwood can still show a very regular daily cycle, because
+#' heat reaches it from the sapwood beside it, but the cycle is tiny. A sensor
+#' is therefore judged to show daily flow only when its velocities both follow
+#' a 24-hour cycle (`shape_r2`) and swing far enough each day, in cm/hr and
+#' compared with the tree's largest sensor.
 #'
 #' @param x A `sapflow` object containing velocity data (and optionally tree
 #'   and probe settings).
-#' @param min_days Minimum number of days with at least 12
-#'   readings, including midday and predawn readings, required before judging
-#'   a sensor. Defaults to `sensor_check.min_days`.
-#' @param shape_r2_min Minimum partial R-squared (dimensionless, 0 to 1) of a
-#'   24-hour harmonic model with daily intercepts required to recognise a
-#'   daily cycle. Defaults to `sensor_check.shape_r2_min`.
-#' @param amplitude_min Minimum median daily amplitude (cm/hr) required for
-#'   meaningful sap flow. Defaults to `sensor_check.amplitude_min_cm_hr`.
-#' @param amplitude_rel_min Minimum daily amplitude as a proportion
-#'   (dimensionless, 0 to 1) of the largest sensor amplitude, used to separate
-#'   live sapwood flow from weak heat conduction into heartwood. Defaults to
-#'   `sensor_check.amplitude_rel_min`.
-#' @param boundary_margin Distance (cm) from the sapwood-heartwood boundary
-#'   within which a mismatch is reported as close to the boundary rather than
-#'   clearly inside or beyond sapwood. Defaults to
-#'   `sensor_check.boundary_margin_cm`.
+#' @param min_days Fewest days needed to judge a sensor. A day counts when it
+#'   has at least 12 readings, some of them at midday (10:00 to 16:00) and some
+#'   before dawn (02:00 to 06:00). Default from the `sensor_check.min_days`
+#'   setting (3).
+#' @param shape_r2_min Smallest share (0 to 1) of the variation within days
+#'   that a 24-hour cycle must explain. Default from the
+#'   `sensor_check.shape_r2_min` setting (0.5).
+#' @param amplitude_min Smallest daily amplitude, cm/hr: the median, over the
+#'   days, of the midday peak less the predawn velocity. Default from the
+#'   `sensor_check.amplitude_min_cm_hr` setting (1).
+#' @param amplitude_rel_min Smallest daily amplitude as a share (0 to 1) of the
+#'   largest sensor's, which tells flow in sapwood from heat reaching a sensor
+#'   in heartwood. Default from the `sensor_check.amplitude_rel_min` setting
+#'   (0.1).
+#' @param boundary_margin A mismatch within this distance (cm) of the edge of
+#'   the sapwood is reported as close to the boundary. Default from the
+#'   `sensor_check.boundary_margin_cm` setting (0.5).
 #'
 #' @return A tibble with one row per sensor present in the analysed velocity
 #'   method and the following columns:
 #'   \describe{
-#'     \item{sensor_position}{Sensor label (e.g. `"outer"`, `"inner"`).}
+#'     \item{sensor_position}{`"outer"` or `"inner"`.}
 #'     \item{depth_cm}{Sensor depth from the cambium (cm), or `NA` when
 #'       geometry is unavailable.}
 #'     \item{sapwood_cm}{Sapwood thickness (cm), or `NA` when unavailable.}
@@ -213,14 +214,16 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 #'     \item{method}{Velocity calculation method analysed.}
 #'     \item{n_days}{Number of qualifying days with midday and predawn
 #'       readings.}
-#'     \item{shape_r2}{Partial R-squared of the 24-hour harmonic model.}
+#'     \item{shape_r2}{Share of the variation within days that a 24-hour cycle
+#'       explains (partial R-squared of a 24-hour harmonic, with an intercept
+#'       for each day).}
 #'     \item{amplitude_cm_hr}{Median daily amplitude (cm/hr).}
 #'     \item{relative_amplitude}{Amplitude divided by the maximum amplitude
 #'       across sensors.}
 #'     \item{daily_flow}{Logical indicating whether a meaningful daily cycle
 #'       was detected, or `NA` if too few days were available.}
 #'     \item{quality_flag}{`"OK"`, `"WARNING"`, or `NA` when not judged.}
-#'     \item{flag_reason}{Short machine-readable reason code.}
+#'     \item{flag_reason}{A short code for the reason.}
 #'     \item{message}{Plain-language summary for warnings or unjudged
 #'       sensors; empty string when `"OK"`.}
 #'   }

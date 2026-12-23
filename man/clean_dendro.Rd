@@ -2,7 +2,7 @@
 % Please edit documentation in R/dendro_cleaning.R
 \name{clean_dendro}
 \alias{clean_dendro}
-\title{Clean dendrometer time series and compute tree water deficit}
+\title{Clean dendrometer records and calculate tree water deficit}
 \usage{
 clean_dendro(
   series,
@@ -18,126 +18,106 @@ clean_dendro(
 )
 }
 \arguments{
-\item{series}{A data frame or tibble containing auxiliary series with columns
-\code{datetime} (\code{POSIXct}, with \code{tzone} attribute set to the
-site time zone), \code{series} (character identifier), \code{variable}
-(character, including \code{"dendrometer"}), \code{value} (numeric, in
-series units such as um, may contain \code{NA}), and \code{unit}
-(character).}
+\item{series}{A table of logger series, usually from \code{\link[=read_series]{read_series()}}, with
+the columns \code{datetime} (\code{POSIXct}), \code{series} (a name for each sensor),
+\code{variable} (\code{"dendrometer"} for the rows to check), \code{value} and \code{unit}.}
 
-\item{resolution}{Numeric sensor step resolution in the units of
-\code{value} (typically um). When \code{NULL} (the default), estimated
-separately for each dendrometer series from the smallest non-zero
-consecutive difference.}
+\item{resolution}{Size of one sensor step, in the units of \code{value} (usually
+um). When \code{NULL} (the default), it is the smallest change between
+consecutive readings, found for each dendrometer. Give it for averaged
+readings, which have no clear step.}
 
-\item{jump_k}{Numeric threshold multiplier (dimensionless) applied to the
-local daily scale when flagging candidate jumps. Defaults to the
-\code{dendro.jump_k} setting (\code{4}).}
+\item{jump_k}{How many times the usual change makes a jump. A larger number
+finds fewer jumps. Default 4 (\code{dendro.jump_k} in the settings file).}
 
-\item{min_jump_steps}{Numeric minimum jump magnitude expressed in multiples
-of \code{resolution} (dimensionless steps). Defaults to the
-\code{dendro.min_jump_steps} setting (\code{10}).}
+\item{min_jump_steps}{Smallest jump, in sensor steps. Default 10
+(\code{dendro.min_jump_steps}).}
 
-\item{jump_window_days}{Numeric half-window width in calendar days used on
-each side of a day to estimate the local scale of consecutive differences.
-Defaults to the \code{dendro.jump_window_days} setting (\code{3}).}
+\item{jump_window_days}{Days either side used to work out the usual change.
+Default 3 (\code{dendro.jump_window_days}).}
 
-\item{flat_steps}{Numeric maximum daily swing expressed in multiples of
-\code{resolution} (dimensionless steps) classified as a flat day. Defaults
-to the \code{dendro.flat_steps} setting (\code{2}).}
+\item{flat_steps}{Largest daily swing of a flat day, in sensor steps.
+Default 2 (\code{dendro.flat_steps}).}
 
-\item{flat_days}{Integer minimum number of consecutive flat calendar days
-required to flag a sensor as \code{"not responding"}. Defaults to the
-\code{dendro.flat_days} setting (\code{7}): a stem in cool, wet weather can barely move
-for several days, while a stuck sensor stays flat for longer.}
+\item{flat_days}{Flat days in a row that mean the sensor is not responding.
+Default 7 (\code{dendro.flat_days}): a stem can barely move for several days in
+cool, wet weather, but a stuck sensor stays flat for longer.}
 
-\item{settle_days}{Integer number of consecutive calendar days, together
-without a sustained trend, required before a sensor is no longer flagged
-as \code{"settling in"}. Defaults to the
-\code{dendro.settle_days} setting (\code{3}).}
+\item{settle_days}{Days in a row of normal movement that show the sensor
+has settled. Default 3 (\code{dendro.settle_days}).}
 
-\item{keep_jumps}{Optional vector of \code{POSIXct} or character timestamps
-(parsed in \code{tz}) identifying real biological or deliberate jumps that
-should be retained rather than removed. Any detected jump event whose
-first-change time lies within 60 seconds of a supplied timestamp is kept
-uncorrected.}
+\item{keep_jumps}{Times of jumps to keep rather than remove, because the
+stem really changed size or the band went back to its true position
+(\code{POSIXct}, or text in the time zone \code{tz}). Use the times listed by
+\code{\link[=dendro_jumps]{dendro_jumps()}}; a jump within 60 seconds of one is kept.}
 
-\item{tz}{Optional character string giving the site time zone (for example
-\code{"Australia/Perth"} or \code{"UTC"}). Defaults to the \code{tzone}
-attribute of \code{series$datetime}, or \code{"UTC"} if unset.}
+\item{tz}{Time zone of the site, such as \code{"Australia/Perth"}, which decides
+where each day starts. Default: the time zone of \code{datetime}, or \code{"UTC"}
+when it has none.}
 }
 \value{
-The input data frame or tibble in its original row order, preserving
-its class, with seven added columns:
+\code{series}, in the same order, with seven columns added:
 \describe{
-\item{\code{value_clean}}{Numeric cleaned reading in the original series
-units, with corrected jumps subtracted cumulatively (\code{NA} stays
-\code{NA}; unchanged for non-dendrometer rows).}
-\item{\code{twd}}{Numeric tree water deficit in the original series units
-(typically um), computed as \code{cummax(value_clean) - value_clean}
-over non-\code{NA}, \code{"OK"} dendrometer readings in time order,
-restarting after each flagged stretch or long gap (\code{NA}
-elsewhere).}
-\item{\code{jump}}{Numeric step change detected at each reading in
-accepted jump events (both removed and kept), and \code{0} elsewhere.}
-\item{\code{jump_removed}}{Logical indicating whether a detected jump at
-that reading was subtracted from \code{value_clean}.}
-\item{\code{resolution}}{Numeric resolution used for each dendrometer
-series (\code{NA} for non-dendrometer rows).}
-\item{\code{quality_flag}}{Character quality flag per reading:
-\code{"OK"} or \code{"SUSPECT"}.}
-\item{\code{flag_reason}}{Character explanation when
-\code{quality_flag} is \code{"SUSPECT"} (\code{"not responding"} or
-\code{"settling in"}), and \code{NA_character_} when \code{"OK"}.}
+\item{\code{value_clean}}{The reading with jumps removed, in the same units.}
+\item{\code{twd}}{Tree water deficit in the same units (\code{NA} for readings not
+flagged \code{OK}). 0 means the stem is as large as it has been.}
+\item{\code{jump}}{Size of the jump at each reading, whether removed or kept;
+0 where there is none.}
+\item{\code{jump_removed}}{Whether that jump was removed.}
+\item{\code{resolution}}{The size of one sensor step used.}
+\item{\code{quality_flag}}{\code{"OK"} or \code{"SUSPECT"}.}
+\item{\code{flag_reason}}{\code{"not responding"} or \code{"settling in"} when
+\code{SUSPECT}.}
 }
 }
 \description{
-Detects and removes artificial step jumps (such as sensor resets, battery
-swaps, or stem re-seatings) from dendrometer series, flags periods where the
-sensor is stuck or still settling into the bark, and calculates tree water
-deficit (TWD) from the cleaned, good-quality readings. Non-dendrometer rows
-in the input table (for example soil moisture) are left untouched and
-returned alongside the cleaned dendrometer rows.
+Checks a dendrometer record before it is used to find zero flow. It removes
+sudden jumps, as when the band slips or is re-seated, flags days when the
+sensor was not following the stem, and works out the tree water deficit
+from the good readings. Rows of other kinds, such as soil moisture, are
+returned as they were.
 }
 \details{
-Each dendrometer \code{series} identifier is processed independently in
-chronological order:
+Each dendrometer in the table is checked on its own. Several limits below
+are in \strong{sensor steps}: a step is the smallest change the sensor can show
+(\code{resolution}). Those without an argument are in the \code{dendro} section of the
+package's settings file.
 
-\strong{Jump detection and correction.} Consecutive differences between
-non-\code{NA} readings are compared against a local daily scale (the 95th
-percentile of absolute differences within \code{jump_window_days} on either
-side, floored at \code{resolution}), scaled by the gap length in reporting
-intervals. Differences exceeding both \code{jump_k} times the scaled local
-spread and \code{min_jump_steps} resolution steps are grouped into events
-when consecutive candidates fall within the configured grouping window. An
-event is accepted only if the change in 24-hour median level across the
-event matches the summed step size within tolerance, rejecting transient
-spikes. Accepted events are subtracted cumulatively unless matched within
-60 seconds by \code{keep_jumps}.
+\strong{Jumps.} A change between two readings is a possible jump when it is more
+than \code{jump_k} times the usual change and at least \code{min_jump_steps} steps. The
+usual change is the 95th percentile of the changes over the
+\code{jump_window_days} days either side; across a gap, a larger change is
+allowed in proportion to the readings missed. Possible jumps within 2 hours
+of each other are treated as one. A jump is accepted only if the record
+stays moved: its median over the 24 hours after must differ from the 24
+hours before by about the size of the jump, so a spike that comes straight
+back is not one. Accepted jumps are subtracted from every later reading,
+except those named in \code{keep_jumps}.
 
-\strong{Daily quality flags.} Daily swing (maximum minus minimum) and net
-change (last minus first) are calculated on \code{value_clean} for each
-calendar day with at least two non-\code{NA} readings. Runs of at least
-\code{flat_days} consecutive calendar days with swing within
-\code{flat_steps * resolution} are flagged \code{"SUSPECT"} with reason
-\code{"not responding"}. Following the start of the series, any
-not-responding run, or a gap of at least the configured number of missing
-calendar days, non-flat days are flagged \code{"SUSPECT"} with reason
-\code{"settling in"} until \code{settle_days} consecutive days, the first
-of which cycles (net change at most half its swing), each move by more than
-the flat limit and together show no sustained trend (the sum of their net
-changes is at most half the sum of their swings). A band
-bedding in ramps the same way day after day; a stem that swells on a wet
-day and shrinks on the next has settled.
+\strong{Not responding.} A day is flat when its swing (highest less lowest
+reading) is at most \code{flat_steps} steps. A run of \code{flat_days} or more flat
+days is flagged \code{SUSPECT} (\verb{not responding}): the sensor was stuck or the
+band loose.
 
-\strong{Tree water deficit (TWD).} TWD follows the zero-growth concept,
-measuring reversible stem shrinkage below the historical running maximum
-(\code{cummax(value_clean) - value_clean}). Only non-\code{NA} readings
-flagged \code{"OK"} contribute to the running maximum so that settling drift
-or flat-line artefacts do not bias subsequent TWD values. The running
-maximum restarts after any flagged stretch and after a gap of at least the
-configured number of days (\code{settle_gap_days}), because the band may
-have been moved or reinstalled and levels either side cannot be compared.
+\strong{Settling in.} After installation, a run of flat days, or a gap of 2 days
+or more, a band beds in and the record ramps the same way day after day.
+Those days are flagged \code{SUSPECT} (\verb{settling in}) until \code{settle_days} days in
+a row show the stem moving normally:
+\itemize{
+\item each day swings by more than the flat limit,
+\item the first day ends within half its swing of where it started, and
+\item the days together show no steady trend: their net changes add up to at
+most half of their swings added together.
+}
+
+A stem that swells on a wet day and shrinks on the next has settled.
+
+\strong{Tree water deficit (TWD)} is how far the stem is below the largest size
+it has reached so far, using only cleaned readings flagged \code{OK}. It assumes
+the stem does not grow while it is shrunken (the zero-growth concept). The
+largest size starts again after a flagged stretch or a gap of 2 days or
+more, because the band may have moved, so sizes before and after cannot be
+compared.
 }
 \examples{
 t0 <- as.POSIXct("2026-01-01 00:00:00", tz = "UTC")
@@ -159,6 +139,5 @@ cleaned <- clean_dendro(dendro_tbl)
 dendro_jumps(cleaned)
 }
 \seealso{
-\code{\link{dendro_jumps}} to extract a summary table of detected
-jump events.
+\code{\link[=dendro_jumps]{dendro_jumps()}} to list the jumps found, \code{\link[=find_zero_flow]{find_zero_flow()}}
 }

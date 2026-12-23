@@ -20,9 +20,11 @@
 #'   or a low percentile of its velocities (`segment_percentile`) so that a
 #'   few low outliers do not set it. An offset can also be typed for any
 #'   segment (`segment_offsets`).
-#' * `"gradient"`: the offset changes linearly between zero-flow anchors,
-#'   avoiding steps at segment boundaries. The reference sensor's anchor
-#'   offsets are used for both sensors.
+#' * `"gradient"`: the offsets measured on the zero-flow days (the anchors in
+#'   `x$zero_flow$anchors`) are joined by straight lines, which avoids steps
+#'   between segments. They are measured on one sensor, the outer one unless
+#'   the `zero_flow.reference_sensor` setting says otherwise, and used for
+#'   both.
 #'
 #' Maths (how the offset becomes a correction):
 #' * `"burgess"`: Vc = a Vh + b, with a and b from the misaligned-probe
@@ -48,12 +50,13 @@
 #' @param x A `sapflow` object after [find_zero_flow()].
 #' @param model `"segment"` or `"gradient"`.
 #' @param math `"burgess"`, `"linear"` or `"tmax_geometry"`.
-#' @param edge For `"gradient"`: before the first and after the last anchor,
-#'   `"extend"` the nearest anchor's offset or apply no correction
-#'   (`"zero"`).
+#' @param edge For `"gradient"`: what to do before the first zero-flow day and
+#'   after the last. `"extend"` keeps using the nearest day's offset; `"zero"`
+#'   applies no correction.
 #' @param measurement_time Time after the pulse at which the Burgess
-#'   coefficients are evaluated, s. Default from
-#'   `burgess.default_midpoint_time_s`.
+#'   coefficients are evaluated, s. Default from the
+#'   `burgess.default_midpoint_time_s` setting (80, the middle of the HRM
+#'   window).
 #' @param segment_percentile For `"segment"`: the percentile of each
 #'   segment's velocities taken as its offset, from 0 (the lowest reading)
 #'   to 100. One value for every segment, or one per segment in time order.

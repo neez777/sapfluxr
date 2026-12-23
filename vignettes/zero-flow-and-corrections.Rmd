@@ -131,7 +131,7 @@ which method to trust (`vignette("several-methods")`).
 Drilling kills the wood around the needles, and the wound widens over the
 deployment. Heat crosses the dead wood by conduction only, so HRM reads low,
 and more so the wider the wound. `correct_wound()` scales HRM up to the
-velocity in undamaged sapwood. It corrects the reference method (HRM) only;
+velocity in undamaged sapwood. It corrects HRM only;
 the other methods take the wound correction from HRM when they are
 calibrated against it (`vignette("several-methods")`).
 

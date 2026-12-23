@@ -19,68 +19,60 @@ read_velocity(
 )
 }
 \arguments{
-\item{file}{Character string giving the path to the logger velocity file.}
+\item{file}{Path of the file.}
 
-\item{preset}{Character string naming an import preset (\code{"auto"},
-\code{"ict_sfm1"}, \code{"implexx_toa5"}, \code{"generic_velocity"}) or a path to a custom
-YAML preset file. Defaults to \code{"auto"}, which detects the format from the
-file header (or uses the generic reader when \code{col_map} is supplied).}
+\item{preset}{The file's format: \code{"ict_sfm1"}, \code{"implexx_toa5"},
+\code{"generic_velocity"} or the path of your own YAML preset. The default,
+\code{"auto"}, works it out from the file's header, or uses the generic reader
+when \code{col_map} is given.}
 
-\item{col_map}{Optional named character vector mapping target column names
-(e.g. \code{c(datetime = "time", vh_outer = "v_out")}) to column headers in
-\code{file}. Overrides automatic column detection.}
+\item{col_map}{Which column of the file holds what, as a named vector, for
+example \code{c(datetime = "time", vh_outer = "v_out")}. Used in place of the
+automatic detection.}
 
-\item{ratio_type}{Optional character string specifying whether temperature
-ratios in the file are \code{"linear"} (\code{dTd / dTu}) or \code{"log"}
-(\code{ln(dTd / dTu)}). When \code{NULL}, uses the preset default (\code{"log"} for
-Implexx TOA5, \code{"linear"} for generic files). Ratios are always stored as
-linear values in the returned \code{temp_ratio} column.}
+\item{ratio_type}{How the file gives temperature ratios: \code{"linear"}
+(\code{dTd / dTu}) or \code{"log"} (\code{ln(dTd / dTu)}). When \code{NULL}, the usual one for
+the format is used (\code{"log"} for Implexx TOA5, \code{"linear"} for generic
+files). The \code{temp_ratio} column returned is always linear.}
 
-\item{method}{Character string giving the heat pulse velocity method to
-assign when a generic file does not contain a method column. Defaults to
-\code{"HRM"}.}
+\item{method}{Velocity method to record for a generic file that has no
+method column. Default \code{"HRM"}.}
 
-\item{tz}{Character string specifying the Olson time zone (e.g. \code{"UTC"},
-\code{"Etc/GMT-8"}, \code{"Australia/Perth"}) used to label timestamps. Defaults to
-\code{"UTC"}.}
+\item{tz}{Time zone the file's times are in, such as \code{"Etc/GMT-8"} or
+\code{"Australia/Perth"}. Default \code{"UTC"}.}
 
-\item{datetime_format}{Optional character string (or vector) of \code{strptime}
-format(s) for parsing timestamps, overriding automatic detection and any
-preset format.}
+\item{datetime_format}{The \code{strptime} format of the times, for example
+\code{"\%d/\%m/\%Y \%H:\%M"}, or several to try. When \code{NULL}, it is worked out from
+the file or taken from the preset.}
 
-\item{select}{Optional character vector of unit identifiers (probe letters
-or \code{tree} values) to extract from a multi-unit file.}
+\item{select}{Probes to read from a file that holds several: probe letters,
+or values of the \code{tree} column.}
 
-\item{k}{Optional single positive numeric thermal diffusivity of green wood
-in cm^2/s. Used to compute heat pulse velocities from temperature ratios in
-Implexx (default \code{0.0025} cm^2/s) and generic ratio-only files (required
-when no velocity column is mapped). Not used for ICT SFM1 files.}
+\item{k}{Thermal diffusivity of green wood, cm^2/s, for calculating
+velocities from temperature ratios. Default 0.0025 for Implexx files.
+Needed for a generic file that has ratios but no velocities. Not used for
+ICT SFM1 files.}
 
-\item{probe_spacing}{Optional single positive numeric distance between the
-heater and temperature probes in cm. Used alongside \code{k} to calculate
-velocities from ratios in Implexx (default \code{0.8} cm) and generic ratio-only
-files. Not used for ICT SFM1 files.}
+\item{probe_spacing}{Distance from the heater to the temperature needles,
+cm, used with \code{k}. Default 0.8 for Implexx files. Not used for ICT SFM1
+files.}
 
-\item{heat_pulse_duration}{Optional single positive numeric heat pulse
-duration in s. Used for Kluitenberg Tmax (\code{"Tmax_Klu"}) velocity
-calculations in Implexx files (default \code{3} s).}
+\item{heat_pulse_duration}{Length of the heat pulse, s, for the Kluitenberg
+Tmax method (\code{"Tmax_Klu"}) in Implexx files. Default 3.}
 }
 \value{
-A single \code{\link[tibble:tibble]{tibble::tibble()}} when the file (after applying \code{select})
-contains one unit, or a named list of tibbles (named by unit identifier in
-file order) when multiple units are present. Each tibble contains columns
-\code{datetime}, \code{pulse_id}, \code{method}, \code{sensor_position}, \code{vh_raw_cm_hr},
-\code{quality_flag}, and \code{flag_reason}, followed by any populated diagnostic
-columns (\code{temp_ratio}, \code{beta}, \code{prepulse_temp_c}, \code{tm_down_sec},
-\code{logger_serial}). Each
-tibble carries \code{"sapfluxr_call"}, \code{"sapfluxr_device"}, and (for Implexx and
+A tibble, or a named list of tibbles when the file holds several
+probes. The columns are \code{datetime}, \code{pulse_id}, \code{method},
+\code{sensor_position}, \code{vh_raw_cm_hr}, \code{quality_flag} and \code{flag_reason}, then
+any of \code{temp_ratio}, \code{beta}, \code{prepulse_temp_c}, \code{tm_down_sec} and
+\code{logger_serial} that the file gives (see \code{\link[=velocity]{velocity()}}). Each tibble
+carries \code{"sapfluxr_call"}, \code{"sapfluxr_device"}, and (for Implexx and
 generic files) \code{"column_mapping"} attributes.
 }
 \description{
-Reads heat pulse velocity or temperature-ratio files where the logger has
-already computed velocities or ratios from the heat pulse traces. Because no
-raw temperature traces are present in these files, processing in
-\pkg{sapfluxr} starts after the velocity calculation step.
+Reads files in which the logger has already worked out heat velocities, or
+the temperature ratios they come from. These files hold no raw temperature
+traces, so the analysis starts after \code{\link[=calc_velocity]{calc_velocity()}}.
 }
 \details{
 Three logger formats are supported:
@@ -102,22 +94,20 @@ long layout (\code{vh}/\code{temp_ratio} with optional \code{sensor_position}).
 }
 
 Logger-corrected outputs (such as ICT "Corrected" columns, or Implexx \verb{SFD_*}
-and \verb{TotalSapFlow_*} columns) are never imported because \pkg{sapfluxr}
-applies its own probe-spacing, wound, and sapwood-area corrections
-downstream.
+and \verb{TotalSapFlow_*} columns) are never imported, because sapfluxr makes its
+own spacing and wound corrections and works out sap flow in later steps.
 
 Velocities keep the thermal diffusivity the logger used until
 \code{\link[=calc_velocity]{calc_velocity()}} recalculates them from the temperature ratios with the
 tree's own. The first step after \code{\link[=sapflow]{sapflow()}} warns when the two differ by
 more than 1\%.
 
-In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
-(one Implexx probe letter, or one value of the mapped \code{tree} column in a
-generic file). When a file contains several, \code{read_velocity()} returns a
-named list of tibbles, one per unit, unless \code{select} narrows the result to a
-single unit. Deployments over time (a logger moved or restarted) are not
-split here: use \code{\link[=find_deployments]{find_deployments()}} and \code{\link[=select_deployment]{select_deployment()}} on the
-tibble.
+An analysis is for one tree, so each table returned holds one probe: one
+Implexx probe letter, or one value of the \code{tree} column in a generic file.
+When a file holds several, the result is a named list with a table for each;
+use \code{select} to get only the one you want. A record that covers several
+deployments (the logger was moved or restarted) is not split here: use
+\code{\link[=find_deployments]{find_deployments()}} and \code{\link[=select_deployment]{select_deployment()}} on the table.
 }
 \examples{
 tmp <- tempfile(fileext = ".csv")

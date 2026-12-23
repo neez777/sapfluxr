@@ -20,13 +20,7 @@ velocity_variants(
 
 \item{k, probe_spacing}{Thermal diffusivity (cm^2/s) and probe
 spacing (cm). Default: those \code{calc_velocity()} used, else as in
-\code{\link[=calc_velocity]{calc_velocity()}}.
-
-The \code{variant} column names each variant in words. HRM's averaging is
-"HRM (Burgess)" for the mean of the ratios (Burgess et al. 2001) and
-"HRM (ICT)" for the ratio of the mean rises (ICT International's Sap Flow
-Tool); its window is counted "from start of pulse (Burgess)" or "from end
-of pulse (ICT)".}
+\code{\link[=calc_velocity]{calc_velocity()}}.}
 }
 \value{
 A tibble with one row per pulse, sensor and variant: \code{datetime},
@@ -36,17 +30,23 @@ variants the analysis's velocity table holds) and \code{vh_cm_hr} (uncorrected
 heat velocity). Pulses that could not be processed are left out.
 }
 \description{
-Heat velocity for every method, pre-pulse baseline, HRM averaging and HRM
-window timing, calculated from the raw traces. Use it to see how much the
-choices matter before choosing what \code{\link[=calc_velocity]{calc_velocity()}} calculates. Nothing in
-\code{x} changes.
+Calculates heat velocity from the raw traces with every method, pre-pulse
+baseline, HRM averaging and HRM window timing. Use it to see how much these
+choices matter for your data before choosing them in \code{\link[=calc_velocity]{calc_velocity()}}.
+Nothing in \code{x} changes.
 }
 \details{
+The \code{variant} column names each variant in words. HRM's averaging is
+"HRM (Burgess)" for the mean of the ratios (Burgess et al. 2001) and
+"HRM (ICT)" for the ratio of the mean rises (ICT International's Sap Flow
+Tool); its window is counted "from start of pulse (Burgess)" or "from end
+of pulse (ICT)".
+
 The Tmax methods do not depend on the baseline (it shifts a trace without
 moving its peak), so they are calculated once, with \code{baseline} \code{NA}.
 \code{hrm_averaging} and \code{hrm_timing} are \code{NA} for every method but HRM.
 Smoothed methods (\code{"MHR_SG"}, \code{"Tmax_Coh_SG"}, \code{"Tmax_Klu_SG"}) use the
-\code{smoothing.sg_window_s} and \code{smoothing.sg_order} settings.
+\code{smoothing.sg_window_s} (11 s) and \code{smoothing.sg_order} (3) settings.
 }
 \examples{
 x <- sapflow(pulses = example_heat_pulse, probe = "symmetrical")

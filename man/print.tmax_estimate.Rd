@@ -10,11 +10,12 @@
 \item{x}{An object of class \code{"tmax_estimate"} returned by
 \code{\link[=estimate_from_tmax]{estimate_from_tmax()}}.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 \code{x}, invisibly.
 }
 \description{
-Print a zero-flow peak-time estimate
+Prints the result of \code{\link[=estimate_from_tmax]{estimate_from_tmax()}}: the estimate, the value it is
+compared with, and the median for each sensor and needle.
 }

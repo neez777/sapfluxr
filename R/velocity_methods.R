@@ -75,7 +75,8 @@ velocity_methods <- function() {
 #' @param methods Methods to calculate (see Details).
 #' @param baseline Pre-pulse baseline: `"mean_30s"` (mean of the 30 s before
 #'   the pulse), `"mean_3s"` (last 3 s) or `"slope_intercept"` (linear trend
-#'   projected to the pulse). Default from the `baseline.method` setting.
+#'   projected to the pulse). Default from the `baseline.method` setting
+#'   (`"mean_30s"`).
 #' @param hrm_averaging How the HRM ratio is formed over the window:
 #'   `"ratio_of_means"` (mean downstream rise over mean upstream rise, the ICT
 #'   International / Sap Flow Tool convention) or `"mean_of_ratios"` (the
@@ -87,12 +88,13 @@ velocity_methods <- function() {
 #'   probe's `heat_pulse_duration_s` later; or `"pulse_start"`, the start of the
 #'   pulse. Default from the `hrm.timing` setting (`"pulse_end"`). Raw traces
 #'   only.
-#' @param smoothing `"none"` or `"sg"` (Savitzky-Golay). Default from
-#'   `smoothing.method`. Raw traces only.
+#' @param smoothing `"none"` or `"sg"` (Savitzky-Golay). Default from the
+#'   `smoothing.method` setting (`"none"`). Raw traces only.
 #' @param sg_window Smoothing window, s; converted to an odd number of samples
-#'   at the logger's sampling interval. Default from `smoothing.sg_window_s`.
-#' @param sg_order Polynomial order of the smoothing. Default from
-#'   `smoothing.sg_order`.
+#'   at the logger's sampling interval. Default from the
+#'   `smoothing.sg_window_s` setting (11).
+#' @param sg_order Polynomial order of the smoothing. Default from the
+#'   `smoothing.sg_order` setting (3).
 #' @param k Thermal diffusivity of the sapwood, cm^2/s. Default from the
 #'   tree settings: the value given there, else the one calculated from the
 #'   wood sample, else 0.0025. Imported velocities need `k` or tree settings.
@@ -442,16 +444,23 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
 
 #' Every velocity variant, side by side
 #'
-#' Heat velocity for every method, pre-pulse baseline, HRM averaging and HRM
-#' window timing, calculated from the raw traces. Use it to see how much the
-#' choices matter before choosing what [calc_velocity()] calculates. Nothing in
-#' `x` changes.
+#' Calculates heat velocity from the raw traces with every method, pre-pulse
+#' baseline, HRM averaging and HRM window timing. Use it to see how much these
+#' choices matter for your data before choosing them in [calc_velocity()].
+#' Nothing in `x` changes.
+#'
+#' @details
+#' The `variant` column names each variant in words. HRM's averaging is
+#' "HRM (Burgess)" for the mean of the ratios (Burgess et al. 2001) and
+#' "HRM (ICT)" for the ratio of the mean rises (ICT International's Sap Flow
+#' Tool); its window is counted "from start of pulse (Burgess)" or "from end
+#' of pulse (ICT)".
 #'
 #' The Tmax methods do not depend on the baseline (it shifts a trace without
 #' moving its peak), so they are calculated once, with `baseline` `NA`.
 #' `hrm_averaging` and `hrm_timing` are `NA` for every method but HRM.
 #' Smoothed methods (`"MHR_SG"`, `"Tmax_Coh_SG"`, `"Tmax_Klu_SG"`) use the
-#' `smoothing.sg_window_s` and `smoothing.sg_order` settings.
+#' `smoothing.sg_window_s` (11 s) and `smoothing.sg_order` (3) settings.
 #'
 #' @param x A `sapflow` object with raw temperature traces.
 #' @param methods Methods to include: any of `"HRM"`, `"MHR"`, `"Tmax_Coh"`,
@@ -459,12 +468,6 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
 #' @param k,probe_spacing Thermal diffusivity (cm^2/s) and probe
 #'   spacing (cm). Default: those `calc_velocity()` used, else as in
 #'   [calc_velocity()].
-#'
-#' The `variant` column names each variant in words. HRM's averaging is
-#' "HRM (Burgess)" for the mean of the ratios (Burgess et al. 2001) and
-#' "HRM (ICT)" for the ratio of the mean rises (ICT International's Sap Flow
-#' Tool); its window is counted "from start of pulse (Burgess)" or "from end
-#' of pulse (ICT)".
 #'
 #' @return A tibble with one row per pulse, sensor and variant: `datetime`,
 #'   `pulse_id`, `sensor_position`, `method`, `baseline`, `hrm_averaging`,

@@ -22,7 +22,8 @@ setting.}
 \item{...}{Unused.}
 }
 \value{
-A list of class \code{probe_settings}, with the settings below.
+A list of class \code{probe_settings}, with the settings listed under
+Details.
 }
 \description{
 Reads a probe file: the needle spacing, where the sensors sit along the

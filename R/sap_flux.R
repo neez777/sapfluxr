@@ -14,30 +14,31 @@
 #' `Z` derived from the wood's dry density, moisture content and the specific
 #' heat capacities of wood and sap (Barrett et al. 1995; Burgess et al. 2001).
 #'
-#' The conversion factor `Z` can be held constant (`"constant"`), evaluated at a
-#' single specified wood temperature (`"static"`), or allowed to vary with each
-#' pulse's pre-pulse temperature (`"dynamic"`) using the temperature-dependent
-#' specific heat capacity of Becker & Edwards (1999). Every method present in
-#' `x$velocity` is converted from its current velocity (`vh_cm_hr`). When
+#' @details
+#' **Temperature.** `Z` changes a little with wood temperature, because the
+#' heat capacity of wood does (Becker & Edwards 1999). `temperature` says
+#' whether to allow for that, and with which temperature.
+#'
+#' **Which velocities.** Every method in the velocity table is converted, from
+#' its current velocity (`vh_cm_hr`). When
 #' [apply_sdma()] has been run, its combined velocity becomes a method of its
 #' own, `"sDMA"`, and the HRM rows are converted from the HRM velocity before
 #' sDMA, so the two can be integrated and compared side by side.
 #'
 #' @param x A `sapflow` object containing heat velocities and tree settings with
 #'   a complete wood sample.
-#' @param temperature Character scalar specifying how temperature is handled
-#'   when computing the conversion factor `Z`: `"constant"` (default, uses the
-#'   factor calculated from the wood sample), `"static"` (evaluates `Z` at
-#'   `temperature_c`), or `"dynamic"` (evaluates `Z` per pulse from
-#'   `prepulse_temp_c`, in degrees C).
-#' @param temperature_c Numeric scalar giving the wood temperature in degrees C
-#'   when `temperature = "static"`; ignored otherwise. When `NULL` (the
-#'   default), the tree settings' `temperature_c` is used.
+#' @param temperature The wood temperature to work out `Z` for: `"constant"`
+#'   (the default) uses the factor from the wood sample whatever the
+#'   temperature, `"static"` uses one temperature, `temperature_c`, and
+#'   `"dynamic"` uses the temperature measured just before each pulse
+#'   (`prepulse_temp_c`).
+#' @param temperature_c Wood temperature for `"static"`, degrees C. When `NULL`
+#'   (the default), the tree settings' `temperature_c` is used.
 #'
 #' @return The updated `sapflow` object with `x$flux$density` (a tibble with
 #'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_cm_hr` in
 #'   cm/hr, `jv_cm3_cm2_hr` in cm^3/cm^2/hr, and `quality_flag`) and
-#'   `x$flux$conversion` (conversion metadata).
+#'   `x$flux$conversion` (the conversion factor and how it was worked out).
 #'
 #' @section Prerequisites:
 #' Heat velocities in `x$velocity`, and tree settings with a wood sample: its
@@ -198,23 +199,28 @@ flux_velocity_rows <- function(vel) {
 
 #' Integrate sap flux density over the sapwood
 #'
-#' Computes whole-tree sap flow (cm^3/hr and L/hr) as the sum, over
-#' concentric annuli of sapwood, of each annulus's cross-sectional area
-#' multiplied by the sap flux density measured by the sensor that represents it
-#' (Hatton et al. 1990). Annulus boundaries come from the probe's sensor depths
-#' and the tree's bark and sapwood thickness.
+#' Calculates whole-tree sap flow (cm^3/hr and L/hr). The sapwood is divided
+#' into rings, one for each sensor, and each ring's area is multiplied by the
+#' sap flux density its sensor measured. The rings are then added up (Hatton et
+#' al. 1990).
 #'
-#' Sapwood beyond the deepest sensor's reach is estimated with `"linear_decay"`
-#' (flux density falling linearly to zero at the sapwood-heartwood boundary;
-#' Pausch et al. 2000) or `"constant_velocity"`. Use `sensors = "outer"` when
-#' the inner sensor has failed or sits in heartwood. The result contains one row
-#' per time step and velocity method.
+#' @details
+#' The rings' edges come from the depths of the probe's sensors and the tree's
+#' bark and sapwood thickness.
+#'
+#' Sapwood deeper than the deepest sensor's ring has no measurement. `method`
+#' says how to estimate it: `"linear_decay"` takes flux density to fall in a
+#' straight line to zero where the heartwood starts (Pausch et al. 2000), and
+#' `"constant_velocity"` carries the deepest sensor's value to the heartwood.
+#'
+#' Use `sensors = "outer"` when the inner sensor has failed or sits in
+#' heartwood.
 #'
 #' @param x A `sapflow` object with sap flux density from [calc_flux_density()].
-#' @param method Character scalar specifying how unmeasured inner sapwood is
-#'   estimated: `"linear_decay"` (default) or `"constant_velocity"`.
-#' @param sensors Character vector of sensor positions to include: `"outer"`,
-#'   `"inner"`, or both (default `c("outer", "inner")`).
+#' @param method How to estimate the sapwood deeper than the sensors measure:
+#'   `"linear_decay"` (default) or `"constant_velocity"`.
+#' @param sensors Sensors to include: `"outer"`, `"inner"` or both (the
+#'   default).
 #' @param geometry Optional named list of tree dimensions to use instead of
 #'   those in the tree settings: `dbh_cm`, `bark_at_dbh_cm`, `bark_at_probe_cm`
 #'   and `sapwood_thickness_cm`.
@@ -223,12 +229,12 @@ flux_velocity_rows <- function(vel) {
 #'   pulse (for example Tmax at slow flow) is left out rather than shown as zero
 #'   water use.
 #'
-#' @return The updated `sapflow` object with `x$flux$tree` (a tibble with
-#'   `datetime`, `method`, `pulse_id`, `q_outer_cm3_hr`, `q_inner_cm3_hr`,
+#' @return The updated `sapflow` object with `x$flux$tree` (a tibble with one
+#'   row per time step and velocity method, and the columns `datetime`, `method`, `pulse_id`, `q_outer_cm3_hr`, `q_inner_cm3_hr`,
 #'   `q_unmeasured_cm3_hr`, `q_total_cm3_hr` in cm^3/hr, `q_total_l_hr`
 #'   in L/hr, and `flux_missing`, `TRUE` where a sensor had no flux density
-#'   and was counted as zero flow) and `x$flux$areas` (the annulus areas and
-#'   tree dimensions).
+#'   and was counted as zero flow) and `x$flux$areas` (the rings' areas and
+#'   the tree's dimensions).
 #'
 #' @section Prerequisites:
 #' [calc_flux_density()], probe settings, and the tree's dimensions, from the
@@ -349,23 +355,23 @@ integrate_flux <- function(x,
 
 #' Total sap flow by day or hour
 #'
-#' Multiplies each time step's whole-tree sap flow rate by the measurement
-#' interval and sums over each day or hour per method, giving total sap flow in
-#' litres (L). The share of expected measurements present (`completeness`) is
-#' reported for each period so short or gappy periods can be judged or masked.
-#' A measurement counts only when it has flux density: timestamps that
-#' [integrate_flux()] counted as zero flow because flux density was missing
-#' (`flux_missing` in the whole-tree table) lower the completeness. Fill short
-#' gaps first with [fill_gaps()].
+#' Adds up whole-tree sap flow for each day and hour, in litres, for each
+#' method.
+#'
+#' @details
+#' Missing measurements make a total too low. `completeness` gives the share of
+#' a day's or hour's expected measurements that were there, and
+#' `min_completeness` leaves out totals made from too few. A measurement counts
+#' only when it has flux density. [integrate_flux()] treats a missing flux
+#' density as zero flow (`flux_missing` in the whole-tree table), and those
+#' times lower the completeness. Fill short gaps first with [fill_gaps()].
 #'
 #' @param x A `sapflow` object with whole-tree sap flow from [integrate_flux()].
-#' @param periods Character vector of periods to total: `"daily"`, `"hourly"`,
-#'   or both (default `c("daily", "hourly")`). Any previously computed period
-#'   not requested is removed.
-#' @param min_completeness Optional numeric scalar in `[0, 1]` giving the
-#'   minimum measurement completeness required to keep flow totals (default
-#'   `NULL`, no masking). Periods with `completeness < min_completeness` have
-#'   their `q_*_l` columns set to `NA`.
+#' @param periods Totals to make: `"daily"`, `"hourly"` or both (the default).
+#'   Totals made earlier and not named here are removed.
+#' @param min_completeness Smallest completeness, from 0 to 1, for a total to
+#'   be kept. Less complete days and hours get `NA` in the `q_*_l` columns.
+#'   Default `NULL`: every total is kept.
 #'
 #' @return The updated `sapflow` object with `x$flux$daily` and/or
 #'   `x$flux$hourly` tibbles containing `date` or `hour`, `method`,

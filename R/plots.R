@@ -38,26 +38,22 @@ utils::globalVariables(c(
 
 #' Extract tidy plotting data from a sapflow object
 #'
-#' Extracts the prepared data used by each `plot_*()` function in `sapfluxr`.
-#' This allows ecophysiologists and interactive applications (such as Shiny
-#' dashboards) to inspect or re-plot heat velocity, raw heat-pulse traces,
-#' zero-flow diagnostics, correction stages, method calibrations, and scaled
-#' sap flux without repeating data-wrangling logic.
+#' Returns the values that a `plot_*()` function draws, so you can check them
+#' or make your own version of the plot.
 #'
 #' @param x A `sapflow` object.
-#' @param what Character string naming the plot dataset to extract: one of
-#'   `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"wound"`,
+#' @param what Which plot's values to return: one of `"velocity"`, `"pulse"`, `"zero_flow"`, `"corrections"`, `"wound"`,
 #'   `"calibration"`, `"flux"`, or one of the journal-style figures of
 #'   [plot_figure()]: `"diel"`, `"fingerprint"`, `"seasonal"`,
 #'   `"night_day"`, `"hysteresis"`, `"pulse_window"`, `"dendro_flux"` or
 #'   `"radial_profile"`.
-#' @param ... Additional arguments passed to the underlying helper:
-#'   - `"velocity"`: `column` (character, default `"vh_cm_hr"`), `methods`
-#'     (character vector or `NULL`), `sensors` (character vector or `NULL`).
-#'   - `"pulse"`: `pulse_id` (scalar pulse identifier or `NULL` for the median
-#'     pulse present).
-#'   - `"corrections"`: `method` (character, default `"HRM"`), `sensors`
-#'     (character vector or `NULL`).
+#' @param ... Options for that plot, with the same meaning as in its `plot_*()`
+#'   function:
+#'   - `"velocity"`: `column` (default `"vh_cm_hr"`), `methods` and `sensors`
+#'     (default: all of them).
+#'   - `"pulse"`: `pulse_id` (default: the pulse in the middle of the record).
+#'   - `"corrections"`: `method` (default `"HRM"`) and `sensors` (default: all
+#'     of them).
 #'   - `"wound"`: `wound_diameter`, `reinstall_dates` and
 #'     `reinstall_diameters`, as in [correct_wound()], to see a choice before
 #'     running it.
@@ -84,12 +80,12 @@ utils::globalVariables(c(
 #'     found between samples. Windows and markers come from
 #'     [calc_velocity()], so they are empty before it has run.
 #'   - `"zero_flow"`: a list with `series` (tibble of `datetime` and `value`
-#'     in cm/hr), `anchors` (tibble of zero-flow anchors), and `breaks` (`Date`
-#'     vector of segment boundaries).
+#'     in cm/hr), `anchors` (tibble with the offset measured on each
+#'     zero-flow day), and `breaks` (`Date` vector of segment boundaries).
 #'   - `"corrections"`: a long tibble with columns `datetime`,
 #'     `sensor_position`, `stage` (ordered factor of correction steps), and
 #'     `value` (cm/hr).
-#'   - `"wound"`: a tibble with columns `datetime` (each reference-method
+#'   - `"wound"`: a tibble with columns `datetime` (each HRM
 #'     reading) and `wound_diameter_cm`, the wound [correct_wound()] uses;
 #'     attribute `"reinstall_dates"` holds any reinstallations.
 #'   - `"calibration"`: a long tibble with columns `sensor_position`, `method`,
@@ -770,22 +766,21 @@ cumulative_flux <- function(daily) {
 
 #' Plot heat velocity time series
 #'
-#' Visualises heat pulse velocity (cm/hr) over time by calculation method and
-#' radial sensor position, with optional overlays for quality-flagged
-#' observations.
+#' Draws heat velocity (cm/hr) over time for each method and sensor, with
+#' readings that have a quality flag marked.
 #'
 #' @param x A `sapflow` object.
-#' @param column Character string naming the velocity column in `x$velocity` to
-#'   plot (cm/hr). Defaults to `"vh_cm_hr"`. `"vh_filled_cm_hr"` shows the
-#'   uncorrected velocities with the values [fill_gaps()] filled in.
-#' @param methods Optional character vector of heat pulse calculation methods
-#'   to include (e.g. `"HRM"`, `"MHR"`). After [apply_sdma()], `"sDMA"` is a
+#' @param column Velocity column to plot (see [velocity()]). Default
+#'   `"vh_cm_hr"`, the result of the last correction applied.
+#'   `"vh_filled_cm_hr"` shows the uncorrected velocities with the values
+#'   [fill_gaps()] filled in.
+#' @param methods Methods to show, for example `"HRM"` or `"MHR"`. After [apply_sdma()], `"sDMA"` is a
 #'   method of its own, and `"HRM"` shows HRM's own velocity rather than the
-#'   combined one. `NULL` includes all methods.
-#' @param sensors Optional character vector of radial sensor positions
-#'   (`"outer"`, `"inner"`). `NULL` includes all positions.
-#' @param show_flags Logical; if `TRUE` (default), observations whose
-#'   `quality_flag` is not `"OK"` are highlighted as shaped points.
+#'   combined one. `NULL` (the default) shows every method.
+#' @param sensors Sensors to show, `"outer"` or `"inner"`. `NULL` (the default)
+#'   shows both.
+#' @param show_flags Whether to mark the readings whose `quality_flag` is not
+#'   `"OK"` (`TRUE`, the default). The marker's shape shows which flag it is.
 #'
 #' @return A ggplot object.
 #'
@@ -961,6 +956,10 @@ plot_pulse_temperatures <- function(x) {
 
 #' Each thermistor's mean temperature, pulse by pulse
 #'
+#' Gives the values drawn by [plot_pulse_temperatures()]. The four thermistors
+#' normally follow each other closely, so one that reads far from the others,
+#' stays flat or drifts away has likely failed or lost contact with the wood.
+#'
 #' @inheritParams plot_pulse_temperatures
 #' @return A tibble with one row per pulse and thermistor: `datetime` (the
 #'   pulse's first reading), `pulse_id`, `thermistor` (a factor: downstream
@@ -1104,11 +1103,13 @@ plot_pulse <- function(x, pulse_id = NULL) {
     ggplot2::theme_classic()
 }
 
-#' Plot zero-flow diagnostic series and anchors
+#' Plot the zero-flow days found
 #'
-#' Visualises the reference heat velocity series (cm/hr) alongside identified
-#' zero-flow anchor points and segment break dates so ecophysiologists can
-#' verify baseline drift and sensor step changes before spacing correction.
+#' Draws the velocity (cm/hr) that [find_zero_flow()] used, HRM from the outer
+#' sensor unless the settings name another, with the offset measured on each
+#' zero-flow day (points) and the breaks between segments (dashed lines). Use
+#' it before [correct_spacing()] to check that the days chosen are sensible and
+#' to see whether the offset drifts or shifts.
 #'
 #' @param x A `sapflow` object processed with [find_zero_flow()].
 #'
@@ -1211,17 +1212,14 @@ plot_zero_flow <- function(x) {
 
 #' Plot heat velocity across correction stages
 #'
-#' Overlays heat velocity (cm/hr) after each sequential correction step (raw,
-#' gap-filled, spacing corrected, wound corrected, calibrated, and sDMA) for a
-#' chosen method, faceted by radial sensor position.
+#' Draws one method's heat velocity (cm/hr) after each correction, one line per
+#' stage and one panel per sensor, to show what each correction changed.
 #'
 #' @param x A `sapflow` object.
-#' @param method Character string naming the heat pulse calculation method to
-#'   display. Defaults to `"HRM"`.
-#' @param sensors Optional character vector of radial sensor positions
-#'   (`"outer"`, `"inner"`). `NULL` includes all positions.
-#' @param stages Optional character vector of correction stages to show, by
-#'   their names in the legend (`"Raw"`, `"Gap-filled"`, `"Spacing corrected"`,
+#' @param method Velocity method to show. Default `"HRM"`.
+#' @param sensors Sensors to show, `"outer"` or `"inner"`. `NULL` (the default)
+#'   shows both.
+#' @param stages Stages to show, by their names in the legend (`"Raw"`, `"Gap-filled"`, `"Spacing corrected"`,
 #'   `"Wound corrected"`, `"Calibrated"`, `"sDMA"`). `NULL` shows every stage
 #'   the object has.
 #'
@@ -1282,10 +1280,9 @@ plot_corrections <- function(x, method = "HRM", sensors = NULL, stages = NULL) {
 
 #' Plot cross-method calibration fits
 #'
-#' Plots paired heat velocities (cm/hr) of the primary method (HRM) against
-#' each calibrated secondary method across the calibration window, overlaid with
-#' a 1:1 reference line and the fitted linear or quadratic calibration curve.
-#' Panels whose fit is not marked as calibrated are omitted.
+#' Plots HRM velocity against each calibrated method's velocity (cm/hr) over
+#' the calibration window, with the fitted line or curve and a 1:1 line. A
+#' sensor and method that could not be calibrated is left out.
 #'
 #' @param x A `sapflow` object processed with [calibrate_methods()].
 #' @param methods Optional secondary methods to show (for example `"MHR"`).
@@ -1408,23 +1405,27 @@ plot_calibration <- function(x, methods = NULL) {
     ggplot2::theme_classic()
 }
 
-#' Plot sap flux density or scaled tree sap flow
+#' Plot sap flux density or whole-tree sap flow
 #'
-#' Visualises sap flux at the requested scaling level: daily total tree sap
-#' flow (L/day), hourly tree sap flow (L/hr), instantaneous tree sap flow
-#' (L/hr), or sap flux density (cm3/cm2/hr) by radial sensor position.
+#' Draws the results of the sap flux steps over time: the tree's daily or
+#' hourly totals, its flow at each time step, a running total, or the sap flux
+#' density at each sensor.
 #'
-#' @param x A `sapflow` object with flux outputs computed via
-#'   [calc_flux_density()], [integrate_flux()], or [aggregate_flux()].
-#' @param level Character string specifying the scaling level to plot: one of
-#'   `"daily"` (default), `"hourly"`, `"tree"`, `"density"`, or
-#'   `"cumulative"` (running total of the daily totals, in litres; a day with
-#'   no total adds nothing).
-#' @param methods Optional character vector of velocity methods to include
-#'   (for example `"HRM"`, `"sDMA"`). `NULL` includes all methods.
-#' @param sensors For `level = "density"`, an optional character vector of
-#'   radial sensor positions (`"outer"`, `"inner"`). `NULL` includes all
-#'   positions. The other levels are whole-tree totals and ignore it.
+#' @param x A `sapflow` object after the step that makes the values:
+#'   [calc_flux_density()] for `"density"`, [integrate_flux()] for `"tree"` and
+#'   [aggregate_flux()] for the others.
+#' @param level What to draw:
+#'   - `"daily"` (default): the tree's total for each day, L/day.
+#'   - `"hourly"`: its total for each hour, L/hr.
+#'   - `"tree"`: its flow at each time step, L/hr.
+#'   - `"density"`: sap flux density at each sensor, cm^3/cm^2/hr.
+#'   - `"cumulative"`: the running total of the daily totals, L. A day with no
+#'     total adds nothing.
+#' @param methods Methods to show, for example `"HRM"` or `"sDMA"`. `NULL` (the
+#'   default) shows every method.
+#' @param sensors For `level = "density"`: sensors to show, `"outer"` or
+#'   `"inner"`. `NULL` (the default) shows both. The other levels are for the
+#'   whole tree and ignore it.
 #'
 #' @return A ggplot object.
 #'

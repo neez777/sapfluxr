@@ -16,7 +16,8 @@
 #'   the file, for example `list(heat_pulse_duration_s = 3)`. `NULL` removes a
 #'   setting.
 #'
-#' @return A list of class `probe_settings`, with the settings below.
+#' @return A list of class `probe_settings`, with the settings listed under
+#'   Details.
 #'
 #' @details
 #' A probe file has one section, `probe`. A name that isn't in this list is an

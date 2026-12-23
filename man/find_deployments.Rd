@@ -9,8 +9,9 @@ find_deployments(x, gap_hours = NULL, breaks = NULL)
 \arguments{
 \item{x}{Imported sap flow data: a \code{heat_pulse_data} object from
 \code{\link[=read_heat_pulse]{read_heat_pulse()}} or a velocity table from \code{\link[=read_velocity]{read_velocity()}} (or any
-data frame with a \code{datetime} column). Pass a single unit rather than a
-named list of units.}
+data frame with a \code{datetime} column). When a file
+held several probes, the reader returns a named list; give one of its
+elements, not the whole list.}
 
 \item{gap_hours}{Positive numeric threshold in hours. Any gap between
 consecutive pulses longer than \code{gap_hours} starts a new deployment.

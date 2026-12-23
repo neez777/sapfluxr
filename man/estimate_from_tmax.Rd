@@ -14,45 +14,43 @@ estimate_from_tmax(
 )
 }
 \arguments{
-\item{x}{A \code{sapflow} object containing calculated velocities (with
-\code{tm_down_sec}) and zero-flow anchors from \code{\link[=find_zero_flow]{find_zero_flow()}}.}
+\item{x}{A \code{sapflow} object with times to peak (recorded by
+\code{\link[=calc_velocity]{calc_velocity()}}, or imported from loggers that give them) and zero-flow
+days from \code{\link[=find_zero_flow]{find_zero_flow()}}.}
 
-\item{solve_for}{Character string specifying which quantity to estimate:
-\code{"k"} for thermal diffusivity (cm^2/s) given needle spacing, or
-\code{"spacing"} for needle distance from the heater (cm) given \code{k}.}
+\item{solve_for}{What to estimate: \code{"k"} for thermal diffusivity (cm^2/s),
+given the needle spacing, or \code{"spacing"} for the needles' distance from
+the heater (cm), given \code{k}.}
 
-\item{k}{Optional single positive finite numeric thermal diffusivity
-(cm^2/s). When \code{solve_for = "spacing"}, this is the known value used in
-the calculation (defaulting to the tree settings' or the logger's in \code{x}).
-When \code{solve_for = "k"}, this is the assumed value used for comparison.}
+\item{k}{Thermal diffusivity, cm^2/s. With \code{solve_for = "spacing"} it is
+the known value; with \code{solve_for = "k"} it is the value the estimate is
+compared with. When \code{NULL}, the one in \code{x} is used: from the tree
+settings, or from the logger for imported velocities.}
 
-\item{probe_spacing}{Optional single positive finite numeric needle spacing
-(cm). When \code{solve_for = "k"}, this is the known value used in the
-calculation (defaulting to the probe settings' or the logger's in
-\code{x}). When \code{solve_for = "spacing"}, this is the assumed value used for
-comparison.}
+\item{probe_spacing}{Needle spacing, cm. With \code{solve_for = "k"} it is the
+known value; with \code{solve_for = "spacing"} it is the value the estimate is
+compared with. When \code{NULL}, the one in \code{x} is used: from the probe
+settings, or from the logger for imported velocities.}
 
-\item{heat_pulse_duration}{Optional single positive finite numeric heat
-pulse duration (s). Defaults to the probe settings' or the logger's
-in \code{x}.}
+\item{heat_pulse_duration}{Length of the heat pulse, s. When \code{NULL}, the
+one in \code{x} is used: from the probe settings, or from the logger for
+imported velocities.}
 
-\item{window_minutes}{Optional single positive finite numeric half-width
-(minutes) on either side of each zero-flow anchor timestamp within which
-pulses are included. Defaults to the \code{tmax_estimate.window_minutes}
-analysis setting in \code{x}.}
+\item{window_minutes}{Pulses this many minutes or less either side of the
+time of each zero-flow offset are used. Default from the
+\code{tmax_estimate.window_minutes} setting (60).}
 }
 \value{
 A list of class \code{"tmax_estimate"} with elements:
 \describe{
-\item{solve_for}{Character scalar, \code{"k"} or \code{"spacing"}.}
-\item{unit}{Character scalar, \code{"cm^2/s"} or \code{"cm"}.}
-\item{estimate}{Numeric scalar giving the overall median of
-\code{pulses$estimate}.}
-\item{assumed}{Numeric scalar giving the assumed value currently in use
-for comparison, or \code{NULL} if unavailable.}
-\item{inputs}{Named list containing the known value (\code{probe_spacing} when
-\code{solve_for = "k"}, or \code{k} when \code{solve_for = "spacing"}),
-\code{heat_pulse_duration}, \code{window_minutes}, and \code{n_anchors}.}
+\item{solve_for}{What was estimated: \code{"k"} or \code{"spacing"}.}
+\item{unit}{Its unit: \code{"cm^2/s"} or \code{"cm"}.}
+\item{estimate}{The estimate: the median over every pulse and needle.}
+\item{assumed}{The value the estimate is compared with, or \code{NULL} when
+\code{x} has none.}
+\item{inputs}{The values used: the known one (\code{probe_spacing} or \code{k}),
+\code{heat_pulse_duration}, \code{window_minutes} and \code{n_anchors} (the number of
+zero-flow days).}
 \item{summary}{A tibble with one row per \code{sensor_position} and \code{needle}
 (ordered outer before inner, downstream before upstream) containing \code{n},
 \code{tm_median_sec}, \code{estimate_median}, \code{estimate_q25}, \code{estimate_q75}, and
@@ -75,8 +73,8 @@ actually sit given thermal diffusivity \code{k} (the in situ spacing check of
 Ren et al. 2017). Systematic differences between the downstream and
 upstream needles point to misaligned needles.
 
-This function is a diagnostic only: it does not modify \code{x}, and it is not
-recorded in the processing history.
+This function only reports: it does not change \code{x}, and it is not recorded
+as a step.
 }
 \examples{
 times <- as.POSIXct("2024-10-03 00:30", tz = "Etc/GMT-8") + 0:5 * 600

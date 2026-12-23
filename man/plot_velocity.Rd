@@ -18,20 +18,20 @@ plot_velocity(
 \arguments{
 \item{x}{A \code{sapflow} object.}
 
-\item{column}{Character string naming the velocity column in \code{x$velocity} to
-plot (cm/hr). Defaults to \code{"vh_cm_hr"}. \code{"vh_filled_cm_hr"} shows the
-uncorrected velocities with the values \code{\link[=fill_gaps]{fill_gaps()}} filled in.}
+\item{column}{Velocity column to plot (see \code{\link[=velocity]{velocity()}}). Default
+\code{"vh_cm_hr"}, the result of the last correction applied.
+\code{"vh_filled_cm_hr"} shows the uncorrected velocities with the values
+\code{\link[=fill_gaps]{fill_gaps()}} filled in.}
 
-\item{methods}{Optional character vector of heat pulse calculation methods
-to include (e.g. \code{"HRM"}, \code{"MHR"}). After \code{\link[=apply_sdma]{apply_sdma()}}, \code{"sDMA"} is a
+\item{methods}{Methods to show, for example \code{"HRM"} or \code{"MHR"}. After \code{\link[=apply_sdma]{apply_sdma()}}, \code{"sDMA"} is a
 method of its own, and \code{"HRM"} shows HRM's own velocity rather than the
-combined one. \code{NULL} includes all methods.}
+combined one. \code{NULL} (the default) shows every method.}
 
-\item{sensors}{Optional character vector of radial sensor positions
-(\code{"outer"}, \code{"inner"}). \code{NULL} includes all positions.}
+\item{sensors}{Sensors to show, \code{"outer"} or \code{"inner"}. \code{NULL} (the default)
+shows both.}
 
-\item{show_flags}{Logical; if \code{TRUE} (default), observations whose
-\code{quality_flag} is not \code{"OK"} are highlighted as shaped points.}
+\item{show_flags}{Whether to mark the readings whose \code{quality_flag} is not
+\code{"OK"} (\code{TRUE}, the default). The marker's shape shows which flag it is.}
 
 \item{...}{Arguments passed to \code{\link[=plot_velocity]{plot_velocity()}}.}
 }
@@ -39,9 +39,8 @@ combined one. \code{NULL} includes all methods.}
 A ggplot object.
 }
 \description{
-Visualises heat pulse velocity (cm/hr) over time by calculation method and
-radial sensor position, with optional overlays for quality-flagged
-observations.
+Draws heat velocity (cm/hr) over time for each method and sensor, with
+readings that have a quality flag marked.
 }
 \examples{
 vh <- data.frame(

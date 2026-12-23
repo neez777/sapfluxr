@@ -2,7 +2,7 @@
 % Please edit documentation in R/plots.R
 \name{plot_flux}
 \alias{plot_flux}
-\title{Plot sap flux density or scaled tree sap flow}
+\title{Plot sap flux density or whole-tree sap flow}
 \usage{
 plot_flux(
   x,
@@ -12,28 +12,34 @@ plot_flux(
 )
 }
 \arguments{
-\item{x}{A \code{sapflow} object with flux outputs computed via
-\code{\link[=calc_flux_density]{calc_flux_density()}}, \code{\link[=integrate_flux]{integrate_flux()}}, or \code{\link[=aggregate_flux]{aggregate_flux()}}.}
+\item{x}{A \code{sapflow} object after the step that makes the values:
+\code{\link[=calc_flux_density]{calc_flux_density()}} for \code{"density"}, \code{\link[=integrate_flux]{integrate_flux()}} for \code{"tree"} and
+\code{\link[=aggregate_flux]{aggregate_flux()}} for the others.}
 
-\item{level}{Character string specifying the scaling level to plot: one of
-\code{"daily"} (default), \code{"hourly"}, \code{"tree"}, \code{"density"}, or
-\code{"cumulative"} (running total of the daily totals, in litres; a day with
-no total adds nothing).}
+\item{level}{What to draw:
+\itemize{
+\item \code{"daily"} (default): the tree's total for each day, L/day.
+\item \code{"hourly"}: its total for each hour, L/hr.
+\item \code{"tree"}: its flow at each time step, L/hr.
+\item \code{"density"}: sap flux density at each sensor, cm^3/cm^2/hr.
+\item \code{"cumulative"}: the running total of the daily totals, L. A day with no
+total adds nothing.
+}}
 
-\item{methods}{Optional character vector of velocity methods to include
-(for example \code{"HRM"}, \code{"sDMA"}). \code{NULL} includes all methods.}
+\item{methods}{Methods to show, for example \code{"HRM"} or \code{"sDMA"}. \code{NULL} (the
+default) shows every method.}
 
-\item{sensors}{For \code{level = "density"}, an optional character vector of
-radial sensor positions (\code{"outer"}, \code{"inner"}). \code{NULL} includes all
-positions. The other levels are whole-tree totals and ignore it.}
+\item{sensors}{For \code{level = "density"}: sensors to show, \code{"outer"} or
+\code{"inner"}. \code{NULL} (the default) shows both. The other levels are for the
+whole tree and ignore it.}
 }
 \value{
 A ggplot object.
 }
 \description{
-Visualises sap flux at the requested scaling level: daily total tree sap
-flow (L/day), hourly tree sap flow (L/hr), instantaneous tree sap flow
-(L/hr), or sap flux density (cm3/cm2/hr) by radial sensor position.
+Draws the results of the sap flux steps over time: the tree's daily or
+hourly totals, its flow at each time step, a running total, or the sap flux
+density at each sensor.
 }
 \examples{
 vh <- data.frame(

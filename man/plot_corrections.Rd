@@ -9,14 +9,12 @@ plot_corrections(x, method = "HRM", sensors = NULL, stages = NULL)
 \arguments{
 \item{x}{A \code{sapflow} object.}
 
-\item{method}{Character string naming the heat pulse calculation method to
-display. Defaults to \code{"HRM"}.}
+\item{method}{Velocity method to show. Default \code{"HRM"}.}
 
-\item{sensors}{Optional character vector of radial sensor positions
-(\code{"outer"}, \code{"inner"}). \code{NULL} includes all positions.}
+\item{sensors}{Sensors to show, \code{"outer"} or \code{"inner"}. \code{NULL} (the default)
+shows both.}
 
-\item{stages}{Optional character vector of correction stages to show, by
-their names in the legend (\code{"Raw"}, \code{"Gap-filled"}, \code{"Spacing corrected"},
+\item{stages}{Stages to show, by their names in the legend (\code{"Raw"}, \code{"Gap-filled"}, \code{"Spacing corrected"},
 \code{"Wound corrected"}, \code{"Calibrated"}, \code{"sDMA"}). \code{NULL} shows every stage
 the object has.}
 }
@@ -24,9 +22,8 @@ the object has.}
 A ggplot object.
 }
 \description{
-Overlays heat velocity (cm/hr) after each sequential correction step (raw,
-gap-filled, spacing corrected, wound corrected, calibrated, and sDMA) for a
-chosen method, faceted by radial sensor position.
+Draws one method's heat velocity (cm/hr) after each correction, one line per
+stage and one panel per sensor, to show what each correction changed.
 }
 \examples{
 vh <- data.frame(

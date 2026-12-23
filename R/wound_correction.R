@@ -6,14 +6,19 @@
 
 #' Correct HRM velocities for wounding
 #'
-#' Drilling damages the sapwood around the probe needles and slows heat
-#' transport, causing Heat Ratio Method (HRM) measurements to under-read. This
-#' step scales heat pulse velocities using an empirical factor derived from the
-#' wound diameter (Swanson & Whitfield 1981, as tabulated by Burgess et al.
-#' 2001 for 5 mm and 6 mm needle spacing).
+#' Drilling damages the sapwood around the probe needles and slows the heat, so
+#' the heat ratio method (HRM) reads low. This step scales HRM velocities up,
+#' by an amount that depends on the wound's diameter and the probe's needles
+#' (Swanson & Whitfield 1981; Burgess et al. 2001).
 #'
-#' Burgess et al. (2001) made their tables with a numerical model of a heat
-#' pulse in wounded sapwood. The companion package
+#' @details
+#' **Which rows change.** Only HRM is corrected here. Other methods take on
+#' the correction when [calibrate_methods()] fits them to corrected HRM. (The
+#' method corrected is the `zero_flow.reference_method` setting, `"HRM"`.)
+#'
+#' **Where the coefficients come from.** Burgess et al. (2001) made tables for
+#' needle spacings of 5 mm and 6 mm with a numerical model of a heat pulse in
+#' wounded sapwood. The companion package
 #' [sapfluxrwound](https://github.com/neez777/sapfluxrwound) has a version of
 #' that model, calibrated so it reproduces both published tables. sapfluxr
 #' includes its coefficients for needle spacings of 7.5 and 8 mm and needle
@@ -24,22 +29,22 @@
 #' `coefficients_source`), the spacing and the needle diameter. All the
 #' coefficients were made for wood with a thermal diffusivity of 0.0025 cm^2/s.
 #'
-#' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
-#' converted to cm/s) is calculated here from the reference-method velocity
-#' immediately before wound correction and stored in `peclet` on every row of
-#' the velocity table for downstream use by `apply_sdma()` (Forster 2020).
-#'
-#' Only rows belonging to the reference method (typically `"HRM"`) are
-#' corrected for wounding; other methods are aligned to the reference method
-#' during calibration.
+#' **The Peclet number.** It compares the heat carried along by the sap with
+#' the heat spreading through the wood: \eqn{Pe = V_h x / k}, with \eqn{V_h}
+#' in cm/s, the needle spacing \eqn{x} in cm and the thermal diffusivity
+#' \eqn{k} in cm^2/s. Below 1 most of the heat spreads through the wood; above
+#' 1 most is carried by the sap, and HRM starts to read low (Forster 2020). It
+#' is calculated here from the HRM velocity just before the wound correction,
+#' and stored in `peclet` on every row for [calibrate_methods()] and
+#' [apply_sdma()].
 #'
 #' @param x A `sapflow` object.
-#' @param wound_diameter Optional single positive numeric wound diameter in cm.
-#'   When `NULL` (the default), the width comes from the tree file's
+#' @param wound_diameter One wound diameter for the whole record, cm. When
+#'   `NULL` (the default), the width comes from the tree file's
 #'   `installation` settings: the measured `wound_diameter_mm`, or a width that
 #'   starts at `drill_bit_diameter_mm` and grows (see [load_tree()]).
-#' @param math Character string specifying the wound correction equation:
-#'   `"linear"` (default, `B * vh`) or `"polynomial"`
+#' @param math The equation to use: `"linear"` (default, `B * vh`) or
+#'   `"polynomial"`
 #'   (`b * vh + c * vh^2 + d * vh^3`, Burgess et al. 2001, Eq. 6, with `vh` in
 #'   cm/hr). The polynomial's cubic term grows quickly at high velocities;
 #'   `B` is the paper's linear approximation of it.
@@ -71,13 +76,12 @@
 #'   none); without one the growth rate of the last installation is used.
 #'
 #' @return The updated `sapflow` object `x` with `vh_wound_cm_hr`, `wound_b`,
-#'   and `wound_diameter_cm` written on the reference-method (HRM) rows (`NA`
-#'   on all other rows), `peclet` written on every row, `vh_cm_hr` recomputed,
+#'   and `wound_diameter_cm` written on the HRM rows (`NA` on all other rows), `peclet` written on every row, `vh_cm_hr` recomputed,
 #'   and wound correction parameters stored in `x$tree$wound`.
 #'
 #' @section Prerequisites:
-#' Heat pulse velocities must already be present on `x`, together with either
-#' `wound_diameter` or tree settings with an `installation` section.
+#' HRM velocities in `x`, and either `wound_diameter` or tree settings with an
+#' `installation` section.
 #'
 #' @references
 #' Burgess S.S.O., Adams M.A., Turner N.C., Beverly C.R., Ong C.K., Khan A.A.H.

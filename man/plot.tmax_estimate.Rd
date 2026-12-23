@@ -10,13 +10,12 @@
 \item{x}{An object of class \code{"tmax_estimate"} returned by
 \code{\link[=estimate_from_tmax]{estimate_from_tmax()}}.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A \code{ggplot2} object.
 }
 \description{
-Produces boxplots of zero-flow peak-time estimates grouped by sensor
-position and needle, with a dashed horizontal reference line at the assumed
-value currently in use when available.
+Draws the estimates from \code{\link[=estimate_from_tmax]{estimate_from_tmax()}} as boxplots, one for each
+sensor and needle. A dashed line marks the value they are compared with.
 }

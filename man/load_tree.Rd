@@ -21,8 +21,8 @@ the file, for example \code{list(dbh_cm = 48.3)}. \code{NULL} removes a setting.
 \item{...}{Unused.}
 }
 \value{
-A list of class \code{tree_settings} with the sections below, plus
-\code{derived}: the values calculated from them. \code{derived} holds the wood
+A list of class \code{tree_settings} with the sections listed under
+Details, plus \code{derived}: the values calculated from them. \code{derived} holds the wood
 densities, moisture content, thermal diffusivity and sap flux conversion
 factor where the wood sample allows, and the sapwood area (cm^2) where the
 tree's size does.

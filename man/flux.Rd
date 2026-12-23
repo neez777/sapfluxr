@@ -17,7 +17,8 @@ flux(x, level = c("tree", "density", "daily", "hourly"))
 A tibble.
 }
 \description{
-Get sap flux results
+Returns one of the tables made by the sap flux steps: \code{\link[=calc_flux_density]{calc_flux_density()}},
+\code{\link[=integrate_flux]{integrate_flux()}} or \code{\link[=aggregate_flux]{aggregate_flux()}}.
 }
 \examples{
 vh <- data.frame(

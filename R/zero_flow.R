@@ -18,117 +18,136 @@ zero_flow_sources <- function() {
 
 #' Find zero-flow periods
 #'
-#' Identifies when sap flow is zero so that [correct_spacing()] can measure
-#' and remove the probe misalignment offset. Four approaches, which can be
-#' combined with `add = TRUE`:
+#' Finds times when no sap is flowing, so that [correct_spacing()] can measure
+#' the velocity the probe wrongly reads then (the offset) and remove it. The
+#' times can be nights that pass a set of tests, dates you choose, shifts in
+#' the daily minimum velocity, or the end of a record after the stem was cut.
 #'
-#' * `"stable"`: multi-stable detection. A day is a zero-flow day when every
-#'   chosen source passes its criteria over the predawn window: low, steady
-#'   sap flow (`"velocity"`), no evaporative demand (`"vpd"`), wet soil
-#'   (`"soil"`), still air (`"wind"`), a steady stem (`"dendro"`), or steady
-#'   air temperature (`"temperature"`). Selected days are at least
-#'   `min_segment_days` apart.
-#' * `"changepoint"`: PELT changepoints in the daily minimum velocity mark
-#'   where the offset shifts (segment model only).
-#' * `"manual"`: dates you choose.
-#' * `"cut_stem"`: the end-of-deployment offset after the stem was cut below
-#'   the sensor. The mean velocity from `cut_time + settle_hours` to the end
-#'   of the record is the zero-flow offset.
+#' @details
+#' **Choosing an approach**
+#' * `"stable"` is the usual choice. It looks for nights with no sap flow: a
+#'   night counts when every record named in `sources` passes its test before
+#'   dawn. The records can be sap flow (`"velocity"`: low and steady), vapour
+#'   pressure deficit (`"vpd"`: almost no evaporative demand), soil moisture
+#'   (`"soil"`: wet), wind (`"wind"`: still), a dendrometer (`"dendro"`: the
+#'   stem is not changing size) and air temperature (`"temperature"`: steady).
+#' * `"changepoint"` suits a probe that moved during the record. It finds the
+#'   dates on which the daily minimum velocity shifts (with the PELT method).
+#'   The dates split the record into segments but give no offsets, so they
+#'   work only with the segment model of [correct_spacing()].
+#' * `"manual"` uses dates you already know had no flow, for example from field
+#'   notes or rain.
+#' * `"cut_stem"` suits a record that ends after the stem was cut below the
+#'   sensor. The offset is the mean velocity from `settle_hours` after the cut
+#'   to the end of the record.
 #'
-#' Each zero-flow day gives an **anchor**: the mean reference velocity over
-#' the predawn window (the offset), timed at the middle of the window's
-#' readings. A mean is steadier than the lowest single reading, which sits
-#' below it by the sensor noise. Selected days, manual dates and
-#' changepoints also give **breaks** between segments for the segment model.
+#' To combine approaches, call the function again with `add = TRUE`.
 #'
-#' **Criteria** are given per source, named by a statistic and a direction:
-#' `mean_max`, `sd_max`, `max_max`, `rate_max`, `rate_steps_max`,
-#' `rate_rel_max`, `slope_max`, `slope_rel_max`, `range_max`, or the same
-#' with `_min`.
-#' `max` is the highest reading in the window (`max_max = 0.05` means every
-#' reading is at or below 0.05). A threshold written as `"p90"` means the
-#' 90th percentile of the whole record. Defaults come from
-#' `zero_flow.criteria`.
+#' **What each zero-flow day gives.** Each day gives an **anchor**, which is an
+#' offset and the time it applies to: the mean HRM velocity over the predawn
+#' window, and the middle of that window's readings. The mean is used because
+#' the lowest single reading sits below it by the sensor's noise. The days, and
+#' the dates of changepoints, are also the **breaks** between segments. HRM
+#' from the outer sensor is used unless the `zero_flow.reference_method` and
+#' `zero_flow.reference_sensor` settings name another.
 #'
-#' **Rates of change.** `rate` is the fastest hourly change in the window:
-#' the series is smoothed with a centred moving average
-#' (`zero_flow.rate_smooth_minutes`, 60 by default) and the change over each
-#' hour is taken (units per hour, ignoring direction). `rate_steps` is the
-#' same in sensor steps per hour (the series' resolution, from
-#' [clean_dendro()] or the smallest change in the record), so it reads the
-#' same for any dendrometer. `rate_rel` divides the rate by the typical daily
-#' swing around that night: the median daily range of the
-#' `zero_flow.rate_swing_days` days centred on it (7 by default). `slope` is
-#' the older, straight-line rate over the whole window, and `slope_rel`
-#' divides it by the whole record's median daily range.
+#' **The tests, and how to change them.** These are the tests used unless you
+#' give `criteria` (they are the `zero_flow.criteria` settings). Each applies
+#' to the readings in the predawn window:
+#' * `velocity`: `mean_max = 2` and `sd_max = 0.5` (cm/hr)
+#' * `vpd`: `mean_max = 0.2` and `sd_max = 0.1` (kPa)
+#' * `soil`: `mean_min = "p90"`
+#' * `wind`: `mean_max = 1` (m/s)
+#' * `dendro`: `rate_steps_max = 1` (sensor steps)
+#' * `temperature`: `range_max = 2` (degrees C)
 #'
-#' **The dendrometer test asks for a steady stem, not a full one.** A stem
-#' whose radius does not change is not taking water into storage, whatever
-#' its water deficit (Steppe et al. 2006). In wet soil it stops at full
-#' hydration; in dry soil it stops lower, once it has come into balance with
-#' the soil (Peters et al. 2023), so the test does not ask for a small tree
-#' water deficit or a return to the previous day's maximum. The default
-#' (`rate_steps_max = 1`) passes a night when the stem changed by at most one
-#' sensor step in every hour of the window: no change the sensor can show.
-#' A record that is not in whole sensor steps (for example averaged
-#' readings) has no clear step: give it with `clean_dendro(resolution = )`,
-#' or use `rate_max` (units per hour) instead.
-#' Low VPD alone does not rule out overnight refilling (Wang et al. 2026),
-#' which is what this test adds.
+#' A test's name is a statistic followed by `_max` (it must be at most this) or
+#' `_min` (it must be at least this). So `mean_max = 2` means a mean of at most
+#' 2, and `max_max = 0.05` means that even the highest reading is at most 0.05.
+#' `"p90"` stands for the 90th percentile of the whole record. The statistics
+#' are:
+#' * `mean`, `sd` (standard deviation), `max` (highest reading) and `range`
+#'   (highest less lowest).
+#' * `rate`: the fastest change over any hour, up or down, in units per hour.
+#'   The record is first smoothed with a moving average (60 minutes, the
+#'   `zero_flow.rate_smooth_minutes` setting).
+#' * `rate_steps`: `rate` in sensor steps, the smallest change the sensor
+#'   shows, so it means the same for any dendrometer. The step comes from
+#'   [clean_dendro()], or is the smallest change in the record.
+#' * `rate_rel`: `rate` divided by the usual daily swing around that night (the
+#'   median daily range over 7 days, the `zero_flow.rate_swing_days` setting).
+#' * `slope`: the slope of a straight line through the whole window, per hour,
+#'   and `slope_rel`, the slope divided by the record's median daily range.
 #'
-#' **Air temperature.** The optional `"temperature"` source (`air_temp_c` in
-#' the weather data, default `range_max = 2` degrees C over the window)
-#' guards against a falling temperature shrinking the stem and sensor frame
-#' enough to hide slow swelling. The 2 degrees is provisional: no published
-#' threshold exists.
+#' **Why the dendrometer test asks for a steady stem, not a full one.** Low
+#' VPD alone does not rule out water moving into the stem overnight (Wang et
+#' al. 2026). A stem whose size is not changing is not taking up water,
+#' whatever its water deficit (Steppe et al. 2006). In wet soil it stops
+#' changing when it is full; in dry soil it stops sooner, once it is in
+#' balance with the soil (Peters et al. 2023). So the test does not ask for a
+#' small water deficit or a return to the previous day's size. The default
+#' passes a night when the stem changed by at most one sensor step in every
+#' hour, which is no change the sensor can show. Averaged readings have no
+#' clear step: give one with `clean_dendro(resolution = )`, or use `rate_max`
+#' instead.
 #'
-#' **Cleaned dendrometer records.** When the series has been through
-#' [clean_dendro()], the test uses the jump-corrected `value_clean`, and
-#' nights the cleaning flagged (sensor not responding, settling in) are not
-#' judged by the dendrometer: they are decided by the other sources, and a
-#' night needs at least one source that judged it.
+#' **Dendrometer records checked by [clean_dendro()].** The test uses the
+#' values with jumps removed (`value_clean`). Nights flagged as not responding
+#' or settling in are left to the other sources; a night needs at least one
+#' source that could judge it.
+#'
+#' **Why test air temperature.** Falling temperature can shrink the stem and
+#' the sensor's frame enough to hide slow swelling. The limit of 2 degrees C is
+#' provisional, as no published threshold exists.
 #'
 #' @param x A `sapflow` object with velocities.
 #' @param approach One of `"stable"`, `"changepoint"`, `"manual"` or
 #'   `"cut_stem"`.
-#' @param sources For `"stable"`: any of `"velocity"`, `"vpd"`, `"soil"`,
-#'   `"wind"`, `"dendro"` and `"temperature"`.
-#' @param criteria For `"stable"`: a named list of criteria per source. A
-#'   list such as `list(vpd = list(sd_max = 0.02))` changes or adds those
-#'   criteria and keeps the source's other defaults; set one to `NULL` to
-#'   drop it. A named vector such as `list(vpd = c(mean_max = 0.1))` replaces
-#'   all of that source's defaults.
+#' @param sources For `"stable"`: which records to test, any of `"velocity"`,
+#'   `"vpd"`, `"soil"`, `"wind"`, `"dendro"` and `"temperature"`. Default:
+#'   velocity and VPD.
+#' @param criteria For `"stable"`: tests to use in place of the defaults, as a
+#'   list named by source. A list such as `list(vpd = list(sd_max = 0.02))`
+#'   changes or adds that test and keeps the source's others; set one to `NULL`
+#'   to drop it. A named vector such as `list(vpd = c(mean_max = 0.1))`
+#'   replaces all of that source's tests. See Details for the names.
 #' @param series For `"stable"`: which series to use for `"soil"` and
 #'   `"dendro"` when `x$series` holds several, for example
 #'   `list(dendro = "e2")`.
-#' @param predawn_window Hours judged each night: in `"static"` mode
-#'   `c(start, end)` clock hours (end excluded; may wrap midnight), in
-#'   `"dynamic"` mode `c(start, end)` hours before dawn, for example
-#'   `c(4, 1)` from 4 h to 1 h before dawn. Default from
-#'   `predawn.window`.
-#' @param predawn_mode `"static"` or `"dynamic"`. Default from `predawn.mode`.
+#' @param predawn_window The hours tested each night, as `c(start, end)`. In
+#'   `"static"` mode they are clock hours, the end not included, and can cross
+#'   midnight. In `"dynamic"` mode they are hours before dawn: `c(4, 1)` is
+#'   from 4 h to 1 h before dawn. Default from the `predawn.window` setting,
+#'   `c(2, 6)`: 02:00 to 06:00.
+#' @param predawn_mode `"static"` for the same clock hours every night, or
+#'   `"dynamic"` for hours before dawn, which follow the seasons and need the
+#'   site's latitude and longitude. Default from the `predawn.mode` setting
+#'   (`"static"`).
 #' @param min_n_points Fewest readings in the window for a day to be judged.
 #'   Nights with fewer fail and are marked `<source>_enough_points = FALSE`
 #'   in the per-night table. With hourly readings a 1.5 h window holds only
-#'   one or two a night, so widen the window or lower this. Default from
-#'   `zero_flow.min_n_points`.
+#'   one or two a night, so widen the window or lower this. Default from the
+#'   `zero_flow.min_n_points` setting (4).
 #' @param min_segment_days Least spacing between selected days. Days with the
 #'   lowest mean predawn velocity are kept first. For `"changepoint"`: the
-#'   shortest segment between breaks. Default from
-#'   `zero_flow.min_segment_days` (7).
+#'   shortest segment between breaks. Default from the
+#'   `zero_flow.min_segment_days` setting (7).
 #' @param max_anchors Optional largest number of zero-flow days to keep.
 #' @param dates For `"manual"`: dates (`Date`) or times (`POSIXct`).
 #' @param cut_time For `"cut_stem"`: when the stem was cut (`POSIXct`, or
 #'   text in site standard time).
 #' @param settle_hours For `"cut_stem"`: hours after cutting left out while
-#'   the reading settles. Default from `zero_flow.cut_stem_settle_hours` (2).
-#' @param penalty For `"changepoint"`: PELT penalty (`"MBIC"`, `"BIC"`,
-#'   `"AIC"`, ...). Default from `zero_flow.changepoint_penalty` (`"MBIC"`).
+#'   the reading settles. Default from the
+#'   `zero_flow.cut_stem_settle_hours` setting (2).
+#' @param penalty For `"changepoint"`: how strongly PELT avoids adding another
+#'   break. `"MBIC"` finds the fewest, `"AIC"` the most, with `"BIC"` between.
+#'   Default from the `zero_flow.changepoint_penalty` setting (`"MBIC"`).
 #' @param add Add to zero-flow results already found instead of replacing
 #'   them.
 #'
 #' @return `x` with `$zero_flow` holding `breaks` (Dates), `anchors` (a
-#'   tibble of `approach`, `date`, `timestamp`, `vh_value`) and `runs`
+#'   tibble of `approach`, `date`, `timestamp` and `vh_value`, the offset in
+#'   cm/hr) and `runs`
 #'   (settings and per-day statistics for each call). For `"stable"`, a
 #'   run's `daily` table has every night with readings in the window and,
 #'   per source, its statistics, `n_points`, `enough_points`, `judged` and

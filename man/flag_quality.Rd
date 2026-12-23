@@ -19,24 +19,28 @@ flag_quality(
 \arguments{
 \item{x}{A \code{sapflow} object with velocities.}
 
-\item{hard_max}{Largest believable |Vh|, cm/hr. Default from
-\code{quality_calculation.hard_max_vh_cm_hr}.}
+\item{hard_max}{Largest believable velocity in either direction, cm/hr.
+Default from the \code{quality_calculation.hard_max_vh_cm_hr} setting (200).}
 
-\item{outlier_window}{Half-width of the moving window, in pulses. Default
-from \code{quality_calculation.rolling_window_size}.}
+\item{outlier_window}{Number of pulses either side of a reading that it is
+compared with. Default from the \code{quality_calculation.rolling_window_size}
+setting (5).}
 
-\item{outlier_threshold}{Standard deviations from the window mean that
-make an outlier. Default from \code{quality_calculation.rolling_outlier_threshold}.}
+\item{outlier_threshold}{How many standard deviations from the mean of
+those pulses make an outlier. Default from the
+\code{quality_calculation.rolling_outlier_threshold} setting (3).}
 
 \item{max_change}{Largest believable change from one pulse to the next,
-cm/hr. Default from \code{quality_calculation.max_change_cm_hr}.}
+cm/hr. Default from the \code{quality_calculation.max_change_cm_hr} setting
+(4).}
 
-\item{flag_negative}{Flag negative velocities as \code{SUSPECT}.}
+\item{flag_negative}{Whether to flag negative velocities as \code{SUSPECT}.}
 
-\item{cross_sensor}{Compare sensors at each time.}
+\item{cross_sensor}{Whether to compare the readings taken at the same time.}
 
-\item{cross_sensor_threshold}{Standard deviations for the cross-sensor
-check. Default from \code{quality_calculation.cross_sensor_threshold}.}
+\item{cross_sensor_threshold}{How many standard deviations from their mean
+make a reading suspect. Default from the
+\code{quality_calculation.cross_sensor_threshold} setting (3).}
 
 \item{check_position}{Run \code{\link[=check_sensor_position]{check_sensor_position()}} after flagging: compare
 each sensor's depth with the sapwood depth and with whether its trace
@@ -55,8 +59,8 @@ left out by later steps.
 \details{
 Checks, in order, on rows not already flagged:
 \itemize{
-\item \strong{illogical} (\code{ERROR}, \code{illogical_value}): |Vh| above \code{hard_max}. This
-check also applies to rows that only carry a \code{WARNING}, such as
+\item \strong{illogical} (\code{ERROR}, \code{illogical_value}): a velocity larger than
+\code{hard_max} in either direction. This check also applies to rows that only carry a \code{WARNING}, such as
 \code{extreme_velocity}.
 \item \strong{outlier} (\code{SUSPECT}, \code{outlier}): more than \code{outlier_threshold}
 standard deviations from the mean of the surrounding
@@ -73,8 +77,12 @@ reading is kept and the comparisons carry on from it.
 \item \strong{negative} (\code{SUSPECT}, \code{negative_velocity}), when \code{flag_negative}:
 reverse flow can be real, so these are marked for checking rather than
 removed.
-\item \strong{cross-sensor} (\code{SUSPECT}, \code{cross_sensor}), when \code{cross_sensor}: far
-from the other sensors' values at the same time.
+\item \strong{cross-sensor} (\code{SUSPECT}, \code{cross_sensor}), when \code{cross_sensor}: more
+than \code{cross_sensor_threshold} standard deviations from the mean of all
+the readings (every sensor and method) at the same time. This needs at
+least three readings at a time, and at least 11 before any can be more
+than 3 standard deviations from their mean, so with one tree it finds
+little unless the threshold is lowered.
 }
 
 Then, when \code{check_position}, each sensor's position is checked against its

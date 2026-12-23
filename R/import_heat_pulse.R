@@ -1386,12 +1386,11 @@ create_empty_measurements <- function() {
 #'
 #' @param data Heat pulse data from [read_heat_pulse()], or a data frame with a
 #'   datetime column (velocities, weather, dendrometer or soil moisture).
-#' @param device_time_col Character string naming the column containing device
-#'   timestamps (default: "datetime")
-#' @param observed_device_time POSIXct timestamp showing what the device clock
-#'   displayed at calibration point
-#' @param observed_actual_time POSIXct timestamp showing the actual correct time
-#'   at calibration point
+#' @param device_time_col Name of the column with the logger's times. Default
+#'   `"datetime"`.
+#' @param observed_device_time What the logger's clock showed when it was
+#'   checked (`POSIXct`).
+#' @param observed_actual_time The true time at that moment (`POSIXct`).
 #'
 #' @return The input data frame with:
 #'   \itemize{
@@ -1404,16 +1403,18 @@ create_empty_measurements <- function() {
 #' The corrected timestamp column will have the following attributes:
 #' \describe{
 #'   \item{drift_corrected}{Logical TRUE indicating correction was applied}
-#'   \item{total_drift_seconds}{Numeric total drift in seconds at calibration}
-#'   \item{calibration_date}{POSIXct actual time at calibration}
+#'   \item{total_drift_seconds}{The drift when the clock was checked, in
+#'     seconds}
+#'   \item{calibration_date}{The true time when the clock was checked
+#'     (`POSIXct`)}
 #' }
 #'
 #' @section Warnings:
 #' \itemize{
 #'   \item If correction has already been applied, the function returns data
 #'         unchanged with a warning
-#'   \item If any timestamps are later than the calibration point, a warning is
-#'         issued that correction is being extrapolated
+#'   \item If any readings are later than the check, a warning says that the
+#'         drift is assumed to have carried on at the same rate
 #' }
 #'
 #' @examples

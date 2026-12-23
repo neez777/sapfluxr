@@ -15,14 +15,13 @@ fix_clock_drift(
 \item{data}{Heat pulse data from \code{\link[=read_heat_pulse]{read_heat_pulse()}}, or a data frame with a
 datetime column (velocities, weather, dendrometer or soil moisture).}
 
-\item{device_time_col}{Character string naming the column containing device
-timestamps (default: "datetime")}
+\item{device_time_col}{Name of the column with the logger's times. Default
+\code{"datetime"}.}
 
-\item{observed_device_time}{POSIXct timestamp showing what the device clock
-displayed at calibration point}
+\item{observed_device_time}{What the logger's clock showed when it was
+checked (\code{POSIXct}).}
 
-\item{observed_actual_time}{POSIXct timestamp showing the actual correct time
-at calibration point}
+\item{observed_actual_time}{The true time at that moment (\code{POSIXct}).}
 }
 \value{
 The input data frame with:
@@ -50,8 +49,10 @@ The logger's own times are kept in a new column, \code{device_datetime}.
 The corrected timestamp column will have the following attributes:
 \describe{
 \item{drift_corrected}{Logical TRUE indicating correction was applied}
-\item{total_drift_seconds}{Numeric total drift in seconds at calibration}
-\item{calibration_date}{POSIXct actual time at calibration}
+\item{total_drift_seconds}{The drift when the clock was checked, in
+seconds}
+\item{calibration_date}{The true time when the clock was checked
+(\code{POSIXct})}
 }
 }
 
@@ -60,8 +61,8 @@ The corrected timestamp column will have the following attributes:
 \itemize{
 \item If correction has already been applied, the function returns data
 unchanged with a warning
-\item If any timestamps are later than the calibration point, a warning is
-issued that correction is being extrapolated
+\item If any readings are later than the check, a warning says that the
+drift is assumed to have carried on at the same rate
 }
 }
 

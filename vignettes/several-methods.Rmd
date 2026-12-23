@@ -50,8 +50,8 @@ x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
 ## Calibration
 
 Spacing and wound corrections apply to HRM. The secondary method is then
-calibrated against corrected HRM. A segmented regression of HRM on the
-secondary method finds the velocity at which HRM stops tracking it: the
+calibrated against corrected HRM. A segmented regression of the secondary
+method on HRM finds the velocity at which HRM stops tracking it: the
 breakpoint. Below the breakpoint, the two are related by a straight line,
 which is used to rescale the secondary method.
 
@@ -72,8 +72,8 @@ calibrates every sensor regardless. Where a sensor is calibrated but its fit
 is poor, set `threshold` yourself or keep HRM alone.
 
 The calibrated values are in `vh_cal_cm_hr`. Give `threshold` (cm hr^-1^) to
-set the breakpoint yourself, or `regression = "enhanced"` to also test a
-curved upper segment.
+set the breakpoint yourself. `regression = "enhanced"` also tests whether the
+relation curves above the breakpoint; it does not change the calibration.
 
 ## sDMA
 

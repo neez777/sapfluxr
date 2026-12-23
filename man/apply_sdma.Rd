@@ -9,14 +9,12 @@ apply_sdma(x, secondary = NULL, threshold = NULL)
 \arguments{
 \item{x}{A \code{sapflow} object processed with \code{\link[=calibrate_methods]{calibrate_methods()}}.}
 
-\item{secondary}{Character scalar naming a calibrated secondary method (for
-example \code{"MHR"} or \code{"Tmax_Klu"}). If \code{NULL} (default) and exactly one secondary
-method is calibrated, that method is selected automatically; if several are
-calibrated, \code{secondary} must be specified.}
+\item{secondary}{The calibrated method to use for fast flow, for example
+\code{"MHR"} or \code{"Tmax_Klu"}. It can be left out when only one method has been
+calibrated.}
 
-\item{threshold}{Single positive number giving the Peclet number threshold
-(dimensionless) at or above which the secondary method is used. Defaults to
-the configured \code{sdma.peclet_threshold} (1.0).}
+\item{threshold}{Peclet number at or above which the secondary method is
+used. Default from the \code{sdma.peclet_threshold} setting (1).}
 }
 \value{
 A validated \code{sapflow} object with \code{vh_sdma_cm_hr} (cm/hr) and
@@ -25,36 +23,39 @@ populated if missing, \code{vh_cm_hr} refreshed, and sDMA summary counts stored 
 \code{x$tree$sdma}.
 }
 \description{
-Combines Heat Ratio Method (HRM) velocities with a calibrated secondary method
-using the selectable dual method approach (sDMA; Forster 2019, 2020; Ma et
-al. 2023). HRM is
-retained where heat transport is dominated by conduction (Peclet number below
-\code{threshold}, 1 by default) and the calibrated secondary method (such as MHR or
-Tmax) is used at or above \code{threshold}, where HRM saturates at high sap flow.
+Applies the selectable dual method approach (sDMA; Forster 2019, 2020; Ma et
+al. 2023): HRM is used while flow is slow enough for it to be reliable, and
+a calibrated secondary method, such as MHR or Tmax, once flow is faster. The
+Peclet number decides which, pulse by pulse.
 }
 \details{
-The Peclet number, \verb{Pe = Vh x / k}, is the ratio of heat carried by the sap
-to heat conducted through the wood (Wang et al. 2002; Forster 2020); at
-\code{Pe = 1} the two are equal. Forster (2020) proposed 1 as the switching
-threshold, and Ma et al. (2023) confirmed it as the switching point for
-three dual-method combinations, including HRM with Tmax. The Peclet number is taken from the \code{peclet} column written
-by \code{\link[=correct_wound]{correct_wound()}} using the spacing-corrected HRM velocity before wound
-correction. If \code{peclet} is absent or all \code{NA} on HRM rows, it is computed from
-the current HRM velocity (\code{vh_cm_hr}) and the thermal diffusivity \code{k} and probe
-spacing held in \code{x}, then assigned to all rows sharing the same \code{pulse_id} and
-\code{sensor_position}.
+\strong{The Peclet number.} \verb{Pe = Vh x / k} compares the heat carried by the sap
+with the heat conducted through the wood (Wang et al. 2002; Forster 2020);
+at \code{Pe = 1} the two are equal. Below \code{threshold} HRM is kept; at or above
+it, where HRM reads low, the secondary method is used. Forster (2020)
+proposed 1 as the threshold, and Ma et al. (2023) confirmed it as the
+switching point for three dual-method combinations, including HRM with Tmax.
 
-The combined velocity is written on the HRM rows as \code{vh_sdma_cm_hr} and becomes
-their current velocity (\code{vh_cm_hr}), while \code{sdma_source} records which method
-each pulse used (\code{"HRM"} or the secondary method). The secondary method's own
-rows are left unchanged. Pulses with a missing Peclet number retain HRM. A
-sensor whose secondary method was not calibrated (see \code{\link[=calibrate_methods]{calibrate_methods()}})
-keeps HRM throughout. If a
-pulse meets or exceeds \code{threshold} but the matching secondary velocity is
-missing, HRM is retained (with \code{sdma_source} set to \code{"HRM"}) and that row is
-flagged \code{WARNING} with reason \code{"sdma_secondary_missing"}. If all Peclet numbers
-fall below \code{threshold}, no pulses switch to the secondary method and the result
-equals HRM without warning or error.
+The number comes from the \code{peclet} column written by \code{\link[=correct_wound]{correct_wound()}}. When
+that step was not run, it is calculated here from the current HRM velocity
+and the thermal diffusivity and probe spacing in \code{x}.
+
+\strong{Where the result goes.} The combined velocity is written to
+\code{vh_sdma_cm_hr} on the HRM rows and becomes their \code{vh_cm_hr}. \code{sdma_source}
+says which method each pulse used. The secondary method's own rows do not
+change.
+
+\strong{When HRM is kept regardless:}
+\itemize{
+\item The pulse has no Peclet number.
+\item The sensor's secondary method was not calibrated (see
+\code{\link[=calibrate_methods]{calibrate_methods()}}).
+\item The secondary method has no velocity for that pulse. The row is flagged
+\code{WARNING} (\code{sdma_secondary_missing}).
+}
+
+If no Peclet number reaches \code{threshold}, the result equals HRM, with no
+warning.
 }
 \section{Prerequisites}{
 

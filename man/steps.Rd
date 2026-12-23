@@ -15,7 +15,8 @@ A tibble with one row per step: \code{step}, \code{time} and \code{arguments}
 analysis settings).
 }
 \description{
-List the processing steps applied
+Lists every step that has been run on the analysis, in order, with the
+settings each one used.
 }
 \examples{
 vh <- data.frame(

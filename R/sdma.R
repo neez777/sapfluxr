@@ -8,44 +8,44 @@
 
 #' Combine HRM and a secondary method by Peclet number
 #'
-#' Combines Heat Ratio Method (HRM) velocities with a calibrated secondary method
-#' using the selectable dual method approach (sDMA; Forster 2019, 2020; Ma et
-#' al. 2023). HRM is
-#' retained where heat transport is dominated by conduction (Peclet number below
-#' `threshold`, 1 by default) and the calibrated secondary method (such as MHR or
-#' Tmax) is used at or above `threshold`, where HRM saturates at high sap flow.
+#' Applies the selectable dual method approach (sDMA; Forster 2019, 2020; Ma et
+#' al. 2023): HRM is used while flow is slow enough for it to be reliable, and
+#' a calibrated secondary method, such as MHR or Tmax, once flow is faster. The
+#' Peclet number decides which, pulse by pulse.
 #'
-#' The Peclet number, `Pe = Vh x / k`, is the ratio of heat carried by the sap
-#' to heat conducted through the wood (Wang et al. 2002; Forster 2020); at
-#' `Pe = 1` the two are equal. Forster (2020) proposed 1 as the switching
-#' threshold, and Ma et al. (2023) confirmed it as the switching point for
-#' three dual-method combinations, including HRM with Tmax. The Peclet number is taken from the `peclet` column written
-#' by [correct_wound()] using the spacing-corrected HRM velocity before wound
-#' correction. If `peclet` is absent or all `NA` on HRM rows, it is computed from
-#' the current HRM velocity (`vh_cm_hr`) and the thermal diffusivity `k` and probe
-#' spacing held in `x`, then assigned to all rows sharing the same `pulse_id` and
-#' `sensor_position`.
+#' @details
+#' **The Peclet number.** `Pe = Vh x / k` compares the heat carried by the sap
+#' with the heat conducted through the wood (Wang et al. 2002; Forster 2020);
+#' at `Pe = 1` the two are equal. Below `threshold` HRM is kept; at or above
+#' it, where HRM reads low, the secondary method is used. Forster (2020)
+#' proposed 1 as the threshold, and Ma et al. (2023) confirmed it as the
+#' switching point for three dual-method combinations, including HRM with Tmax.
 #'
-#' The combined velocity is written on the HRM rows as `vh_sdma_cm_hr` and becomes
-#' their current velocity (`vh_cm_hr`), while `sdma_source` records which method
-#' each pulse used (`"HRM"` or the secondary method). The secondary method's own
-#' rows are left unchanged. Pulses with a missing Peclet number retain HRM. A
-#' sensor whose secondary method was not calibrated (see [calibrate_methods()])
-#' keeps HRM throughout. If a
-#' pulse meets or exceeds `threshold` but the matching secondary velocity is
-#' missing, HRM is retained (with `sdma_source` set to `"HRM"`) and that row is
-#' flagged `WARNING` with reason `"sdma_secondary_missing"`. If all Peclet numbers
-#' fall below `threshold`, no pulses switch to the secondary method and the result
-#' equals HRM without warning or error.
+#' The number comes from the `peclet` column written by [correct_wound()]. When
+#' that step was not run, it is calculated here from the current HRM velocity
+#' and the thermal diffusivity and probe spacing in `x`.
+#'
+#' **Where the result goes.** The combined velocity is written to
+#' `vh_sdma_cm_hr` on the HRM rows and becomes their `vh_cm_hr`. `sdma_source`
+#' says which method each pulse used. The secondary method's own rows do not
+#' change.
+#'
+#' **When HRM is kept regardless:**
+#' * The pulse has no Peclet number.
+#' * The sensor's secondary method was not calibrated (see
+#'   [calibrate_methods()]).
+#' * The secondary method has no velocity for that pulse. The row is flagged
+#'   `WARNING` (`sdma_secondary_missing`).
+#'
+#' If no Peclet number reaches `threshold`, the result equals HRM, with no
+#' warning.
 #'
 #' @param x A `sapflow` object processed with [calibrate_methods()].
-#' @param secondary Character scalar naming a calibrated secondary method (for
-#'   example `"MHR"` or `"Tmax_Klu"`). If `NULL` (default) and exactly one secondary
-#'   method is calibrated, that method is selected automatically; if several are
-#'   calibrated, `secondary` must be specified.
-#' @param threshold Single positive number giving the Peclet number threshold
-#'   (dimensionless) at or above which the secondary method is used. Defaults to
-#'   the configured `sdma.peclet_threshold` (1.0).
+#' @param secondary The calibrated method to use for fast flow, for example
+#'   `"MHR"` or `"Tmax_Klu"`. It can be left out when only one method has been
+#'   calibrated.
+#' @param threshold Peclet number at or above which the secondary method is
+#'   used. Default from the `sdma.peclet_threshold` setting (1).
 #'
 #' @return A validated `sapflow` object with `vh_sdma_cm_hr` (cm/hr) and
 #'   `sdma_source` added to `x$velocity` on HRM rows (`NA` elsewhere), `peclet`

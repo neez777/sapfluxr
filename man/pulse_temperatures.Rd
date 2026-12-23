@@ -17,7 +17,9 @@ outer, downstream inner, upstream outer, upstream inner) and
 \code{temperature_c} (the mean of its readings, \code{NA} when it has none).
 }
 \description{
-Each thermistor's mean temperature, pulse by pulse
+Gives the values drawn by \code{\link[=plot_pulse_temperatures]{plot_pulse_temperatures()}}. The four thermistors
+normally follow each other closely, so one that reads far from the others,
+stays flat or drifts away has likely failed or lost contact with the wood.
 }
 \examples{
 head(pulse_temperatures(example_heat_pulse))

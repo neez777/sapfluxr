@@ -28,37 +28,41 @@ find_zero_flow(
 \item{approach}{One of \code{"stable"}, \code{"changepoint"}, \code{"manual"} or
 \code{"cut_stem"}.}
 
-\item{sources}{For \code{"stable"}: any of \code{"velocity"}, \code{"vpd"}, \code{"soil"},
-\code{"wind"}, \code{"dendro"} and \code{"temperature"}.}
+\item{sources}{For \code{"stable"}: which records to test, any of \code{"velocity"},
+\code{"vpd"}, \code{"soil"}, \code{"wind"}, \code{"dendro"} and \code{"temperature"}. Default:
+velocity and VPD.}
 
-\item{criteria}{For \code{"stable"}: a named list of criteria per source. A
-list such as \code{list(vpd = list(sd_max = 0.02))} changes or adds those
-criteria and keeps the source's other defaults; set one to \code{NULL} to
-drop it. A named vector such as \code{list(vpd = c(mean_max = 0.1))} replaces
-all of that source's defaults.}
+\item{criteria}{For \code{"stable"}: tests to use in place of the defaults, as a
+list named by source. A list such as \code{list(vpd = list(sd_max = 0.02))}
+changes or adds that test and keeps the source's others; set one to \code{NULL}
+to drop it. A named vector such as \code{list(vpd = c(mean_max = 0.1))}
+replaces all of that source's tests. See Details for the names.}
 
 \item{series}{For \code{"stable"}: which series to use for \code{"soil"} and
 \code{"dendro"} when \code{x$series} holds several, for example
 \code{list(dendro = "e2")}.}
 
-\item{predawn_window}{Hours judged each night: in \code{"static"} mode
-\code{c(start, end)} clock hours (end excluded; may wrap midnight), in
-\code{"dynamic"} mode \code{c(start, end)} hours before dawn, for example
-\code{c(4, 1)} from 4 h to 1 h before dawn. Default from
-\code{predawn.window}.}
+\item{predawn_window}{The hours tested each night, as \code{c(start, end)}. In
+\code{"static"} mode they are clock hours, the end not included, and can cross
+midnight. In \code{"dynamic"} mode they are hours before dawn: \code{c(4, 1)} is
+from 4 h to 1 h before dawn. Default from the \code{predawn.window} setting,
+\code{c(2, 6)}: 02:00 to 06:00.}
 
-\item{predawn_mode}{\code{"static"} or \code{"dynamic"}. Default from \code{predawn.mode}.}
+\item{predawn_mode}{\code{"static"} for the same clock hours every night, or
+\code{"dynamic"} for hours before dawn, which follow the seasons and need the
+site's latitude and longitude. Default from the \code{predawn.mode} setting
+(\code{"static"}).}
 
 \item{min_n_points}{Fewest readings in the window for a day to be judged.
 Nights with fewer fail and are marked \verb{<source>_enough_points = FALSE}
 in the per-night table. With hourly readings a 1.5 h window holds only
-one or two a night, so widen the window or lower this. Default from
-\code{zero_flow.min_n_points}.}
+one or two a night, so widen the window or lower this. Default from the
+\code{zero_flow.min_n_points} setting (4).}
 
 \item{min_segment_days}{Least spacing between selected days. Days with the
 lowest mean predawn velocity are kept first. For \code{"changepoint"}: the
-shortest segment between breaks. Default from
-\code{zero_flow.min_segment_days} (7).}
+shortest segment between breaks. Default from the
+\code{zero_flow.min_segment_days} setting (7).}
 
 \item{max_anchors}{Optional largest number of zero-flow days to keep.}
 
@@ -68,95 +72,113 @@ shortest segment between breaks. Default from
 text in site standard time).}
 
 \item{settle_hours}{For \code{"cut_stem"}: hours after cutting left out while
-the reading settles. Default from \code{zero_flow.cut_stem_settle_hours} (2).}
+the reading settles. Default from the
+\code{zero_flow.cut_stem_settle_hours} setting (2).}
 
-\item{penalty}{For \code{"changepoint"}: PELT penalty (\code{"MBIC"}, \code{"BIC"},
-\code{"AIC"}, ...). Default from \code{zero_flow.changepoint_penalty} (\code{"MBIC"}).}
+\item{penalty}{For \code{"changepoint"}: how strongly PELT avoids adding another
+break. \code{"MBIC"} finds the fewest, \code{"AIC"} the most, with \code{"BIC"} between.
+Default from the \code{zero_flow.changepoint_penalty} setting (\code{"MBIC"}).}
 
 \item{add}{Add to zero-flow results already found instead of replacing
 them.}
 }
 \value{
 \code{x} with \verb{$zero_flow} holding \code{breaks} (Dates), \code{anchors} (a
-tibble of \code{approach}, \code{date}, \code{timestamp}, \code{vh_value}) and \code{runs}
+tibble of \code{approach}, \code{date}, \code{timestamp} and \code{vh_value}, the offset in
+cm/hr) and \code{runs}
 (settings and per-day statistics for each call). For \code{"stable"}, a
 run's \code{daily} table has every night with readings in the window and,
 per source, its statistics, \code{n_points}, \code{enough_points}, \code{judged} and
 \code{pass}, plus \code{pass_all} and \code{selected}.
 }
 \description{
-Identifies when sap flow is zero so that \code{\link[=correct_spacing]{correct_spacing()}} can measure
-and remove the probe misalignment offset. Four approaches, which can be
-combined with \code{add = TRUE}:
+Finds times when no sap is flowing, so that \code{\link[=correct_spacing]{correct_spacing()}} can measure
+the velocity the probe wrongly reads then (the offset) and remove it. The
+times can be nights that pass a set of tests, dates you choose, shifts in
+the daily minimum velocity, or the end of a record after the stem was cut.
 }
 \details{
+\strong{Choosing an approach}
 \itemize{
-\item \code{"stable"}: multi-stable detection. A day is a zero-flow day when every
-chosen source passes its criteria over the predawn window: low, steady
-sap flow (\code{"velocity"}), no evaporative demand (\code{"vpd"}), wet soil
-(\code{"soil"}), still air (\code{"wind"}), a steady stem (\code{"dendro"}), or steady
-air temperature (\code{"temperature"}). Selected days are at least
-\code{min_segment_days} apart.
-\item \code{"changepoint"}: PELT changepoints in the daily minimum velocity mark
-where the offset shifts (segment model only).
-\item \code{"manual"}: dates you choose.
-\item \code{"cut_stem"}: the end-of-deployment offset after the stem was cut below
-the sensor. The mean velocity from \code{cut_time + settle_hours} to the end
-of the record is the zero-flow offset.
+\item \code{"stable"} is the usual choice. It looks for nights with no sap flow: a
+night counts when every record named in \code{sources} passes its test before
+dawn. The records can be sap flow (\code{"velocity"}: low and steady), vapour
+pressure deficit (\code{"vpd"}: almost no evaporative demand), soil moisture
+(\code{"soil"}: wet), wind (\code{"wind"}: still), a dendrometer (\code{"dendro"}: the
+stem is not changing size) and air temperature (\code{"temperature"}: steady).
+\item \code{"changepoint"} suits a probe that moved during the record. It finds the
+dates on which the daily minimum velocity shifts (with the PELT method).
+The dates split the record into segments but give no offsets, so they
+work only with the segment model of \code{\link[=correct_spacing]{correct_spacing()}}.
+\item \code{"manual"} uses dates you already know had no flow, for example from field
+notes or rain.
+\item \code{"cut_stem"} suits a record that ends after the stem was cut below the
+sensor. The offset is the mean velocity from \code{settle_hours} after the cut
+to the end of the record.
 }
 
-Each zero-flow day gives an \strong{anchor}: the mean reference velocity over
-the predawn window (the offset), timed at the middle of the window's
-readings. A mean is steadier than the lowest single reading, which sits
-below it by the sensor noise. Selected days, manual dates and
-changepoints also give \strong{breaks} between segments for the segment model.
+To combine approaches, call the function again with \code{add = TRUE}.
 
-\strong{Criteria} are given per source, named by a statistic and a direction:
-\code{mean_max}, \code{sd_max}, \code{max_max}, \code{rate_max}, \code{rate_steps_max},
-\code{rate_rel_max}, \code{slope_max}, \code{slope_rel_max}, \code{range_max}, or the same
-with \verb{_min}.
-\code{max} is the highest reading in the window (\code{max_max = 0.05} means every
-reading is at or below 0.05). A threshold written as \code{"p90"} means the
-90th percentile of the whole record. Defaults come from
-\code{zero_flow.criteria}.
+\strong{What each zero-flow day gives.} Each day gives an \strong{anchor}, which is an
+offset and the time it applies to: the mean HRM velocity over the predawn
+window, and the middle of that window's readings. The mean is used because
+the lowest single reading sits below it by the sensor's noise. The days, and
+the dates of changepoints, are also the \strong{breaks} between segments. HRM
+from the outer sensor is used unless the \code{zero_flow.reference_method} and
+\code{zero_flow.reference_sensor} settings name another.
 
-\strong{Rates of change.} \code{rate} is the fastest hourly change in the window:
-the series is smoothed with a centred moving average
-(\code{zero_flow.rate_smooth_minutes}, 60 by default) and the change over each
-hour is taken (units per hour, ignoring direction). \code{rate_steps} is the
-same in sensor steps per hour (the series' resolution, from
-\code{\link[=clean_dendro]{clean_dendro()}} or the smallest change in the record), so it reads the
-same for any dendrometer. \code{rate_rel} divides the rate by the typical daily
-swing around that night: the median daily range of the
-\code{zero_flow.rate_swing_days} days centred on it (7 by default). \code{slope} is
-the older, straight-line rate over the whole window, and \code{slope_rel}
-divides it by the whole record's median daily range.
+\strong{The tests, and how to change them.} These are the tests used unless you
+give \code{criteria} (they are the \code{zero_flow.criteria} settings). Each applies
+to the readings in the predawn window:
+\itemize{
+\item \code{velocity}: \code{mean_max = 2} and \code{sd_max = 0.5} (cm/hr)
+\item \code{vpd}: \code{mean_max = 0.2} and \code{sd_max = 0.1} (kPa)
+\item \code{soil}: \code{mean_min = "p90"}
+\item \code{wind}: \code{mean_max = 1} (m/s)
+\item \code{dendro}: \code{rate_steps_max = 1} (sensor steps)
+\item \code{temperature}: \code{range_max = 2} (degrees C)
+}
 
-\strong{The dendrometer test asks for a steady stem, not a full one.} A stem
-whose radius does not change is not taking water into storage, whatever
-its water deficit (Steppe et al. 2006). In wet soil it stops at full
-hydration; in dry soil it stops lower, once it has come into balance with
-the soil (Peters et al. 2023), so the test does not ask for a small tree
-water deficit or a return to the previous day's maximum. The default
-(\code{rate_steps_max = 1}) passes a night when the stem changed by at most one
-sensor step in every hour of the window: no change the sensor can show.
-A record that is not in whole sensor steps (for example averaged
-readings) has no clear step: give it with \code{clean_dendro(resolution = )},
-or use \code{rate_max} (units per hour) instead.
-Low VPD alone does not rule out overnight refilling (Wang et al. 2026),
-which is what this test adds.
+A test's name is a statistic followed by \verb{_max} (it must be at most this) or
+\verb{_min} (it must be at least this). So \code{mean_max = 2} means a mean of at most
+2, and \code{max_max = 0.05} means that even the highest reading is at most 0.05.
+\code{"p90"} stands for the 90th percentile of the whole record. The statistics
+are:
+\itemize{
+\item \code{mean}, \code{sd} (standard deviation), \code{max} (highest reading) and \code{range}
+(highest less lowest).
+\item \code{rate}: the fastest change over any hour, up or down, in units per hour.
+The record is first smoothed with a moving average (60 minutes, the
+\code{zero_flow.rate_smooth_minutes} setting).
+\item \code{rate_steps}: \code{rate} in sensor steps, the smallest change the sensor
+shows, so it means the same for any dendrometer. The step comes from
+\code{\link[=clean_dendro]{clean_dendro()}}, or is the smallest change in the record.
+\item \code{rate_rel}: \code{rate} divided by the usual daily swing around that night (the
+median daily range over 7 days, the \code{zero_flow.rate_swing_days} setting).
+\item \code{slope}: the slope of a straight line through the whole window, per hour,
+and \code{slope_rel}, the slope divided by the record's median daily range.
+}
 
-\strong{Air temperature.} The optional \code{"temperature"} source (\code{air_temp_c} in
-the weather data, default \code{range_max = 2} degrees C over the window)
-guards against a falling temperature shrinking the stem and sensor frame
-enough to hide slow swelling. The 2 degrees is provisional: no published
-threshold exists.
+\strong{Why the dendrometer test asks for a steady stem, not a full one.} Low
+VPD alone does not rule out water moving into the stem overnight (Wang et
+al. 2026). A stem whose size is not changing is not taking up water,
+whatever its water deficit (Steppe et al. 2006). In wet soil it stops
+changing when it is full; in dry soil it stops sooner, once it is in
+balance with the soil (Peters et al. 2023). So the test does not ask for a
+small water deficit or a return to the previous day's size. The default
+passes a night when the stem changed by at most one sensor step in every
+hour, which is no change the sensor can show. Averaged readings have no
+clear step: give one with \code{clean_dendro(resolution = )}, or use \code{rate_max}
+instead.
 
-\strong{Cleaned dendrometer records.} When the series has been through
-\code{\link[=clean_dendro]{clean_dendro()}}, the test uses the jump-corrected \code{value_clean}, and
-nights the cleaning flagged (sensor not responding, settling in) are not
-judged by the dendrometer: they are decided by the other sources, and a
-night needs at least one source that judged it.
+\strong{Dendrometer records checked by \code{\link[=clean_dendro]{clean_dendro()}}.} The test uses the
+values with jumps removed (\code{value_clean}). Nights flagged as not responding
+or settling in are left to the other sources; a night needs at least one
+source that could judge it.
+
+\strong{Why test air temperature.} Falling temperature can shrink the stem and
+the sensor's frame enough to hide slow swelling. The limit of 2 degrees C is
+provisional, as no published threshold exists.
 }
 \section{Prerequisites}{
  velocities; \code{"vpd"}, \code{"wind"} and

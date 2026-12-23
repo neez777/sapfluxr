@@ -110,9 +110,16 @@ head(velocity(y)[, c("datetime", "sensor_position", "vh_raw_cm_hr",
 
 ## Settings
 
-Defaults come from the package settings file. Override them for one analysis
-with a list or a YAML file given to `sapflow(config = )`, or per step with the
-function's arguments. The resolved settings are stored in the object. A saved
+Defaults come from the package settings file. To see every setting, its
+default and what it does, open that file:
+
+```{r all-settings, eval = FALSE}
+file.show(system.file("configurations", "analysis_defaults.yaml",
+                      package = "sapfluxr"))
+```
+
+Override them for one analysis with a list or a YAML file given to
+`sapflow(config = )`, or per step with the function's arguments. The resolved settings are stored in the object. A saved
 script pins all of them in its settings file; a printed one gives those that
 differ from the package defaults:
 

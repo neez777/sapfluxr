@@ -2,7 +2,7 @@
 % Please edit documentation in R/plots.R
 \name{plot_zero_flow}
 \alias{plot_zero_flow}
-\title{Plot zero-flow diagnostic series and anchors}
+\title{Plot the zero-flow days found}
 \usage{
 plot_zero_flow(x)
 }
@@ -13,9 +13,11 @@ plot_zero_flow(x)
 A ggplot object.
 }
 \description{
-Visualises the reference heat velocity series (cm/hr) alongside identified
-zero-flow anchor points and segment break dates so ecophysiologists can
-verify baseline drift and sensor step changes before spacing correction.
+Draws the velocity (cm/hr) that \code{\link[=find_zero_flow]{find_zero_flow()}} used, HRM from the outer
+sensor unless the settings name another, with the offset measured on each
+zero-flow day (points) and the breaks between segments (dashed lines). Use
+it before \code{\link[=correct_spacing]{correct_spacing()}} to check that the days chosen are sensible and
+to see whether the offset drifts or shifts.
 }
 \examples{
 vh <- data.frame(

@@ -24,7 +24,8 @@ calc_velocity(
 
 \item{baseline}{Pre-pulse baseline: \code{"mean_30s"} (mean of the 30 s before
 the pulse), \code{"mean_3s"} (last 3 s) or \code{"slope_intercept"} (linear trend
-projected to the pulse). Default from the \code{baseline.method} setting.}
+projected to the pulse). Default from the \code{baseline.method} setting
+(\code{"mean_30s"}).}
 
 \item{hrm_averaging}{How the HRM ratio is formed over the window:
 \code{"ratio_of_means"} (mean downstream rise over mean upstream rise, the ICT
@@ -39,14 +40,15 @@ probe's \code{heat_pulse_duration_s} later; or \code{"pulse_start"}, the start o
 pulse. Default from the \code{hrm.timing} setting (\code{"pulse_end"}). Raw traces
 only.}
 
-\item{smoothing}{\code{"none"} or \code{"sg"} (Savitzky-Golay). Default from
-\code{smoothing.method}. Raw traces only.}
+\item{smoothing}{\code{"none"} or \code{"sg"} (Savitzky-Golay). Default from the
+\code{smoothing.method} setting (\code{"none"}). Raw traces only.}
 
 \item{sg_window}{Smoothing window, s; converted to an odd number of samples
-at the logger's sampling interval. Default from \code{smoothing.sg_window_s}.}
+at the logger's sampling interval. Default from the
+\code{smoothing.sg_window_s} setting (11).}
 
-\item{sg_order}{Polynomial order of the smoothing. Default from
-\code{smoothing.sg_order}.}
+\item{sg_order}{Polynomial order of the smoothing. Default from the
+\code{smoothing.sg_order} setting (3).}
 
 \item{k}{Thermal diffusivity of the sapwood, cm^2/s. Default from the
 tree settings: the value given there, else the one calculated from the

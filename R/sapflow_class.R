@@ -464,8 +464,24 @@ velocity_problems <- function(velocity, x) {
 #'   the tree file's site is used.
 #' @param tree_id Name of the tree, used in printed output and scripts. When
 #'   `NULL`, the tree file's `id` is used, or `"tree"` when it has none.
-#' @param config Optional analysis settings that override the package
-#'   defaults: a named list or the path of a YAML file.
+#' @param config Optional analysis settings to use in place of the package
+#'   defaults: a named list or the path of a YAML file. Only the settings you
+#'   want to change are needed. See Settings.
+#'
+#' @section Settings:
+#' Where a function's help says that an argument's default comes from a
+#' setting, such as `baseline.method`, the setting is in the package's settings
+#' file. This shows every setting, its default and what it does:
+#'
+#' ```r
+#' file.show(system.file("configurations", "analysis_defaults.yaml",
+#'                       package = "sapfluxr"))
+#' ```
+#'
+#' The part of the name before the dot is the section of the file. To change a
+#' setting for a whole analysis, give it here, for example
+#' `config = list(baseline = list(method = "mean_3s"))`. To change it for one
+#' step, use that step's argument.
 #'
 #' @return An object of class `sapflow`.
 #' @seealso [steps()], [write_script()], [velocity()]
@@ -771,12 +787,43 @@ as_series <- function(series, tz) {
 
 #' Get the velocity table
 #'
-#' Returns one row per pulse, method and sensor, with the uncorrected velocity
-#' (`vh_raw_cm_hr`), one column for each correction applied, and the current
-#' best velocity (`vh_cm_hr`), all in cm/hr.
+#' Returns the velocities, one row per pulse, method and sensor. `vh_cm_hr` is
+#' the velocity to use: it holds the result of the last correction applied.
 #'
 #' @param x A `sapflow` object.
-#' @return A tibble.
+#' @return A tibble. A column is there once the step that makes it has run.
+#'
+#' **Which reading:** `datetime`, `pulse_id`, `method` and `sensor_position`.
+#'
+#' **Velocity** (cm/hr), in the order the steps are applied:
+#' * `vh_raw_cm_hr`: as calculated or imported, never changed.
+#' * `vh_filled_cm_hr`: gaps filled by [fill_gaps()].
+#' * `vh_spacing_cm_hr`: after [correct_spacing()].
+#' * `vh_wound_cm_hr`: after [correct_wound()].
+#' * `vh_cal_cm_hr`: after [calibrate_methods()].
+#' * `vh_sdma_cm_hr`: after [apply_sdma()].
+#' * `vh_cm_hr`: for each row, the last of these that has a value.
+#'
+#' **Quality:** `quality_flag` (`"OK"`, `"WARNING"`, `"SUSPECT"` or
+#' `"ERROR"`) and `flag_reason`.
+#'
+#' **What each correction used:** `zero_offset_cm_hr`, `spacing_a` and
+#' `spacing_b` (spacing correction), `wound_b` and `wound_diameter_cm` (wound
+#' correction), `peclet` (the Peclet number, see [correct_wound()]) and
+#' `sdma_source` (the method each combined velocity came from).
+#'
+#' **How the velocity was calculated**, where it applies to the method:
+#' * `temp_ratio`: the ratio of the downstream to the upstream temperature
+#'   rise.
+#' * `prepulse_temp_c`: the wood temperature before the pulse, degrees C.
+#' * `baseline_method` and `smoothing`: the options used.
+#' * `hrm_window_start_sec` and `hrm_window_end_sec`: the HRM window.
+#' * `mhr_upstream_peak_sec`, `mhr_downstream_peak_sec` and
+#'   `tmax_peak_time_sec`: the times to peak MHR and Tmax used.
+#' * `tm_down_sec` and `tm_up_sec`: the times to peak of the downstream and
+#'   upstream needles, found between samples.
+#' * `beta`: a value some loggers record (Implexx), as imported.
+#'
 #' @seealso [sapflow()]
 #' @export
 #'
@@ -796,6 +843,9 @@ velocity <- function(x) {
 }
 
 #' Get sap flux results
+#'
+#' Returns one of the tables made by the sap flux steps: [calc_flux_density()],
+#' [integrate_flux()] or [aggregate_flux()].
 #'
 #' @param x A `sapflow` object.
 #' @param level Which table: `"tree"` (whole-tree flow per time step),
@@ -828,6 +878,9 @@ flux <- function(x, level = c("tree", "density", "daily", "hourly")) {
 }
 
 #' List the processing steps applied
+#'
+#' Lists every step that has been run on the analysis, in order, with the
+#' settings each one used.
 #'
 #' @param x A `sapflow` object.
 #' @return A tibble with one row per step: `step`, `time` and `arguments`

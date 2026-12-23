@@ -59,8 +59,9 @@ the tree file's site is used.}
 \item{tree_id}{Name of the tree, used in printed output and scripts. When
 \code{NULL}, the tree file's \code{id} is used, or \code{"tree"} when it has none.}
 
-\item{config}{Optional analysis settings that override the package
-defaults: a named list or the path of a YAML file.}
+\item{config}{Optional analysis settings to use in place of the package
+defaults: a named list or the path of a YAML file. Only the settings you
+want to change are needed. See Settings.}
 
 \item{object}{A \code{sapflow} object.}
 
@@ -85,6 +86,22 @@ Time stamps are kept as the same instants but displayed in the site time
 zone. Clock corrections, such as \code{\link[=apply_clock_offset]{apply_clock_offset()}}, belong before this
 step.
 }
+\section{Settings}{
+
+Where a function's help says that an argument's default comes from a
+setting, such as \code{baseline.method}, the setting is in the package's settings
+file. This shows every setting, its default and what it does:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{file.show(system.file("configurations", "analysis_defaults.yaml",
+                      package = "sapfluxr"))
+}\if{html}{\out{</div>}}
+
+The part of the name before the dot is the section of the file. To change a
+setting for a whole analysis, give it here, for example
+\code{config = list(baseline = list(method = "mean_3s"))}. To change it for one
+step, use that step's argument.
+}
+
 \examples{
 vh <- data.frame(
   datetime = as.POSIXct("2024-10-03 00:00", tz = "UTC") + 0:2 * 1800,

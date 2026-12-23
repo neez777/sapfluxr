@@ -13,8 +13,8 @@
 #' left out by later steps.
 #'
 #' Checks, in order, on rows not already flagged:
-#' * **illogical** (`ERROR`, `illogical_value`): |Vh| above `hard_max`. This
-#'   check also applies to rows that only carry a `WARNING`, such as
+#' * **illogical** (`ERROR`, `illogical_value`): a velocity larger than
+#'   `hard_max` in either direction. This check also applies to rows that only carry a `WARNING`, such as
 #'   `extreme_velocity`.
 #' * **outlier** (`SUSPECT`, `outlier`): more than `outlier_threshold`
 #'   standard deviations from the mean of the surrounding
@@ -31,8 +31,12 @@
 #' * **negative** (`SUSPECT`, `negative_velocity`), when `flag_negative`:
 #'   reverse flow can be real, so these are marked for checking rather than
 #'   removed.
-#' * **cross-sensor** (`SUSPECT`, `cross_sensor`), when `cross_sensor`: far
-#'   from the other sensors' values at the same time.
+#' * **cross-sensor** (`SUSPECT`, `cross_sensor`), when `cross_sensor`: more
+#'   than `cross_sensor_threshold` standard deviations from the mean of all
+#'   the readings (every sensor and method) at the same time. This needs at
+#'   least three readings at a time, and at least 11 before any can be more
+#'   than 3 standard deviations from their mean, so with one tree it finds
+#'   little unless the threshold is lowered.
 #'
 #' Then, when `check_position`, each sensor's position is checked against its
 #' daily flow signal (see [check_sensor_position()]). A sensor the probe and
@@ -41,18 +45,22 @@
 #' thickness at the probe or the probe spacer may be wrong.
 #'
 #' @param x A `sapflow` object with velocities.
-#' @param hard_max Largest believable |Vh|, cm/hr. Default from
-#'   `quality_calculation.hard_max_vh_cm_hr`.
-#' @param outlier_window Half-width of the moving window, in pulses. Default
-#'   from `quality_calculation.rolling_window_size`.
-#' @param outlier_threshold Standard deviations from the window mean that
-#'   make an outlier. Default from `quality_calculation.rolling_outlier_threshold`.
+#' @param hard_max Largest believable velocity in either direction, cm/hr.
+#'   Default from the `quality_calculation.hard_max_vh_cm_hr` setting (200).
+#' @param outlier_window Number of pulses either side of a reading that it is
+#'   compared with. Default from the `quality_calculation.rolling_window_size`
+#'   setting (5).
+#' @param outlier_threshold How many standard deviations from the mean of
+#'   those pulses make an outlier. Default from the
+#'   `quality_calculation.rolling_outlier_threshold` setting (3).
 #' @param max_change Largest believable change from one pulse to the next,
-#'   cm/hr. Default from `quality_calculation.max_change_cm_hr`.
-#' @param flag_negative Flag negative velocities as `SUSPECT`.
-#' @param cross_sensor Compare sensors at each time.
-#' @param cross_sensor_threshold Standard deviations for the cross-sensor
-#'   check. Default from `quality_calculation.cross_sensor_threshold`.
+#'   cm/hr. Default from the `quality_calculation.max_change_cm_hr` setting
+#'   (4).
+#' @param flag_negative Whether to flag negative velocities as `SUSPECT`.
+#' @param cross_sensor Whether to compare the readings taken at the same time.
+#' @param cross_sensor_threshold How many standard deviations from their mean
+#'   make a reading suspect. Default from the
+#'   `quality_calculation.cross_sensor_threshold` setting (3).
 #' @param check_position Run [check_sensor_position()] after flagging: compare
 #'   each sensor's depth with the sapwood depth and with whether its trace
 #'   shows a daily cycle, and warn when they disagree. The table is kept in

@@ -15,11 +15,11 @@ integrate_flux(
 \arguments{
 \item{x}{A \code{sapflow} object with sap flux density from \code{\link[=calc_flux_density]{calc_flux_density()}}.}
 
-\item{method}{Character scalar specifying how unmeasured inner sapwood is
-estimated: \code{"linear_decay"} (default) or \code{"constant_velocity"}.}
+\item{method}{How to estimate the sapwood deeper than the sensors measure:
+\code{"linear_decay"} (default) or \code{"constant_velocity"}.}
 
-\item{sensors}{Character vector of sensor positions to include: \code{"outer"},
-\code{"inner"}, or both (default \code{c("outer", "inner")}).}
+\item{sensors}{Sensors to include: \code{"outer"}, \code{"inner"} or both (the
+default).}
 
 \item{geometry}{Optional named list of tree dimensions to use instead of
 those in the tree settings: \code{dbh_cm}, \code{bark_at_dbh_cm}, \code{bark_at_probe_cm}
@@ -31,26 +31,30 @@ pulse (for example Tmax at slow flow) is left out rather than shown as zero
 water use.}
 }
 \value{
-The updated \code{sapflow} object with \code{x$flux$tree} (a tibble with
-\code{datetime}, \code{method}, \code{pulse_id}, \code{q_outer_cm3_hr}, \code{q_inner_cm3_hr},
+The updated \code{sapflow} object with \code{x$flux$tree} (a tibble with one
+row per time step and velocity method, and the columns \code{datetime}, \code{method}, \code{pulse_id}, \code{q_outer_cm3_hr}, \code{q_inner_cm3_hr},
 \code{q_unmeasured_cm3_hr}, \code{q_total_cm3_hr} in cm^3/hr, \code{q_total_l_hr}
 in L/hr, and \code{flux_missing}, \code{TRUE} where a sensor had no flux density
-and was counted as zero flow) and \code{x$flux$areas} (the annulus areas and
-tree dimensions).
+and was counted as zero flow) and \code{x$flux$areas} (the rings' areas and
+the tree's dimensions).
 }
 \description{
-Computes whole-tree sap flow (cm^3/hr and L/hr) as the sum, over
-concentric annuli of sapwood, of each annulus's cross-sectional area
-multiplied by the sap flux density measured by the sensor that represents it
-(Hatton et al. 1990). Annulus boundaries come from the probe's sensor depths
-and the tree's bark and sapwood thickness.
+Calculates whole-tree sap flow (cm^3/hr and L/hr). The sapwood is divided
+into rings, one for each sensor, and each ring's area is multiplied by the
+sap flux density its sensor measured. The rings are then added up (Hatton et
+al. 1990).
 }
 \details{
-Sapwood beyond the deepest sensor's reach is estimated with \code{"linear_decay"}
-(flux density falling linearly to zero at the sapwood-heartwood boundary;
-Pausch et al. 2000) or \code{"constant_velocity"}. Use \code{sensors = "outer"} when
-the inner sensor has failed or sits in heartwood. The result contains one row
-per time step and velocity method.
+The rings' edges come from the depths of the probe's sensors and the tree's
+bark and sapwood thickness.
+
+Sapwood deeper than the deepest sensor's ring has no measurement. \code{method}
+says how to estimate it: \code{"linear_decay"} takes flux density to fall in a
+straight line to zero where the heartwood starts (Pausch et al. 2000), and
+\code{"constant_velocity"} carries the deepest sensor's value to the heartwood.
+
+Use \code{sensors = "outer"} when the inner sensor has failed or sits in
+heartwood.
 }
 \section{Prerequisites}{
 

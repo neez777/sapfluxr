@@ -15,21 +15,20 @@ plot_data(
 \arguments{
 \item{x}{A \code{sapflow} object.}
 
-\item{what}{Character string naming the plot dataset to extract: one of
-\code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"wound"},
+\item{what}{Which plot's values to return: one of \code{"velocity"}, \code{"pulse"}, \code{"zero_flow"}, \code{"corrections"}, \code{"wound"},
 \code{"calibration"}, \code{"flux"}, or one of the journal-style figures of
 \code{\link[=plot_figure]{plot_figure()}}: \code{"diel"}, \code{"fingerprint"}, \code{"seasonal"},
 \code{"night_day"}, \code{"hysteresis"}, \code{"pulse_window"}, \code{"dendro_flux"} or
 \code{"radial_profile"}.}
 
-\item{...}{Additional arguments passed to the underlying helper:
+\item{...}{Options for that plot, with the same meaning as in its \verb{plot_*()}
+function:
 \itemize{
-\item \code{"velocity"}: \code{column} (character, default \code{"vh_cm_hr"}), \code{methods}
-(character vector or \code{NULL}), \code{sensors} (character vector or \code{NULL}).
-\item \code{"pulse"}: \code{pulse_id} (scalar pulse identifier or \code{NULL} for the median
-pulse present).
-\item \code{"corrections"}: \code{method} (character, default \code{"HRM"}), \code{sensors}
-(character vector or \code{NULL}).
+\item \code{"velocity"}: \code{column} (default \code{"vh_cm_hr"}), \code{methods} and \code{sensors}
+(default: all of them).
+\item \code{"pulse"}: \code{pulse_id} (default: the pulse in the middle of the record).
+\item \code{"corrections"}: \code{method} (default \code{"HRM"}) and \code{sensors} (default: all
+of them).
 \item \code{"wound"}: \code{wound_diameter}, \code{reinstall_dates} and
 \code{reinstall_diameters}, as in \code{\link[=correct_wound]{correct_wound()}}, to see a choice before
 running it.
@@ -59,12 +58,12 @@ the \verb{_SG} methods use are added with \code{smoothing = "sg"}, their times
 found between samples. Windows and markers come from
 \code{\link[=calc_velocity]{calc_velocity()}}, so they are empty before it has run.
 \item \code{"zero_flow"}: a list with \code{series} (tibble of \code{datetime} and \code{value}
-in cm/hr), \code{anchors} (tibble of zero-flow anchors), and \code{breaks} (\code{Date}
-vector of segment boundaries).
+in cm/hr), \code{anchors} (tibble with the offset measured on each
+zero-flow day), and \code{breaks} (\code{Date} vector of segment boundaries).
 \item \code{"corrections"}: a long tibble with columns \code{datetime},
 \code{sensor_position}, \code{stage} (ordered factor of correction steps), and
 \code{value} (cm/hr).
-\item \code{"wound"}: a tibble with columns \code{datetime} (each reference-method
+\item \code{"wound"}: a tibble with columns \code{datetime} (each HRM
 reading) and \code{wound_diameter_cm}, the wound \code{\link[=correct_wound]{correct_wound()}} uses;
 attribute \code{"reinstall_dates"} holds any reinstallations.
 \item \code{"calibration"}: a long tibble with columns \code{sensor_position}, \code{method},
@@ -110,11 +109,8 @@ heartwood, with its mean over each ring fitted to the ring's level:
 }
 }
 \description{
-Extracts the prepared data used by each \verb{plot_*()} function in \code{sapfluxr}.
-This allows ecophysiologists and interactive applications (such as Shiny
-dashboards) to inspect or re-plot heat velocity, raw heat-pulse traces,
-zero-flow diagnostics, correction stages, method calibrations, and scaled
-sap flux without repeating data-wrangling logic.
+Returns the values that a \verb{plot_*()} function draws, so you can check them
+or make your own version of the plot.
 }
 \examples{
 vh <- data.frame(

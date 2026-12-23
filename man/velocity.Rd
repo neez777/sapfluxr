@@ -10,12 +10,46 @@ velocity(x)
 \item{x}{A \code{sapflow} object.}
 }
 \value{
-A tibble.
+A tibble. A column is there once the step that makes it has run.
+
+\strong{Which reading:} \code{datetime}, \code{pulse_id}, \code{method} and \code{sensor_position}.
+
+\strong{Velocity} (cm/hr), in the order the steps are applied:
+\itemize{
+\item \code{vh_raw_cm_hr}: as calculated or imported, never changed.
+\item \code{vh_filled_cm_hr}: gaps filled by \code{\link[=fill_gaps]{fill_gaps()}}.
+\item \code{vh_spacing_cm_hr}: after \code{\link[=correct_spacing]{correct_spacing()}}.
+\item \code{vh_wound_cm_hr}: after \code{\link[=correct_wound]{correct_wound()}}.
+\item \code{vh_cal_cm_hr}: after \code{\link[=calibrate_methods]{calibrate_methods()}}.
+\item \code{vh_sdma_cm_hr}: after \code{\link[=apply_sdma]{apply_sdma()}}.
+\item \code{vh_cm_hr}: for each row, the last of these that has a value.
+}
+
+\strong{Quality:} \code{quality_flag} (\code{"OK"}, \code{"WARNING"}, \code{"SUSPECT"} or
+\code{"ERROR"}) and \code{flag_reason}.
+
+\strong{What each correction used:} \code{zero_offset_cm_hr}, \code{spacing_a} and
+\code{spacing_b} (spacing correction), \code{wound_b} and \code{wound_diameter_cm} (wound
+correction), \code{peclet} (the Peclet number, see \code{\link[=correct_wound]{correct_wound()}}) and
+\code{sdma_source} (the method each combined velocity came from).
+
+\strong{How the velocity was calculated}, where it applies to the method:
+\itemize{
+\item \code{temp_ratio}: the ratio of the downstream to the upstream temperature
+rise.
+\item \code{prepulse_temp_c}: the wood temperature before the pulse, degrees C.
+\item \code{baseline_method} and \code{smoothing}: the options used.
+\item \code{hrm_window_start_sec} and \code{hrm_window_end_sec}: the HRM window.
+\item \code{mhr_upstream_peak_sec}, \code{mhr_downstream_peak_sec} and
+\code{tmax_peak_time_sec}: the times to peak MHR and Tmax used.
+\item \code{tm_down_sec} and \code{tm_up_sec}: the times to peak of the downstream and
+upstream needles, found between samples.
+\item \code{beta}: a value some loggers record (Implexx), as imported.
+}
 }
 \description{
-Returns one row per pulse, method and sensor, with the uncorrected velocity
-(\code{vh_raw_cm_hr}), one column for each correction applied, and the current
-best velocity (\code{vh_cm_hr}), all in cm/hr.
+Returns the velocities, one row per pulse, method and sensor. \code{vh_cm_hr} is
+the velocity to use: it holds the result of the last correction applied.
 }
 \examples{
 vh <- data.frame(

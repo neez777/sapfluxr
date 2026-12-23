@@ -9,14 +9,12 @@ aggregate_flux(x, periods = c("daily", "hourly"), min_completeness = NULL)
 \arguments{
 \item{x}{A \code{sapflow} object with whole-tree sap flow from \code{\link[=integrate_flux]{integrate_flux()}}.}
 
-\item{periods}{Character vector of periods to total: \code{"daily"}, \code{"hourly"},
-or both (default \code{c("daily", "hourly")}). Any previously computed period
-not requested is removed.}
+\item{periods}{Totals to make: \code{"daily"}, \code{"hourly"} or both (the default).
+Totals made earlier and not named here are removed.}
 
-\item{min_completeness}{Optional numeric scalar in \verb{[0, 1]} giving the
-minimum measurement completeness required to keep flow totals (default
-\code{NULL}, no masking). Periods with \code{completeness < min_completeness} have
-their \verb{q_*_l} columns set to \code{NA}.}
+\item{min_completeness}{Smallest completeness, from 0 to 1, for a total to
+be kept. Less complete days and hours get \code{NA} in the \verb{q_*_l} columns.
+Default \code{NULL}: every total is kept.}
 }
 \value{
 The updated \code{sapflow} object with \code{x$flux$daily} and/or
@@ -26,14 +24,16 @@ The updated \code{sapflow} object with \code{x$flux$daily} and/or
 (\code{n_measurements} as a share of the measurements expected in the period).
 }
 \description{
-Multiplies each time step's whole-tree sap flow rate by the measurement
-interval and sums over each day or hour per method, giving total sap flow in
-litres (L). The share of expected measurements present (\code{completeness}) is
-reported for each period so short or gappy periods can be judged or masked.
-A measurement counts only when it has flux density: timestamps that
-\code{\link[=integrate_flux]{integrate_flux()}} counted as zero flow because flux density was missing
-(\code{flux_missing} in the whole-tree table) lower the completeness. Fill short
-gaps first with \code{\link[=fill_gaps]{fill_gaps()}}.
+Adds up whole-tree sap flow for each day and hour, in litres, for each
+method.
+}
+\details{
+Missing measurements make a total too low. \code{completeness} gives the share of
+a day's or hour's expected measurements that were there, and
+\code{min_completeness} leaves out totals made from too few. A measurement counts
+only when it has flux density. \code{\link[=integrate_flux]{integrate_flux()}} treats a missing flux
+density as zero flow (\code{flux_missing} in the whole-tree table), and those
+times lower the completeness. Fill short gaps first with \code{\link[=fill_gaps]{fill_gaps()}}.
 }
 \section{Prerequisites}{
 

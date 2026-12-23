@@ -16,10 +16,9 @@ plot_calibration(x, methods = NULL)
 A ggplot object.
 }
 \description{
-Plots paired heat velocities (cm/hr) of the primary method (HRM) against
-each calibrated secondary method across the calibration window, overlaid with
-a 1:1 reference line and the fitted linear or quadratic calibration curve.
-Panels whose fit is not marked as calibrated are omitted.
+Plots HRM velocity against each calibrated method's velocity (cm/hr) over
+the calibration window, with the fitted line or curve and a 1:1 line. A
+sensor and method that could not be calibrated is left out.
 }
 \examples{
 set.seed(1)

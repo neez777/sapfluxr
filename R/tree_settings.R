@@ -15,8 +15,8 @@
 #' @param overrides Named list of settings to change, by the name each has in
 #'   the file, for example `list(dbh_cm = 48.3)`. `NULL` removes a setting.
 #'
-#' @return A list of class `tree_settings` with the sections below, plus
-#'   `derived`: the values calculated from them. `derived` holds the wood
+#' @return A list of class `tree_settings` with the sections listed under
+#'   Details, plus `derived`: the values calculated from them. `derived` holds the wood
 #'   densities, moisture content, thermal diffusivity and sap flux conversion
 #'   factor where the wood sample allows, and the sapwood area (cm^2) where the
 #'   tree's size does.

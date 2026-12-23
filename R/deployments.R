@@ -317,8 +317,9 @@ pulse_deployments <- function(x, gap_hours, breaks) {
 #'
 #' @param x Imported sap flow data: a `heat_pulse_data` object from
 #'   [read_heat_pulse()] or a velocity table from [read_velocity()] (or any
-#'   data frame with a `datetime` column). Pass a single unit rather than a
-#'   named list of units.
+#'   data frame with a `datetime` column). When a file
+#'   held several probes, the reader returns a named list; give one of its
+#'   elements, not the whole list.
 #' @param gap_hours Positive numeric threshold in hours. Any gap between
 #'   consecutive pulses longer than `gap_hours` starts a new deployment.
 #'   `NULL` (default) uses the `deployments.gap_hours` setting (168 hours, one
