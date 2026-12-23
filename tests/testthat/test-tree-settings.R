@@ -148,18 +148,33 @@ test_that("densities used because a weight or the volume is missing warn", {
   expect_no_warning(load_tree(list(wood = densities)))
 })
 
+test_that("a final wound diameter that can't be used warns", {
+  final <- function(...) {
+    load_tree(list(installation = list(drill_bit_diameter_mm = 1.3,
+                                       final_wound_diameter_mm = 2.6, ...)))
+  }
+  expect_warning(final(), "not used.*add installed and removed\\.$")
+  expect_warning(final(installed = "2024-08-03"), "not used.*add removed\\.$")
+  expect_warning(final(removed = "2025-09-09"), "not used.*add installed\\.$")
+  expect_no_warning(final(installed = "2024-08-03", removed = "2025-09-09"))
+  # It grows from the last reinstallation, so `installed` isn't needed.
+  expect_no_warning(final(reinstalled = "2024-12-01", removed = "2025-09-09"))
+  # A measured width is used as it is.
+  expect_no_warning(final(wound_diameter_mm = 2.2))
+})
+
 # Overrides ------------------------------------------------------------------
 
 test_that("overrides reach every section, and NULL removes a setting", {
   tree <- load_tree(example_tree(), overrides = list(
     dbh_cm = 41, latitude = -32.5, temperature_c = 18, final_wound_diameter_mm = 2.9,
-    removed = NULL, description = "Renamed"
+    wound_addition_mm = NULL, description = "Renamed"
   ))
   expect_equal(tree$tree$dbh_cm, 41)
   expect_equal(tree$site$latitude, -32.5)
   expect_equal(tree$wood$temperature_c, 18)
   expect_equal(tree$installation$final_wound_diameter_mm, 2.9)
-  expect_null(tree$installation$removed)
+  expect_null(tree$installation$wound_addition_mm)
   expect_identical(tree$description, "Renamed")
   # Everything else is the file's.
   expect_equal(tree$tree$sapwood_thickness_cm, 2)
@@ -174,7 +189,7 @@ test_that("settings_overrides_between() gives the overrides back", {
   changes <- settings_overrides_between(from, to)
   expect_setequal(names(changes), c("dbh_cm", "id", "installed", "thermal_diffusivity_cm2_s"))
   expect_null(changes$installed)
-  expect_identical(load_tree(example_tree(), changes), to)
+  expect_identical(suppressWarnings(load_tree(example_tree(), changes)), to)
   expect_length(settings_overrides_between(from, from), 0)
 })
 

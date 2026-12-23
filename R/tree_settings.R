@@ -37,9 +37,10 @@
 #'     temperature.}
 #'   \item{`installation`}{`drill_bit_diameter_mm`, `wound_addition_mm` (on
 #'     each side), `installed`, `removed` and `final_wound_diameter_mm` for a
-#'     wound that grows, `reinstalled` (dates) and `wound_when_removed_mm` (the
-#'     wound measured at each), or `wound_diameter_mm` for a measured width used
-#'     as it is: one value, or one for each period between reinstallations.}
+#'     wound that grows evenly between the two dates, `reinstalled` (dates) and
+#'     `wound_when_removed_mm` (the wound measured at each), or
+#'     `wound_diameter_mm` for a measured width used as it is: one value, or one
+#'     for each period between reinstallations.}
 #' }
 #'
 #' The thermal diffusivity used is `thermal_diffusivity_cm2_s` when the file
@@ -155,6 +156,19 @@ check_tree_sense <- function(settings) {
       as.POSIXct(installation$removed, tz = "UTC") <=
         as.POSIXct(installation$installed, tz = "UTC")) {
     warning("The probe's `removed` date should be after `installed`.", call. = FALSE)
+  }
+  # Easily missed: the wound would keep its starting width. A reinstallation can
+  # stand in for `installed`, and a measured wound_diameter_mm is used instead.
+  if (!is.null(installation$final_wound_diameter_mm) &&
+      is.null(installation$wound_diameter_mm)) {
+    missing <- c(
+      if (is.null(installation$installed) && is.null(installation$reinstalled)) "installed",
+      if (is.null(installation$removed)) "removed"
+    )
+    if (length(missing) > 0L) {
+      warning("final_wound_diameter_mm is not used, because the wound grows to it between ",
+              "two dates: add ", paste(missing, collapse = " and "), ".", call. = FALSE)
+    }
   }
   invisible(NULL)
 }

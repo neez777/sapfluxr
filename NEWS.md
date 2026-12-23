@@ -42,7 +42,9 @@ bundled example.
   in tree and probe files used to be ignored, so the value was lost without a
   word. Sizes that can't be right, such as sapwood thicker than the stem, give a
   warning as the tree is loaded. So does a wood sample with a weight or the
-  volume missing, including when the file's densities are used instead.
+  volume missing, including when the file's densities are used instead, and a
+  `final_wound_diameter_mm` without the dates the wound grows between, which is
+  not used.
 * **Change any setting as a file is loaded.** `load_tree("tree_1.yaml", overrides
   = list(dbh_cm = 48.3))` changes any setting by its name in the file, and
   `load_probe()` does the same. A setting can also be changed afterwards

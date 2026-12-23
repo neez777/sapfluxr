@@ -48,9 +48,10 @@ Also \code{thermal_diffusivity_cm2_s} and \code{temperature_c}, the typical wood
 temperature.}
 \item{\code{installation}}{\code{drill_bit_diameter_mm}, \code{wound_addition_mm} (on
 each side), \code{installed}, \code{removed} and \code{final_wound_diameter_mm} for a
-wound that grows, \code{reinstalled} (dates) and \code{wound_when_removed_mm} (the
-wound measured at each), or \code{wound_diameter_mm} for a measured width used
-as it is: one value, or one for each period between reinstallations.}
+wound that grows evenly between the two dates, \code{reinstalled} (dates) and
+\code{wound_when_removed_mm} (the wound measured at each), or
+\code{wound_diameter_mm} for a measured width used as it is: one value, or one
+for each period between reinstallations.}
 }
 
 The thermal diffusivity used is \code{thermal_diffusivity_cm2_s} when the file
