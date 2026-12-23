@@ -38,7 +38,7 @@ spacing to use whatever the probe's (\code{"5mm"}, \code{"6mm"}, \code{"7.5mm"} 
 \code{d} and \code{B_linear}.}
 
 \item{needle_diameter}{Optional needle diameter (mm). When \code{NULL} (the
-default), the probe configuration's needle diameter is used, or 1.3 mm
+default), the probe settings' needle diameter is used, or 1.3 mm
 when it has none. The modelled coefficients are interpolated to it;
 outside 1.0 to 2.0 mm the nearest end is used, with a warning. The
 published 5 and 6 mm tables are for 1.3 mm needles, and are used with a
@@ -81,7 +81,8 @@ diameters of 1.0 to 2.0 mm (2 s pulse), interpolated in between. For other
 symmetrical probes, sapfluxrwound saves a coefficient file to give as
 \code{coefficients}; \code{\link[=wound_coverage]{wound_coverage()}} says whether a probe needs one.
 \code{x$tree$wound} records the coefficients used (\code{coefficients},
-\code{coefficients_source}), the spacing and the needle diameter.
+\code{coefficients_source}), the spacing and the needle diameter. All the
+coefficients were made for wood with a thermal diffusivity of 0.0025 cm^2/s.
 
 The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 converted to cm/s) is calculated here from the reference-method velocity

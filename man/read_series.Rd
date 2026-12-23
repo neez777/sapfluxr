@@ -76,3 +76,6 @@ writeLines(
 )
 read_series(f, preset = "generic_series")
 }
+\seealso{
+\code{\link[=clean_dendro]{clean_dendro()}}, \code{\link[=apply_clock_offset]{apply_clock_offset()}}, \code{\link[=sapflow]{sapflow()}}
+}

@@ -15,9 +15,9 @@ check_sensor_position(
 }
 \arguments{
 \item{x}{A \code{sapflow} object containing velocity data (and optionally tree
-and probe configurations).}
+and probe settings).}
 
-\item{min_days}{Minimum number of qualifying days (days) with at least 12
+\item{min_days}{Minimum number of days with at least 12
 readings, including midday and predawn readings, required before judging
 a sensor. Defaults to \code{sensor_check.min_days}.}
 
@@ -64,7 +64,7 @@ sensors; empty string when \code{"OK"}.}
 }
 }
 \description{
-Compares where the probe and wood geometry place each sensor (sapwood or
+Compares where the probe and tree settings place each sensor (sapwood or
 heartwood) with whether the sensor's velocity trace shows a clear daily
 cycle of meaningful size. Two mismatches are flagged as warnings: a sensor
 placed in heartwood that still shows clear daily flow, or a sensor placed

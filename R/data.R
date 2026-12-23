@@ -107,8 +107,8 @@
 #'     (processed pulses with no raw traces), built to reproduce the structure and
 #'     the hazards of real exports: four deployments, two header sections,
 #'     floor clamps, a failed thermistor and a dead inner sensor. All values are
-#'     invented. Read with [read_velocity()], which returns one table per
-#'     deployment.}
+#'     invented. Read with [read_velocity()]; [find_deployments()] lists
+#'     the deployments and [select_deployment()] keeps one.}
 #'   \item{`Sample_Dendrometer_Data.csv`}{A synthetic TOMST-style dendrometer
 #'     export (two series, 15-minute readings, UTC logger time) for 1 to 10
 #'     November 2024 in Perth, the same days as the heat pulse and weather
@@ -118,8 +118,8 @@
 #'     series. Read with [read_series()] (`variable = "soil_moisture"`).}
 #'   \item{`Sample_Vine_7mm.csv`}{Eight synthetic night-time heat pulses laid
 #'     out like an ICT Sap Flow Tool export from a grapevine, sampled at 3 Hz
-#'     with needles 7 mm from the heater (thermal diffusivity 0.0045 cm^2^
-#'     s^-1^, slight reverse flow). Used to estimate thermal diffusivity from
+#'     with needles 7 mm from the heater (thermal diffusivity 0.0045 cm^2/s,
+#'     slight reverse flow). Used to estimate thermal diffusivity from
 #'     zero-flow peak times. Read with [read_heat_pulse()].}
 #'   \item{`Sample_Implexx_TOA5.dat`}{A synthetic Campbell Scientific TOA5 file
 #'     laid out like an Edaphic export of two Implexx IX-SF30 probes, with

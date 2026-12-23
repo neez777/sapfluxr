@@ -2,14 +2,6 @@
 # Burgess Spacing Correction Implementation
 # Implements Burgess et al. (2001) probe misalignment correction
 
-#' Burgess Spacing Correction Functions
-#'
-#' Functions for calculating and applying Burgess correction coefficients.
-#'
-#' @name burgess_correction
-#' @keywords internal
-NULL
-
 #' Calculate Burgess Correction Coefficients Using Original Equations
 #'
 #' Implements the Burgess et al. (2001) correction methodology to calculate

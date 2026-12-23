@@ -683,7 +683,9 @@ header_value <- function(text, key) {
   out
 }
 
-#' Read ICT Legacy format
+#' Refuse ICT's older text layout
+#'
+#' The layout is recognised, so the error can say what to do instead.
 #'
 #' @param file_path Path to data file
 #' @param chunk_size Characters per chunk
@@ -692,38 +694,9 @@ header_value <- function(text, key) {
 #' @keywords internal
 #' @noRd
 read_ict_legacy <- function(file_path, chunk_size, show_progress, ...) {
-
-  if (show_progress) {
-    show_message("???? Reading ICT legacy format...\n")
-  }
-
-  # Read file content
-  con <- file(file_path, "rb")
-  on.exit(close(con))
-
-  file_content <- readBin(con, "raw", n = file.info(file_path)$size)
-  file_content <- rawToChar(file_content)
-
-  # Extract Rdg sections with nested structure
-  # This format has "Rdg" arrays with key-value pairs and "T" arrays for temperatures
-
-  # Find all Rdg blocks
-  rdg_pattern <- '\\{"Rdg":\\[([^\\]]+)\\]'
-  rdg_matches <- gregexpr(rdg_pattern, file_content, perl = TRUE)
-
-  if (rdg_matches[[1]][1] == -1) {
-    stop("No 'Rdg' sections found in legacy format")
-  }
-
-  # Extract and process each Rdg block
-  # Note: This would need full implementation based on actual legacy format structure
-
-  warning("Legacy format parsing needs full implementation for your specific format")
-
-  return(list(
-    diagnostics = create_empty_diagnostics(),
-    measurements = create_empty_measurements()
-  ))
+  stop("'", basename(file_path), "' is in ICT's older text layout (\"Rdg\" blocks), ",
+       "which sapfluxr can't read. If Sap Flow Tool opens it, export the record ",
+       "from there as CSV and read that instead.", call. = FALSE)
 }
 
 #' Read CSV format (tab or comma delimited)
@@ -736,7 +709,7 @@ read_ict_legacy <- function(file_path, chunk_size, show_progress, ...) {
 read_csv_format <- function(file_path, show_progress, ...) {
 
   if (show_progress) {
-    show_message("???? Reading CSV/tab-delimited format...\n")
+    show_message("Reading CSV/tab-delimited format...\n")
   }
 
   # Detect delimiter
@@ -1397,30 +1370,22 @@ create_empty_measurements <- function() {
   )
 }
 
-#' Fix Clock Drift in Device-Collected Data
+#' Correct a logger clock that drifted
 #'
-#' Corrects clock drift in device-collected data by applying a linear correction
-#' based on a single calibration point observed when the device is connected to
-#' a laptop or known accurate time source.
+#' Corrects timestamps from a clock that ran fast or slow, from one check of the
+#' clock against the true time, for example when the logger was connected to a
+#' laptop.
 #'
 #' @details
-#' This function assumes that:
-#' \itemize{
-#'   \item The device clock was accurate at the start of the dataset
-#'   \item Clock drift accumulated linearly over time
-#'   \item A single calibration point is available (observed when connecting device)
-#' }
+#' The clock is taken to be right at the first reading and to have drifted
+#' steadily until it was checked. Each timestamp is moved by the drift at the
+#' check multiplied by the share of the time between the first reading and the
+#' check that had passed.
 #'
-#' The correction is calculated as:
-#' \deqn{corrected\_time = device\_time + (drift \times proportion\_elapsed)}
+#' The logger's own times are kept in a new column, `device_datetime`.
 #'
-#' Where \code{drift} is the total drift at calibration, and \code{proportion_elapsed}
-#' is the fraction of time elapsed from dataset start to each measurement.
-#'
-#' **Important:** Original device timestamps are preserved in a new column called
-#' \code{device_datetime} so you can always revert the correction if needed.
-#'
-#' @param data A heat_pulse_data object from read_heat_pulse_data() or a data frame containing the raw data
+#' @param data Heat pulse data from [read_heat_pulse()], or a data frame with a
+#'   datetime column (velocities, weather, dendrometer or soil moisture).
 #' @param device_time_col Character string naming the column containing device
 #'   timestamps (default: "datetime")
 #' @param observed_device_time POSIXct timestamp showing what the device clock

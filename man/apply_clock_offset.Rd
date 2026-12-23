@@ -7,7 +7,8 @@
 apply_clock_offset(x, utc_offset, tz, datetime_col = "datetime")
 }
 \arguments{
-\item{x}{A \code{heat_pulse_data}, \code{vh_results} or data frame.}
+\item{x}{Heat pulse data from \code{\link[=read_heat_pulse]{read_heat_pulse()}}, or a table from
+\code{\link[=read_velocity]{read_velocity()}}, \code{\link[=read_weather]{read_weather()}} or \code{\link[=read_series]{read_series()}}.}
 
 \item{utc_offset}{Hours the logger clock is ahead of UTC (for example \code{8}
 for a clock set to Perth time, \code{0} for a UTC logger, \code{-5} for US Eastern
@@ -29,8 +30,8 @@ taken as UTC+8 and converted: the label the importer attached (often a
 wrong \code{"UTC"}) is ignored, so mislabelled data are handled correctly.
 }
 \details{
-Works on raw heat pulse data, logger-summary \code{vh_results}, and any data
-frame with a datetime column (weather, dendrometer, soil moisture). Apply it
+Works on raw heat pulse data and on any table with a datetime column
+(logger velocities, weather, dendrometer, soil moisture). Apply it
 once, to the original data: a second call is refused so an offset cannot be
 applied twice. The offset used is stored on the result.
 }

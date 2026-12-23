@@ -82,7 +82,7 @@ step_registry <- function() {
       flux_parts = c("tree", "areas"),
       requires = function(x) {
         c(if (is.null(x$flux$density)) "it needs sap flux density: run calc_flux_density() first.",
-          if (is.null(x$tree$probe)) "the probe configuration is not set: supply `probe` to sapflow().")
+          if (is.null(x$tree$probe)) "the probe settings are not set: supply `probe` to sapflow().")
       }),
     aggregate_flux = list(
       order = 110, columns = character(), slots = character(),

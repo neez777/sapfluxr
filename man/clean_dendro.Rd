@@ -31,29 +31,30 @@ separately for each dendrometer series from the smallest non-zero
 consecutive difference.}
 
 \item{jump_k}{Numeric threshold multiplier (dimensionless) applied to the
-local daily scale when flagging candidate jumps. Defaults to the package
-setting (\code{4}).}
+local daily scale when flagging candidate jumps. Defaults to the
+\code{dendro.jump_k} setting (\code{4}).}
 
 \item{min_jump_steps}{Numeric minimum jump magnitude expressed in multiples
-of \code{resolution} (dimensionless steps). Defaults to the package
-setting (\code{10}).}
+of \code{resolution} (dimensionless steps). Defaults to the
+\code{dendro.min_jump_steps} setting (\code{10}).}
 
 \item{jump_window_days}{Numeric half-window width in calendar days used on
 each side of a day to estimate the local scale of consecutive differences.
-Defaults to the package setting (\code{3}).}
+Defaults to the \code{dendro.jump_window_days} setting (\code{3}).}
 
 \item{flat_steps}{Numeric maximum daily swing expressed in multiples of
 \code{resolution} (dimensionless steps) classified as a flat day. Defaults
-to the package setting (\code{2}).}
+to the \code{dendro.flat_steps} setting (\code{2}).}
 
 \item{flat_days}{Integer minimum number of consecutive flat calendar days
 required to flag a sensor as \code{"not responding"}. Defaults to the
-package setting (\code{7}): a stem in cool, wet weather can barely move
+\code{dendro.flat_days} setting (\code{7}): a stem in cool, wet weather can barely move
 for several days, while a stuck sensor stays flat for longer.}
 
 \item{settle_days}{Integer number of consecutive calendar days, together
 without a sustained trend, required before a sensor is no longer flagged
-as \code{"settling in"}. Defaults to the package setting (\code{3}).}
+as \code{"settling in"}. Defaults to the
+\code{dendro.settle_days} setting (\code{3}).}
 
 \item{keep_jumps}{Optional vector of \code{POSIXct} or character timestamps
 (parsed in \code{tz}) identifying real biological or deliberate jumps that
@@ -67,8 +68,7 @@ attribute of \code{series$datetime}, or \code{"UTC"} if unset.}
 }
 \value{
 The input data frame or tibble in its original row order, preserving
-its class and \code{"sapfluxr_call"} attribute (updated via
-\code{chain_call()}), with seven added columns:
+its class, with seven added columns:
 \describe{
 \item{\code{value_clean}}{Numeric cleaned reading in the original series
 units, with corrected jumps subtracted cumulatively (\code{NA} stays

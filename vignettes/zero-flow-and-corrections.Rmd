@@ -48,7 +48,7 @@ sort(table(velocity(x)$flag_reason[flagged]), decreasing = TRUE)
 `fill_gaps(x, dry_run = TRUE)` shows what would be filled without changing
 anything.
 
-`flag_quality()` also checks each sensor's position. The probe and wood
+`flag_quality()` also checks each sensor's position. The probe and tree
 settings say how deep each sensor sits and whether that is in sapwood. The
 trace says whether the sensor sees flow: a clear daily cycle of meaningful
 size. If the two disagree, you get a warning to check the sapwood depth, the
@@ -72,8 +72,9 @@ approaches:
 
 * `"stable"`: nights on which the chosen records are all low and steady.
   Combine any of sap flow (`"velocity"`), `"vpd"`, `"soil"` moisture,
-  `"wind"` and `"dendrometer"` (stem fully rehydrated);
-* `"changepoint"`: shifts in the predawn baseline, for probes that moved
+  `"wind"`, air `"temperature"` and `"dendro"` (a dendrometer showing that the
+  stem has stopped changing size);
+* `"changepoint"`: shifts in the daily minimum velocity, for probes that moved
   during the record;
 * `"manual"`: dates or times you know had no flow;
 * `"cut_stem"`: the end of a deployment where the stem was cut.
@@ -99,14 +100,15 @@ a cut-stem zero at the end.
 
 ## Spacing correction
 
-`correct_spacing()` finds the needle offset that makes each zero-flow velocity
-zero, and applies it to the whole record. Two choices:
+`correct_spacing()` finds the velocity the probe reads at zero flow, its offset,
+and removes it from the whole record. Two choices:
 
-* `model`: `"segment"` (default) uses one correction per stretch between
-  zero-flow anchors; `"gradient"` changes the correction smoothly from one
-  anchor to the next, for probes that slowly drift.
-* `math`: `"burgess"` (default) uses the Burgess et al. (2001) look-up of
-  probe offsets; `"linear"` uses a simple offset; `"tmax_geometry"` places
+* `model`: `"segment"` (default) uses one offset for each stretch between
+  zero-flow days: the lowest velocity in the stretch, or a low percentile of it
+  (`segment_percentile`). `"gradient"` joins the offsets measured on the
+  zero-flow days with straight lines, for probes that slowly drift.
+* `math`: `"burgess"` (default) uses the Burgess et al. (2001) solution for a
+  misplaced needle, which rescales the velocity as well as shifting it; `"linear"` subtracts the offset; `"tmax_geometry"` places
   the needles in situ from zero-flow peak times (Ren et al. 2017;
   Kluitenberg & Ham 2004) and recalculates HRM for the true distances
   (Burgess et al. 2001).
@@ -160,7 +162,7 @@ are chosen by the probe's needle spacing and needle diameter, or set with
 The modelled coefficients come from a grid of needle diameters (0.1 mm steps)
 at the two spacings, and sapfluxr interpolates between them, so a 7.7 mm probe
 with 1.27 mm needles gets coefficients for exactly that. The needle diameter
-comes from the probe configuration (`needle_diameter`), or set it with
+comes from the probe settings (`needle_diameter_mm`), or set it with
 `correct_wound(needle_diameter = )`.
 The modelled coefficients start at a wound as wide as the drilled hole, so a
 wound given as the drill or needle size is covered; the published 5 and 6 mm
@@ -175,10 +177,9 @@ That one setting was fitted so
 the model reproduces both published tables, to within about 2%. All the tables
 are for HRM over 60 to 100 s with k = 0.0025 cm^2/s, and they were made with
 the mean of the per-sample ratios from the start of the pulse (Burgess et al.
-2001). Velocities calculated with the default ratio of the mean rises from
-the end of the pulse (`vignette("velocity-methods")`) use the same
-coefficients; running the model both ways, the difference is under 1% (at
-most about 0.7%, with a 3 s pulse). `x$tree$wound` records which
+2001). `calc_velocity()` counts the window from the end of the pulse by default
+(`vignette("velocity-methods")`) and uses the same coefficients; in the model,
+that raises velocity by about 0.8% with a 2 s pulse and 1% with a 3 s pulse. `x$tree$wound` records which
 coefficients were used (`coefficients_source`), with the spacing and needle
 diameter.
 

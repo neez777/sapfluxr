@@ -27,11 +27,11 @@ default), the tree settings' \code{temperature_c} is used.}
 \value{
 The updated \code{sapflow} object with \code{x$flux$density} (a tibble with
 \code{datetime}, \code{pulse_id}, \code{method}, \code{sensor_position}, \code{vh_cm_hr} in
-cm hr^-1, \code{jv_cm3_cm2_hr} in cm^3 cm^-2 hr^-1, and \code{quality_flag}) and
+cm/hr, \code{jv_cm3_cm2_hr} in cm^3/cm^2/hr, and \code{quality_flag}) and
 \code{x$flux$conversion} (conversion metadata).
 }
 \description{
-Converts corrected heat pulse velocity (\code{vh_cm_hr}, cm hr^-1) into sap flux
+Converts corrected heat pulse velocity (\code{vh_cm_hr}, cm/hr) into sap flux
 density (\code{jv_cm3_cm2_hr}, cm^3 of water per cm^2 of sapwood per hour). Sap
 flux density is the corrected heat velocity multiplied by a conversion factor
 \code{Z} derived from the wood's dry density, moisture content and the specific

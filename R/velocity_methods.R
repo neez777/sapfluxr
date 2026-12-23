@@ -19,7 +19,7 @@ velocity_methods <- function() {
 
 #' Calculate heat pulse velocity
 #'
-#' Calculates heat velocity (cm hr^-1^) for every pulse with one or more
+#' Calculates heat velocity (cm/hr) for every pulse with one or more
 #' methods, from the raw temperature traces in a `sapflow` object. The
 #' results start the velocity table: `vh_raw_cm_hr` holds the uncorrected
 #' velocity and is never changed by later steps.
@@ -93,7 +93,7 @@ velocity_methods <- function() {
 #'   at the logger's sampling interval. Default from `smoothing.sg_window_s`.
 #' @param sg_order Polynomial order of the smoothing. Default from
 #'   `smoothing.sg_order`.
-#' @param k Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
+#' @param k Thermal diffusivity of the sapwood, cm^2/s. Default from the
 #'   tree settings: the value given there, else the one calculated from the
 #'   wood sample, else 0.0025. Imported velocities need `k` or tree settings.
 #' @param probe_spacing Distance between heater and temperature needles, cm.
@@ -187,7 +187,7 @@ calc_velocity <- function(x, methods = c("HRM", "MHR"), baseline = NULL,
 #'
 #' @param x A `sapflow` object.
 #' @param k,probe_spacing Overrides, or `NULL`.
-#' @return List with `k` (cm^2^ s^-1^), `probe_spacing` (cm) and
+#' @return List with `k` (cm^2/s), `probe_spacing` (cm) and
 #'   `heat_pulse_duration` (s).
 #' @keywords internal
 #' @noRd
@@ -264,9 +264,9 @@ sg_parameters <- function(x, sg_window = NULL, sg_order = NULL) {
 #' Vh = (k / x) ln(ratio) * 3600, where the ratio is finite and positive.
 #'
 #' @param ratio Temperature ratios.
-#' @param k Thermal diffusivity, cm^2^ s^-1^.
+#' @param k Thermal diffusivity, cm^2/s.
 #' @param x Probe spacing, cm.
-#' @return Velocities, cm hr^-1^.
+#' @return Velocities, cm/hr.
 #' @keywords internal
 #' @noRd
 ratio_velocity <- function(ratio, k, x) {
@@ -456,7 +456,7 @@ calc_velocity_from_pulses <- function(x, methods, baseline, k, probe_spacing,
 #' @param x A `sapflow` object with raw temperature traces.
 #' @param methods Methods to include: any of `"HRM"`, `"MHR"`, `"Tmax_Coh"`,
 #'   `"Tmax_Klu"`, `"MHR_SG"`, `"Tmax_Coh_SG"` and `"Tmax_Klu_SG"`.
-#' @param k,probe_spacing Thermal diffusivity (cm^2^ s^-1^) and probe
+#' @param k,probe_spacing Thermal diffusivity (cm^2/s) and probe
 #'   spacing (cm). Default: those `calc_velocity()` used, else as in
 #'   [calc_velocity()].
 #'

@@ -16,7 +16,7 @@
 #'
 #' Models (how the offset changes through time):
 #' * `"segment"`: a constant offset within each segment between breaks. Each
-#'   sensor's offset is the lowest velocity in the segment (to 0.1 cm hr^-1^),
+#'   sensor's offset is the lowest velocity in the segment (to 0.1 cm/hr),
 #'   or a low percentile of its velocities (`segment_percentile`) so that a
 #'   few low outliers do not set it. An offset can also be typed for any
 #'   segment (`segment_offsets`).
@@ -26,7 +26,7 @@
 #'
 #' Maths (how the offset becomes a correction):
 #' * `"burgess"`: Vc = a Vh + b, with a and b from the misaligned-probe
-#'   solution of Burgess et al. (2001); offsets beyond +/-5 cm hr^-1^ fall
+#'   solution of Burgess et al. (2001); offsets beyond +/-5 cm/hr fall
 #'   back to a plain subtraction.
 #' * `"linear"`: Vc = Vh - offset.
 #' * `"tmax_geometry"`: the actual distances of the downstream and upstream
@@ -41,8 +41,8 @@
 #'   distances per sensor applies to the whole record, and the distances are
 #'   stored in `x$tree$spacing$distances`.
 #'
-#' Rows whose offset is beyond `burgess.fallback_threshold_cm_hr` (5 cm
-#' hr^-1^) are flagged `WARNING` (`offset_beyond_correction`): the needles may
+#' Rows whose offset is beyond `burgess.fallback_threshold_cm_hr`
+#' (5 cm/hr) are flagged `WARNING` (`offset_beyond_correction`): the needles may
 #' need reinstalling.
 #'
 #' @param x A `sapflow` object after [find_zero_flow()].
@@ -59,11 +59,11 @@
 #'   to 100. One value for every segment, or one per segment in time order.
 #'   For example 5 sets aside the lowest 5% of readings, the value 95% of
 #'   readings lie above. Default from `spacing.segment_percentile` (0).
-#' @param segment_offsets For `"segment"`: offsets you set, cm hr^-1^, as a
+#' @param segment_offsets For `"segment"`: offsets you set, cm/hr, as a
 #'   list named by sensor with one value per segment, `NA` to keep the
 #'   calculated offset. For example `list(outer = c(NA, -0.4, NA))` sets the
 #'   outer sensor's second segment to -0.4. With the Burgess maths they are
-#'   rounded to 0.1 cm hr^-1^, the step of its coefficient table.
+#'   rounded to 0.1 cm/hr, the step of its coefficient table.
 #'
 #' @return `x` with `vh_spacing_cm_hr`, `spacing_a`, `spacing_b` and
 #'   `zero_offset_cm_hr` on the HRM rows. For `"segment"`,

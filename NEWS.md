@@ -250,7 +250,7 @@ bundled example.
 * `plot_corrections()` takes `stages`, to show only some correction stages,
   and `plot_flux()` takes `methods`, and `sensors` for sap flux density.
 * `correct_spacing(math = "tmax_geometry")` estimates needle positions from
-  zero-flow peak times and an independent k (Forster 2020).
+  zero-flow peak times and an independent k (Ren et al. 2017).
 * `estimate_from_tmax()` gives thermal diffusivity for a known spacing, or the
   needle spacing for a known k, from zero-flow peak times. It replaces
   `estimate_k_from_tmax()`.
@@ -394,6 +394,8 @@ bundled example.
   `sensor_2`) to the diagnostics. `example_heat_pulse` was rebuilt.
 * Imported heat pulse data record the sapfluxr version that read them
   (`metadata$package_version`). It was always recorded as "dev".
+* ICT text files in the older layout, with `"Rdg"` blocks, stop with an error
+  that says what to do instead. They used to give an empty record.
 
 ## Removed
 

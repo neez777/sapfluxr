@@ -2,7 +2,7 @@
 % Please edit documentation in R/import_heat_pulse.R
 \name{fix_clock_drift}
 \alias{fix_clock_drift}
-\title{Fix Clock Drift in Device-Collected Data}
+\title{Correct a logger clock that drifted}
 \usage{
 fix_clock_drift(
   data,
@@ -12,7 +12,8 @@ fix_clock_drift(
 )
 }
 \arguments{
-\item{data}{A heat_pulse_data object from read_heat_pulse_data() or a data frame containing the raw data}
+\item{data}{Heat pulse data from \code{\link[=read_heat_pulse]{read_heat_pulse()}}, or a data frame with a
+datetime column (velocities, weather, dendrometer or soil moisture).}
 
 \item{device_time_col}{Character string naming the column containing device
 timestamps (default: "datetime")}
@@ -32,26 +33,17 @@ The input data frame with:
 }
 }
 \description{
-Corrects clock drift in device-collected data by applying a linear correction
-based on a single calibration point observed when the device is connected to
-a laptop or known accurate time source.
+Corrects timestamps from a clock that ran fast or slow, from one check of the
+clock against the true time, for example when the logger was connected to a
+laptop.
 }
 \details{
-This function assumes that:
-\itemize{
-\item The device clock was accurate at the start of the dataset
-\item Clock drift accumulated linearly over time
-\item A single calibration point is available (observed when connecting device)
-}
+The clock is taken to be right at the first reading and to have drifted
+steadily until it was checked. Each timestamp is moved by the drift at the
+check multiplied by the share of the time between the first reading and the
+check that had passed.
 
-The correction is calculated as:
-\deqn{corrected\_time = device\_time + (drift \times proportion\_elapsed)}
-
-Where \code{drift} is the total drift at calibration, and \code{proportion_elapsed}
-is the fraction of time elapsed from dataset start to each measurement.
-
-\strong{Important:} Original device timestamps are preserved in a new column called
-\code{device_datetime} so you can always revert the correction if needed.
+The logger's own times are kept in a new column, \code{device_datetime}.
 }
 \section{Attributes}{
 

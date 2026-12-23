@@ -19,7 +19,17 @@ sources in \code{availability}.}
 A sorted \code{Date} vector.
 }
 \description{
-Days on which every source has enough data
+Lists the days that can be analysed with every source, to give to
+\code{\link[=trim_to_days]{trim_to_days()}}.
+}
+\examples{
+hourly <- function(n) {
+  data.frame(datetime = as.POSIXct("2024-11-01", tz = "UTC") + 3600 * (0:(n - 1)))
+}
+have <- summarise_data_availability(list(velocity = hourly(72), weather = hourly(48)),
+                                    tz = "UTC")
+select_common_days(have)
+
 }
 \seealso{
 \code{\link[=summarise_data_availability]{summarise_data_availability()}}, \code{\link[=trim_to_days]{trim_to_days()}}

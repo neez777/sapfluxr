@@ -43,13 +43,15 @@ x <- sapflow(pulses = pulses, weather = weather, probe = "symmetrical",
 
 ## Sap flux density
 
-The conversion depends on the density of water, which changes with
-temperature. Choose how temperature is handled with `temperature`:
+The conversion depends on the heat capacity of the wood, which changes with its
+temperature (Becker & Edwards 1999). Choose how temperature is handled with
+`temperature`:
 
-* `"constant"` (default): a fixed temperature (`temperature_c`, 20 deg C
-  unless set);
-* `"static"`: the mean pre-pulse temperature of the whole record;
-* `"dynamic"`: each pulse's own pre-pulse temperature.
+* `"constant"` (default): one factor for the whole record, calculated from the
+  wood sample with a fixed heat capacity;
+* `"static"`: one factor, at the wood temperature in `temperature_c` (the tree
+  settings' value unless you give one);
+* `"dynamic"`: a factor for each pulse, at its own pre-pulse temperature.
 
 ```{r flux-density}
 x <- calc_flux_density(x)
@@ -96,8 +98,9 @@ plot_flux(x, "daily")
 plot_flux(x, "hourly")
 ```
 
-`completeness` is the share of the day's pulses that contributed. Days below
-`min_completeness` are left out rather than under-counted.
+`completeness` is the share of the day's pulses that contributed. A day with
+missing pulses is under-counted: with `min_completeness = 0.9`, for example, the
+totals of days with less than 90% of their pulses are set to `NA`.
 
 ## References
 

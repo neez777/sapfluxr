@@ -153,7 +153,7 @@ burgess:
   default_midpoint_time_s: 80
 
 # Spacing correction, segment model: each segment's offset is this percentile
-# of its readings (0 = the lowest reading, as in legacy; 5 sets aside the
+# of its readings (0 = the lowest reading; 5 sets aside the
 # lowest 5% as outliers).
 spacing:
   segment_percentile: 0
@@ -166,7 +166,7 @@ becker_edwards:
   a1: 0.00214
   a2: -0.000006
 
-# Predawn window  - used by detect_stable_vpd_periods, find_stable_vh_dates, find_dual_stable_periods
+# Predawn window, used by find_zero_flow()
 predawn:
   mode: static             # "static" (fixed clock hours) or "dynamic" (dawn-relative)
   window: [2, 6]           # static:  c(start_hour, end_hour)  - inclusive start, exclusive end

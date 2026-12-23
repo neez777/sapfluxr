@@ -21,7 +21,8 @@
 #' symmetrical probes, sapfluxrwound saves a coefficient file to give as
 #' `coefficients`; [wound_coverage()] says whether a probe needs one.
 #' `x$tree$wound` records the coefficients used (`coefficients`,
-#' `coefficients_source`), the spacing and the needle diameter.
+#' `coefficients_source`), the spacing and the needle diameter. All the
+#' coefficients were made for wood with a thermal diffusivity of 0.0025 cm^2/s.
 #'
 #' The dimensionless Peclet number (\eqn{Pe = V_h x / k}, with \eqn{V_h}
 #' converted to cm/s) is calculated here from the reference-method velocity
@@ -51,7 +52,7 @@
 #'   `"8mm"`); or a data frame with the columns `wound_diameter_cm`, `b`, `c`,
 #'   `d` and `B_linear`.
 #' @param needle_diameter Optional needle diameter (mm). When `NULL` (the
-#'   default), the probe configuration's needle diameter is used, or 1.3 mm
+#'   default), the probe settings' needle diameter is used, or 1.3 mm
 #'   when it has none. The modelled coefficients are interpolated to it;
 #'   outside 1.0 to 2.0 mm the nearest end is used, with a warning. The
 #'   published 5 and 6 mm tables are for 1.3 mm needles, and are used with a

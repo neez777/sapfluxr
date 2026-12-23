@@ -135,6 +135,9 @@ availability_by_day <- function(times, name, tz) {
 
 #' Days on which every source has enough data
 #'
+#' Lists the days that can be analysed with every source, to give to
+#' [trim_to_days()].
+#'
 #' @param availability Result of [summarise_data_availability()].
 #' @param min_completeness Minimum completeness (percent) every source must
 #'   reach on a day. Default 90.
@@ -142,6 +145,14 @@ availability_by_day <- function(times, name, tz) {
 #'   sources in `availability`.
 #'
 #' @return A sorted `Date` vector.
+#'
+#' @examples
+#' hourly <- function(n) {
+#'   data.frame(datetime = as.POSIXct("2024-11-01", tz = "UTC") + 3600 * (0:(n - 1)))
+#' }
+#' have <- summarise_data_availability(list(velocity = hourly(72), weather = hourly(48)),
+#'                                     tz = "UTC")
+#' select_common_days(have)
 #'
 #' @seealso [summarise_data_availability()], [trim_to_days()]
 #' @export

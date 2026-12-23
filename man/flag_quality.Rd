@@ -19,7 +19,7 @@ flag_quality(
 \arguments{
 \item{x}{A \code{sapflow} object with velocities.}
 
-\item{hard_max}{Largest believable |Vh|, cm hr^-1^. Default from
+\item{hard_max}{Largest believable |Vh|, cm/hr. Default from
 \code{quality_calculation.hard_max_vh_cm_hr}.}
 
 \item{outlier_window}{Half-width of the moving window, in pulses. Default
@@ -29,7 +29,7 @@ from \code{quality_calculation.rolling_window_size}.}
 make an outlier. Default from \code{quality_calculation.rolling_outlier_threshold}.}
 
 \item{max_change}{Largest believable change from one pulse to the next,
-cm hr^-1^. Default from \code{quality_calculation.max_change_cm_hr}.}
+cm/hr. Default from \code{quality_calculation.max_change_cm_hr}.}
 
 \item{flag_negative}{Flag negative velocities as \code{SUSPECT}.}
 
@@ -62,7 +62,7 @@ check also applies to rows that only carry a \code{WARNING}, such as
 standard deviations from the mean of the surrounding
 \code{2 * outlier_window + 1} values.
 \item \strong{rapid change} (\code{SUSPECT}, \code{rapid_change}): a change of more than
-\code{max_change} cm hr^-1^ per reading from the last usable value. Where
+\code{max_change} cm/hr per reading from the last usable value. Where
 readings between the two are missing or already flagged, the change is
 spread over the readings it spans: across one missing reading, up to
 \code{2 * max_change} is allowed. A reading flagged here is not used for the

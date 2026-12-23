@@ -14,7 +14,7 @@
 #'
 #' with default coefficients \eqn{a_0 = 0.400}, \eqn{a_1 = 0.00214},
 #' \eqn{a_2 = -0.000006} (\eqn{T} in degrees Celsius). Coefficients come from
-#' the analysis configuration keys \code{becker_edwards.a0/a1/a2} so they can be
+#' the analysis settings \code{becker_edwards.a0/a1/a2} so they can be
 #' overridden via a custom YAML.
 #'
 #' @param temperature Numeric vector of wood temperatures (degrees Celsius).

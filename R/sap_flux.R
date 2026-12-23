@@ -9,7 +9,7 @@
 
 #' Convert heat velocity to sap flux density
 #'
-#' Converts corrected heat pulse velocity (`vh_cm_hr`, cm hr^-1) into sap flux
+#' Converts corrected heat pulse velocity (`vh_cm_hr`, cm/hr) into sap flux
 #' density (`jv_cm3_cm2_hr`, cm^3 of water per cm^2 of sapwood per hour). Sap
 #' flux density is the corrected heat velocity multiplied by a conversion factor
 #' `Z` derived from the wood's dry density, moisture content and the specific
@@ -37,7 +37,7 @@
 #'
 #' @return The updated `sapflow` object with `x$flux$density` (a tibble with
 #'   `datetime`, `pulse_id`, `method`, `sensor_position`, `vh_cm_hr` in
-#'   cm hr^-1, `jv_cm3_cm2_hr` in cm^3 cm^-2 hr^-1, and `quality_flag`) and
+#'   cm/hr, `jv_cm3_cm2_hr` in cm^3/cm^2/hr, and `quality_flag`) and
 #'   `x$flux$conversion` (conversion metadata).
 #'
 #' @section Prerequisites:
@@ -199,7 +199,7 @@ flux_velocity_rows <- function(vel) {
 
 #' Integrate sap flux density over the sapwood
 #'
-#' Computes whole-tree sap flow (cm^3 hr^-1 and L hr^-1) as the sum, over
+#' Computes whole-tree sap flow (cm^3/hr and L/hr) as the sum, over
 #' concentric annuli of sapwood, of each annulus's cross-sectional area
 #' multiplied by the sap flux density measured by the sensor that represents it
 #' (Hatton et al. 1990). Annulus boundaries come from the probe's sensor depths
@@ -226,8 +226,8 @@ flux_velocity_rows <- function(vel) {
 #'
 #' @return The updated `sapflow` object with `x$flux$tree` (a tibble with
 #'   `datetime`, `method`, `pulse_id`, `q_outer_cm3_hr`, `q_inner_cm3_hr`,
-#'   `q_unmeasured_cm3_hr`, `q_total_cm3_hr` in cm^3 hr^-1, `q_total_l_hr`
-#'   in L hr^-1, and `flux_missing`, `TRUE` where a sensor had no flux density
+#'   `q_unmeasured_cm3_hr`, `q_total_cm3_hr` in cm^3/hr, `q_total_l_hr`
+#'   in L/hr, and `flux_missing`, `TRUE` where a sensor had no flux density
 #'   and was counted as zero flow) and `x$flux$areas` (the annulus areas and
 #'   tree dimensions).
 #'

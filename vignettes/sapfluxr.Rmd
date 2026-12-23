@@ -122,10 +122,11 @@ flux(x, "daily")
 plot_flux(x, "daily")
 ```
 
-`summary()` lists the settings used and what each step found:
+`steps()` lists the steps that have run, in order, with the settings each one
+used:
 
 ```{r summary}
-summary(x)
+steps(x)
 ```
 
 ## Rerun it as a script

@@ -56,7 +56,9 @@ one or two a night, so widen the window or lower this. Default from
 \code{zero_flow.min_n_points}.}
 
 \item{min_segment_days}{Least spacing between selected days. Days with the
-lowest mean predawn velocity are kept first.}
+lowest mean predawn velocity are kept first. For \code{"changepoint"}: the
+shortest segment between breaks. Default from
+\code{zero_flow.min_segment_days} (7).}
 
 \item{max_anchors}{Optional largest number of zero-flow days to keep.}
 
@@ -66,10 +68,10 @@ lowest mean predawn velocity are kept first.}
 text in site standard time).}
 
 \item{settle_hours}{For \code{"cut_stem"}: hours after cutting left out while
-the reading settles.}
+the reading settles. Default from \code{zero_flow.cut_stem_settle_hours} (2).}
 
 \item{penalty}{For \code{"changepoint"}: PELT penalty (\code{"MBIC"}, \code{"BIC"},
-\code{"AIC"}, ...).}
+\code{"AIC"}, ...). Default from \code{zero_flow.changepoint_penalty} (\code{"MBIC"}).}
 
 \item{add}{Add to zero-flow results already found instead of replacing
 them.}

@@ -33,7 +33,7 @@ calculation (defaulting to the probe settings' or the logger's in
 comparison.}
 
 \item{heat_pulse_duration}{Optional single positive finite numeric heat
-pulse duration (s). Defaults to the probe configuration or device setting
+pulse duration (s). Defaults to the probe settings' or the logger's
 in \code{x}.}
 
 \item{window_minutes}{Optional single positive finite numeric half-width

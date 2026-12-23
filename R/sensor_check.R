@@ -166,7 +166,7 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 
 #' Check sensor depths against the daily flow signal
 #'
-#' Compares where the probe and wood geometry place each sensor (sapwood or
+#' Compares where the probe and tree settings place each sensor (sapwood or
 #' heartwood) with whether the sensor's velocity trace shows a clear daily
 #' cycle of meaningful size. Two mismatches are flagged as warnings: a sensor
 #' placed in heartwood that still shows clear daily flow, or a sensor placed
@@ -183,8 +183,8 @@ sensor_signal <- function(v, method, min_days, shape_r2_min, amplitude_min,
 #' amplitudes exceed their thresholds.
 #'
 #' @param x A `sapflow` object containing velocity data (and optionally tree
-#'   and probe configurations).
-#' @param min_days Minimum number of qualifying days (days) with at least 12
+#'   and probe settings).
+#' @param min_days Minimum number of days with at least 12
 #'   readings, including midday and predawn readings, required before judging
 #'   a sensor. Defaults to `sensor_check.min_days`.
 #' @param shape_r2_min Minimum partial R-squared (dimensionless, 0 to 1) of a

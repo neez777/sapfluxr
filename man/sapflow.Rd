@@ -33,7 +33,7 @@ sapflow(
 \item{velocity}{Pre-processed velocities, usually from \code{\link[=read_velocity]{read_velocity()}}: a
 data frame with \code{datetime},
 \code{pulse_id}, \code{method}, \code{sensor_position} (\code{"outer"} or \code{"inner"}) and
-\code{vh_raw_cm_hr} (heat velocity, cm hr^-1^), plus any optional diagnostic
+\code{vh_raw_cm_hr} (heat velocity, cm/hr), plus any optional diagnostic
 columns.}
 
 \item{weather}{Optional weather data frame with a POSIXct \code{datetime}. If it

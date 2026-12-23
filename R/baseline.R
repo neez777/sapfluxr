@@ -10,7 +10,7 @@
 #' produce delta-T values.
 #'
 #' Three methods are supported, selected via the \code{method} argument or the
-#' \code{baseline.method} key in the analysis configuration
+#' \code{baseline.method} key in the analysis settings
 #' (the `baseline` section of the package defaults):
 #'
 #' \describe{
@@ -32,8 +32,8 @@
 #' @param pre_pulse_rows Integer. Number of rows that precede the heat pulse.
 #' @param method Character. Baseline calculation method. One of
 #'   \code{"mean_30s"}, \code{"mean_3s"}, or \code{"slope_intercept"}.
-#'   Default: \code{NULL} (reads \code{baseline.method} from analysis
-#'   configuration in the package defaults).
+#'   Default: \code{NULL} (reads \code{baseline.method} from the
+#'   analysis settings).
 #' @param sampling_interval Numeric. Seconds between consecutive measurements.
 #'   Required when \code{method = "mean_3s"}; ignored otherwise.
 #' @param short_window_seconds Numeric. Length of the \code{"mean_3s"} window,

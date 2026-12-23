@@ -1,8 +1,7 @@
 # Import of logger-summary exports: files in which the logger has already
 # calculated the heat pulse velocity (and the HRM temperature ratio) for each
-# pulse. They hold no raw temperature traces, so they enter the pipeline at
-# `vh_results` and never pass through read_heat_pulse_data() or
-# calc_heat_pulse_velocity().
+# pulse. They hold no raw temperature traces, so they become `vh_results`
+# without passing through read_heat_pulse() or calc_velocity().
 #
 # ICT SFM1 exports (#SFM_R1-4 / CFMT_2E2C) are the first supported format.
 # Further formats add a parse_*() function that returns the same intermediate

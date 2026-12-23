@@ -28,6 +28,8 @@ reference:
   - read_velocity
   - read_weather
   - read_series
+  - clean_dendro
+  - dendro_jumps
   - find_deployments
   - select_deployment
   - list_presets

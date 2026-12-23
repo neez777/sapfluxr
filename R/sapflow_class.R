@@ -445,7 +445,7 @@ velocity_problems <- function(velocity, x) {
 #' @param velocity Pre-processed velocities, usually from [read_velocity()]: a
 #'   data frame with `datetime`,
 #'   `pulse_id`, `method`, `sensor_position` (`"outer"` or `"inner"`) and
-#'   `vh_raw_cm_hr` (heat velocity, cm hr^-1^), plus any optional diagnostic
+#'   `vh_raw_cm_hr` (heat velocity, cm/hr), plus any optional diagnostic
 #'   columns.
 #' @param weather Optional weather data frame with a POSIXct `datetime`. If it
 #'   has `air_temp_c` and `relative_humidity` but no `vpd_kpa`, vapour pressure
@@ -773,7 +773,7 @@ as_series <- function(series, tz) {
 #'
 #' Returns one row per pulse, method and sensor, with the uncorrected velocity
 #' (`vh_raw_cm_hr`), one column for each correction applied, and the current
-#' best velocity (`vh_cm_hr`), all in cm hr^-1^.
+#' best velocity (`vh_cm_hr`), all in cm/hr.
 #'
 #' @param x A `sapflow` object.
 #' @return A tibble.

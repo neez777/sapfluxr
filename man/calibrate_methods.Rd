@@ -23,7 +23,7 @@ method and at least one secondary method.}
 against the primary method. Defaults to \code{NULL}, which calibrates every
 method present in \code{x$velocity} other than the primary method.}
 
-\item{threshold}{Optional threshold velocity in cm hr^-1^ (wound-corrected
+\item{threshold}{Optional threshold velocity in cm/hr (wound-corrected
 HRM) where HRM stops being reliable; the calibration window ends there when
 its upper end is \code{"threshold"}. May be \code{NULL} (default, estimate each
 sensor-by-method threshold by regression), a single unnamed positive
@@ -35,8 +35,8 @@ regression.}
 
 \item{regression}{Character scalar specifying the breakpoint regression used
 when \code{threshold} is not supplied for a pair: \code{"segmented"} or \code{"enhanced"}.
-Defaults to \code{NULL}, which resolves from configuration
-(\code{"calibration.regression"}).}
+Defaults to \code{NULL}, which resolves from the \code{calibration.regression}
+setting.}
 
 \item{window}{Calibration window as \code{c(lower, upper)} Peclet numbers
 (dimensionless). \code{lower} is a number of zero or more; \code{upper} is a larger
@@ -44,17 +44,17 @@ number or \code{"threshold"}, for up to the threshold. Either one window for
 every method, e.g. \code{c(0.3, "threshold")}, or a named list whose names are a
 method (\code{"MHR"}) or \code{"sensor_method"} (\code{"outer_MHR"}), e.g.
 \code{list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))}. Methods not named
-use the configured window. Defaults to \code{NULL}, resolving from
-configuration (\code{"calibration.window"}).}
+use the configured window. Defaults to \code{NULL}, resolving from the
+\code{calibration.window} setting.}
 
 \item{fit}{Character scalar specifying the calibration model form: \code{"auto"},
-\code{"linear"}, or \code{"quadratic"}. Defaults to \code{NULL}, resolving from
-configuration (\code{"calibration.fit"}).}
+\code{"linear"}, or \code{"quadratic"}. Defaults to \code{NULL}, resolving from the
+\code{calibration.fit} setting.}
 
 \item{min_points}{Numeric scalar giving the minimum number of paired
 observations (count) required inside the calibration window to fit a
-calibration. Defaults to \code{NULL}, resolving from configuration
-(\code{"calibration.min_points"}).}
+calibration. Defaults to \code{NULL}, resolving from the
+\code{calibration.min_points} setting.}
 
 \item{check_flow}{Logical. When \code{TRUE} (default), leave uncalibrated any
 sensor whose primary-method trace shows no daily cycle while another

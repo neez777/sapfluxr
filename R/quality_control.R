@@ -20,7 +20,7 @@
 #'   standard deviations from the mean of the surrounding
 #'   `2 * outlier_window + 1` values.
 #' * **rapid change** (`SUSPECT`, `rapid_change`): a change of more than
-#'   `max_change` cm hr^-1^ per reading from the last usable value. Where
+#'   `max_change` cm/hr per reading from the last usable value. Where
 #'   readings between the two are missing or already flagged, the change is
 #'   spread over the readings it spans: across one missing reading, up to
 #'   `2 * max_change` is allowed. A reading flagged here is not used for the
@@ -41,14 +41,14 @@
 #' thickness at the probe or the probe spacer may be wrong.
 #'
 #' @param x A `sapflow` object with velocities.
-#' @param hard_max Largest believable |Vh|, cm hr^-1^. Default from
+#' @param hard_max Largest believable |Vh|, cm/hr. Default from
 #'   `quality_calculation.hard_max_vh_cm_hr`.
 #' @param outlier_window Half-width of the moving window, in pulses. Default
 #'   from `quality_calculation.rolling_window_size`.
 #' @param outlier_threshold Standard deviations from the window mean that
 #'   make an outlier. Default from `quality_calculation.rolling_outlier_threshold`.
 #' @param max_change Largest believable change from one pulse to the next,
-#'   cm hr^-1^. Default from `quality_calculation.max_change_cm_hr`.
+#'   cm/hr. Default from `quality_calculation.max_change_cm_hr`.
 #' @param flag_negative Flag negative velocities as `SUSPECT`.
 #' @param cross_sensor Compare sensors at each time.
 #' @param cross_sensor_threshold Standard deviations for the cross-sensor

@@ -119,12 +119,13 @@ format_utc_offset <- function(hours) {
 #' taken as UTC+8 and converted: the label the importer attached (often a
 #' wrong `"UTC"`) is ignored, so mislabelled data are handled correctly.
 #'
-#' Works on raw heat pulse data, logger-summary `vh_results`, and any data
-#' frame with a datetime column (weather, dendrometer, soil moisture). Apply it
+#' Works on raw heat pulse data and on any table with a datetime column
+#' (logger velocities, weather, dendrometer, soil moisture). Apply it
 #' once, to the original data: a second call is refused so an offset cannot be
 #' applied twice. The offset used is stored on the result.
 #'
-#' @param x A `heat_pulse_data`, `vh_results` or data frame.
+#' @param x Heat pulse data from [read_heat_pulse()], or a table from
+#'   [read_velocity()], [read_weather()] or [read_series()].
 #' @param utc_offset Hours the logger clock is ahead of UTC (for example `8`
 #'   for a clock set to Perth time, `0` for a UTC logger, `-5` for US Eastern
 #'   standard time). Fractions such as `5.5` are allowed.

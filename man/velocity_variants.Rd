@@ -18,7 +18,7 @@ velocity_variants(
 \item{methods}{Methods to include: any of \code{"HRM"}, \code{"MHR"}, \code{"Tmax_Coh"},
 \code{"Tmax_Klu"}, \code{"MHR_SG"}, \code{"Tmax_Coh_SG"} and \code{"Tmax_Klu_SG"}.}
 
-\item{k, probe_spacing}{Thermal diffusivity (cm^2^ s^-1^) and probe
+\item{k, probe_spacing}{Thermal diffusivity (cm^2/s) and probe
 spacing (cm). Default: those \code{calc_velocity()} used, else as in
 \code{\link[=calc_velocity]{calc_velocity()}}.
 

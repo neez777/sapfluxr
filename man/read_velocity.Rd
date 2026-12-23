@@ -38,7 +38,7 @@ linear values in the returned \code{temp_ratio} column.}
 
 \item{method}{Character string giving the heat pulse velocity method to
 assign when a generic file does not contain a method column. Defaults to
-\code{"HRM"}. Methods \code{"HRMXa"} and \code{"HRMXb"} are not supported in this release.}
+\code{"HRM"}.}
 
 \item{tz}{Character string specifying the Olson time zone (e.g. \code{"UTC"},
 \code{"Etc/GMT-8"}, \code{"Australia/Perth"}) used to label timestamps. Defaults to
@@ -105,6 +105,11 @@ Logger-corrected outputs (such as ICT "Corrected" columns, or Implexx \verb{SFD_
 and \verb{TotalSapFlow_*} columns) are never imported because \pkg{sapfluxr}
 applies its own probe-spacing, wound, and sapwood-area corrections
 downstream.
+
+Velocities keep the thermal diffusivity the logger used until
+\code{\link[=calc_velocity]{calc_velocity()}} recalculates them from the temperature ratios with the
+tree's own. The first step after \code{\link[=sapflow]{sapflow()}} warns when the two differ by
+more than 1\%.
 
 In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
 (one Implexx probe letter, or one value of the mapped \code{tree} column in a

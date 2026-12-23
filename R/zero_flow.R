@@ -113,15 +113,17 @@ zero_flow_sources <- function() {
 #'   one or two a night, so widen the window or lower this. Default from
 #'   `zero_flow.min_n_points`.
 #' @param min_segment_days Least spacing between selected days. Days with the
-#'   lowest mean predawn velocity are kept first.
+#'   lowest mean predawn velocity are kept first. For `"changepoint"`: the
+#'   shortest segment between breaks. Default from
+#'   `zero_flow.min_segment_days` (7).
 #' @param max_anchors Optional largest number of zero-flow days to keep.
 #' @param dates For `"manual"`: dates (`Date`) or times (`POSIXct`).
 #' @param cut_time For `"cut_stem"`: when the stem was cut (`POSIXct`, or
 #'   text in site standard time).
 #' @param settle_hours For `"cut_stem"`: hours after cutting left out while
-#'   the reading settles.
+#'   the reading settles. Default from `zero_flow.cut_stem_settle_hours` (2).
 #' @param penalty For `"changepoint"`: PELT penalty (`"MBIC"`, `"BIC"`,
-#'   `"AIC"`, ...).
+#'   `"AIC"`, ...). Default from `zero_flow.changepoint_penalty` (`"MBIC"`).
 #' @param add Add to zero-flow results already found instead of replacing
 #'   them.
 #'

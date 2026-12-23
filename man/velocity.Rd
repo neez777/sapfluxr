@@ -15,7 +15,7 @@ A tibble.
 \description{
 Returns one row per pulse, method and sensor, with the uncorrected velocity
 (\code{vh_raw_cm_hr}), one column for each correction applied, and the current
-best velocity (\code{vh_cm_hr}), all in cm hr^-1^.
+best velocity (\code{vh_cm_hr}), all in cm/hr.
 }
 \examples{
 vh <- data.frame(

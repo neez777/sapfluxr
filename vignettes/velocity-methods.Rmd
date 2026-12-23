@@ -71,7 +71,7 @@ choice is written down rather than hidden in software.
   do. Burgess et al. did not compare the two ways of averaging.
 * **Timing** (`hrm_timing`). `"pulse_end"` (the default) counts the 60 to
   100 s window from the end of the heat pulse, as ICT International does, so
-  the window starts the probe's `heat_pulse_duration` later. `"pulse_start"`
+  the window starts the probe's `heat_pulse_duration_s` later. `"pulse_start"`
   counts from the start of the pulse, the window as Burgess et al. (2001)
   wrote it.
 

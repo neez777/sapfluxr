@@ -39,9 +39,10 @@ Reads raw thermistor temperature traces from ICT International sap flow
 loggers or any generic delimited temperature file.
 }
 \details{
-ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV,
-and the SFM binary \code{.bin} files Sap Flow Tool opens) are recognised
-automatically when \code{col_map = NULL}. Any other CSV of
+ICT International formats (SFM1 text, Sap Flow Tool CSV, and the SFM binary
+\code{.bin} files Sap Flow Tool opens) are recognised automatically when
+\code{col_map = NULL}. The older SFM1 text layout, with \code{"Rdg"} blocks, can't be
+read; if Sap Flow Tool opens the record, export it from there as CSV. Any other CSV of
 temperatures can be read by supplying \code{col_map} naming \code{datetime}, \code{do},
 \code{di}, \code{uo}, \code{ui} (outer and inner downstream and upstream thermistors, in
 degrees C) and optionally \code{pulse_id}. Without \code{pulse_id}, individual pulses
@@ -80,4 +81,8 @@ read_heat_pulse(
   f,
   col_map = c(datetime = "time", do = "OD", di = "ID", uo = "OU", ui = "IU")
 )
+}
+\seealso{
+\code{\link[=read_velocity]{read_velocity()}}, \code{\link[=find_file_parts]{find_file_parts()}}, \code{\link[=find_deployments]{find_deployments()}},
+\code{\link[=apply_clock_offset]{apply_clock_offset()}}, \code{\link[=sapflow]{sapflow()}}
 }

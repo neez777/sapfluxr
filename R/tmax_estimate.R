@@ -129,7 +129,7 @@ first_present <- function(...) {
 #'   `x`). When `solve_for = "spacing"`, this is the assumed value used for
 #'   comparison.
 #' @param heat_pulse_duration Optional single positive finite numeric heat
-#'   pulse duration (s). Defaults to the probe configuration or device setting
+#'   pulse duration (s). Defaults to the probe settings' or the logger's
 #'   in `x`.
 #' @param window_minutes Optional single positive finite numeric half-width
 #'   (minutes) on either side of each zero-flow anchor timestamp within which

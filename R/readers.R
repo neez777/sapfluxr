@@ -268,6 +268,7 @@ parse_datetime_auto <- function(x, tz = "UTC", format = NULL) {
 #' @return A `tibble` ordered by `datetime`, with `datetime` first followed by
 #'   the mapped weather columns. Attributes `"column_mapping"` and
 #'   `"sapfluxr_call"` are attached.
+#' @seealso [apply_clock_offset()], [sapflow()], [list_presets()]
 #' @export
 #' @examples
 #' f <- tempfile(fileext = ".csv")
@@ -424,6 +425,7 @@ read_weather <- function(
 #'   `"column_mapping"` (when mapped via preset/`col_map`), `"default_clock"`
 #'   (`"UTC"` for TOMST files, whose loggers record UTC, otherwise `"local"`)
 #'   and `"sapfluxr_call"`.
+#' @seealso [clean_dendro()], [apply_clock_offset()], [sapflow()]
 #' @export
 #' @examples
 #' f <- tempfile(fileext = ".csv")
@@ -616,9 +618,10 @@ tomst_um_per_count <- function() {
 #' Reads raw thermistor temperature traces from ICT International sap flow
 #' loggers or any generic delimited temperature file.
 #'
-#' ICT International formats (SFM1 current and legacy text, Sap Flow Tool CSV,
-#' and the SFM binary `.bin` files Sap Flow Tool opens) are recognised
-#' automatically when `col_map = NULL`. Any other CSV of
+#' ICT International formats (SFM1 text, Sap Flow Tool CSV, and the SFM binary
+#' `.bin` files Sap Flow Tool opens) are recognised automatically when
+#' `col_map = NULL`. The older SFM1 text layout, with `"Rdg"` blocks, can't be
+#' read; if Sap Flow Tool opens the record, export it from there as CSV. Any other CSV of
 #' temperatures can be read by supplying `col_map` naming `datetime`, `do`,
 #' `di`, `uo`, `ui` (outer and inner downstream and upstream thermistors, in
 #' degrees C) and optionally `pulse_id`. Without `pulse_id`, individual pulses
@@ -653,6 +656,8 @@ tomst_um_per_count <- function() {
 #'   imports.
 #' @return An object of class `"heat_pulse_data"` containing `measurements`,
 #'   `diagnostics`, and `metadata`, with attribute `"sapfluxr_call"`.
+#' @seealso [read_velocity()], [find_file_parts()], [find_deployments()],
+#'   [apply_clock_offset()], [sapflow()]
 #' @export
 #' @examples
 #' f <- tempfile(fileext = ".csv")
@@ -885,6 +890,11 @@ read_heat_pulse <- function(
 #' applies its own probe-spacing, wound, and sapwood-area corrections
 #' downstream.
 #'
+#' Velocities keep the thermal diffusivity the logger used until
+#' [calc_velocity()] recalculates them from the temperature ratios with the
+#' tree's own. The first step after [sapflow()] warns when the two differ by
+#' more than 1%.
+#'
 #' In \pkg{sapfluxr}, one velocity tibble represents a single tree or probe
 #' (one Implexx probe letter, or one value of the mapped `tree` column in a
 #' generic file). When a file contains several, `read_velocity()` returns a
@@ -908,7 +918,7 @@ read_heat_pulse <- function(
 #'   linear values in the returned `temp_ratio` column.
 #' @param method Character string giving the heat pulse velocity method to
 #'   assign when a generic file does not contain a method column. Defaults to
-#'   `"HRM"`. Methods `"HRMXa"` and `"HRMXb"` are not supported in this release.
+#'   `"HRM"`.
 #' @param tz Character string specifying the Olson time zone (e.g. `"UTC"`,
 #'   `"Etc/GMT-8"`, `"Australia/Perth"`) used to label timestamps. Defaults to
 #'   `"UTC"`.

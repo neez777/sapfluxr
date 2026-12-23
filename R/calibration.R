@@ -72,7 +72,7 @@
 #' @param secondary Character vector of secondary method names to calibrate
 #'   against the primary method. Defaults to `NULL`, which calibrates every
 #'   method present in `x$velocity` other than the primary method.
-#' @param threshold Optional threshold velocity in cm hr^-1^ (wound-corrected
+#' @param threshold Optional threshold velocity in cm/hr (wound-corrected
 #'   HRM) where HRM stops being reliable; the calibration window ends there when
 #'   its upper end is `"threshold"`. May be `NULL` (default, estimate each
 #'   sensor-by-method threshold by regression), a single unnamed positive
@@ -83,23 +83,23 @@
 #'   regression.
 #' @param regression Character scalar specifying the breakpoint regression used
 #'   when `threshold` is not supplied for a pair: `"segmented"` or `"enhanced"`.
-#'   Defaults to `NULL`, which resolves from configuration
-#'   (`"calibration.regression"`).
+#'   Defaults to `NULL`, which resolves from the `calibration.regression`
+#'   setting.
 #' @param window Calibration window as `c(lower, upper)` Peclet numbers
 #'   (dimensionless). `lower` is a number of zero or more; `upper` is a larger
 #'   number or `"threshold"`, for up to the threshold. Either one window for
 #'   every method, e.g. `c(0.3, "threshold")`, or a named list whose names are a
 #'   method (`"MHR"`) or `"sensor_method"` (`"outer_MHR"`), e.g.
 #'   `list(MHR = c(0.3, "threshold"), Tmax_Coh = c(0.7, 1))`. Methods not named
-#'   use the configured window. Defaults to `NULL`, resolving from
-#'   configuration (`"calibration.window"`).
+#'   use the configured window. Defaults to `NULL`, resolving from the
+#'   `calibration.window` setting.
 #' @param fit Character scalar specifying the calibration model form: `"auto"`,
-#'   `"linear"`, or `"quadratic"`. Defaults to `NULL`, resolving from
-#'   configuration (`"calibration.fit"`).
+#'   `"linear"`, or `"quadratic"`. Defaults to `NULL`, resolving from the
+#'   `calibration.fit` setting.
 #' @param min_points Numeric scalar giving the minimum number of paired
 #'   observations (count) required inside the calibration window to fit a
-#'   calibration. Defaults to `NULL`, resolving from configuration
-#'   (`"calibration.min_points"`).
+#'   calibration. Defaults to `NULL`, resolving from the
+#'   `calibration.min_points` setting.
 #' @param check_flow Logical. When `TRUE` (default), leave uncalibrated any
 #'   sensor whose primary-method trace shows no daily cycle while another
 #'   sensor's does. Set `FALSE` to calibrate every sensor regardless.

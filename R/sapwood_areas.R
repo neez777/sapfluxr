@@ -60,7 +60,7 @@
 #'
 #' ## Probe geometry and annulus boundaries
 #'
-#' Sensor depths from the cambium are derived from the probe configuration,
+#' Sensor depths from the cambium are derived from the probe settings,
 #' the probe-site bark thickness, and the spacer thickness (from the probe config):
 #'
 #' \deqn{d_{sensor} = \frac{(\text{probe length} - \text{sensor from tip}) -

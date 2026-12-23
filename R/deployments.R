@@ -321,8 +321,8 @@ pulse_deployments <- function(x, gap_hours, breaks) {
 #'   named list of units.
 #' @param gap_hours Positive numeric threshold in hours. Any gap between
 #'   consecutive pulses longer than `gap_hours` starts a new deployment.
-#'   `NULL` (default) uses `config_defaults()$deployments$gap_hours` (168
-#'   hours, one week).
+#'   `NULL` (default) uses the `deployments.gap_hours` setting (168 hours, one
+#'   week).
 #' @param breaks Optional break date-times (`POSIXct`, `Date`, or character
 #'   strings such as `"2024-03-01 12:00"` interpreted in the data's time zone)
 #'   at which to force a new deployment.

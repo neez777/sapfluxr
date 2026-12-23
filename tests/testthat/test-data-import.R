@@ -123,6 +123,7 @@ test_that("detect_format correctly identifies formats", {
 
   create_sample_ict_legacy(temp_legacy)
   expect_equal(detect_format(temp_legacy), "ict_legacy")
+  expect_error(read_heat_pulse(temp_legacy), "older text layout")
 
   # Test Sap Flow Tool CSV format
   temp_sft <- tempfile(fileext = ".csv")

@@ -122,9 +122,9 @@ file differs.
 ## Dendrometers and soil moisture
 
 `read_series()` returns a long table with one row per reading: `datetime`,
-`series` (for example the tree), `variable`, `value` and `unit`. Units are kept
-as logged, because sapfluxr uses the rate of change rather than absolute
-values.
+`series` (for example the tree), `variable`, `value` and `unit`. TOMST
+dendrometers log counts, which are converted to micrometres; other files keep the
+values they hold. Set `scale` to convert them.
 
 ```{r series}
 dendro <- read_series(example_file("Sample_Dendrometer_Data.csv"))

@@ -2,16 +2,6 @@
 # Method Calibration and Transformation
 # Aligns secondary methods (e.g., MHR) to primary method scale (e.g., HRM)
 
-#' Method Calibration Functions
-#'
-#' Functions for calibrating secondary heat pulse velocity methods to a primary
-#' method scale. Implements the workflow used in Excel-based processing where
-#' methods are aligned using regression in their overlap region.
-#'
-#' @name method_calibration
-#' @keywords internal
-NULL
-
 #' Find Optimal Calibration Threshold
 #'
 #' Automatically determines the best velocity threshold for calibrating a
@@ -730,7 +720,7 @@ calibrate_method_to_primary <- function(vh_corrected,
 #' @param x A method_calibration object
 #' @param ... Additional arguments (ignored)
 #' @export
-#' @keywords internal
+#' @noRd
 print.method_calibration <- function(x, ...) {
 
   cat("\n")
@@ -1319,7 +1309,7 @@ compare_methods_segmented <- function(vh_corrected,
 #' @param x A segmented_comparison object
 #' @param ... Additional arguments (ignored)
 #' @export
-#' @keywords internal
+#' @noRd
 print.segmented_comparison <- function(x, ...) {
 
   cat("\n")

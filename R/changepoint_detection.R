@@ -87,7 +87,7 @@ calculate_daily_minima <- function(vh_data,
 #' Automatically identifies dates where the baseline (zero-flow offset) shifts,
 #' which typically indicates physical probe movement or stem swelling/shrinkage.
 #'
-#' @param vh_data Data frame containing velocity data (e.g., from `calc_heat_pulse_velocity()`).
+#' @param vh_data Data frame containing velocity data with `datetime`, `method` and `sensor_position`.
 #' @param daily_min Optional. A data frame of pre-calculated daily minima. If NULL,
 #'   this is automatically calculated from \code{vh_data}.
 #' @param sensor_position Character, "outer" or "inner" (default: "outer"). Used if calculating daily minima.
@@ -354,7 +354,7 @@ detect_changepoints <- function(vh_data = NULL,
 
 #' Print PELT Changepoint Result
 #' @export
-#' @keywords internal
+#' @noRd
 print.pelt_changepoints <- function(x, ...) {
   cat("\nPELT CHANGEPOINT DETECTION RESULT\n")
   cat(strrep("=", 40), "\n")

@@ -64,3 +64,6 @@ writeLines(
 )
 read_weather(f)
 }
+\seealso{
+\code{\link[=apply_clock_offset]{apply_clock_offset()}}, \code{\link[=sapflow]{sapflow()}}, \code{\link[=list_presets]{list_presets()}}
+}

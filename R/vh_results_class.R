@@ -1,7 +1,7 @@
 # Shared construction and validation of vh_results objects.
 #
 # Every import path that produces velocities without running
-# calc_heat_pulse_velocity() (logger-summary files today; Campbell and custom
+# calc_velocity() (logger-summary files today; Campbell and custom
 # probe exports later) builds its result through new_vh_results(), so the
 # columns and attributes downstream functions rely on are identical regardless
 # of where the data came from.

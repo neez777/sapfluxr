@@ -48,7 +48,7 @@ at the logger's sampling interval. Default from \code{smoothing.sg_window_s}.}
 \item{sg_order}{Polynomial order of the smoothing. Default from
 \code{smoothing.sg_order}.}
 
-\item{k}{Thermal diffusivity of the sapwood, cm^2^ s^-1^. Default from the
+\item{k}{Thermal diffusivity of the sapwood, cm^2/s. Default from the
 tree settings: the value given there, else the one calculated from the
 wood sample, else 0.0025. Imported velocities need \code{k} or tree settings.}
 
@@ -60,7 +60,7 @@ spacing the logger used.}
 \code{x} with its velocity table created (or recalculated).
 }
 \description{
-Calculates heat velocity (cm hr^-1^) for every pulse with one or more
+Calculates heat velocity (cm/hr) for every pulse with one or more
 methods, from the raw temperature traces in a \code{sapflow} object. The
 results start the velocity table: \code{vh_raw_cm_hr} holds the uncorrected
 velocity and is never changed by later steps.
