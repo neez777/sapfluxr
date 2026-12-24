@@ -96,12 +96,13 @@ the calibration window.
 Because the fit is made to HRM after its spacing and wound corrections, the
 other methods take on those corrections too.
 
-\strong{The calibration window} keeps the fit to readings where HRM and the other
-method both respond to flow. It is set in Peclet numbers (\verb{Pe = Vh x / k},
-explained in \code{\link[=correct_wound]{correct_wound()}}) rather than velocities, so it means the same
-for every tree and probe. The defaults (\code{calibration.window} settings) are:
+\strong{The calibration window} is the range of flow used for the fit. It is set
+in Peclet numbers (\verb{Pe = Vh x / k}, explained in \code{\link[=correct_wound]{correct_wound()}}) rather
+than velocities, so it means the same for every tree and probe. The defaults
+(\code{calibration.window} settings) are:
 \itemize{
-\item MHR: from 0.3 up to the breakpoint, because MHR hardly changes at low flow.
+\item MHR: from 0.3 up to the breakpoint, because MHR rises more steeply against
+HRM as flow increases.
 \item Tmax: from 0.7 to 1, because Tmax meets HRM only from about 0.7.
 \item Any other method: from 0 up to the breakpoint.
 }

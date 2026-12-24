@@ -218,8 +218,8 @@ bundled example.
 * `plot_calibration(methods = )` draws only the methods asked for.
 * `calibrate_methods(window = )` sets the calibration window for each method
   in Peclet numbers. By default MHR is fitted from Pe 0.3 and the Tmax
-  methods from Pe 0.7 to 1, where they respond to flow as HRM does; the
-  windows are in the `calibration.window` settings.
+  methods from Pe 0.7 to 1, because a fit that starts from zero flow reads too
+  high at fast flow; the windows are in the `calibration.window` settings.
 * `correct_wound()` has wound coefficients for needle spacings of 7.5 to 8 mm
   and needle diameters of 1.0 to 2.0 mm as well as the published 5 and 6 mm
   tables (Burgess et al. 2001). The new coefficients come from a numerical

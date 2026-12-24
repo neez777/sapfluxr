@@ -1,7 +1,9 @@
 # The calibration window, set in Peclet numbers.
 
 # Ten days of half-hourly pulses on one sensor. HRM follows a daily cycle; MHR
-# reads the same velocity but cannot go below a floor at low flow, as MHR does.
+# reads the same velocity but cannot go below a floor at low flow. Real MHR has
+# no floor: it rises slowly at low flow and more steeply after, which steepens a
+# fit from zero flow in the same way.
 window_example <- function(floor = 2) {
   n <- 480L
   times <- as.POSIXct("2024-11-01 00:00", tz = "UTC") + (seq_len(n) - 1L) * 1800
