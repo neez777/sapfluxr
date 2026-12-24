@@ -53,6 +53,7 @@ hrm:
 wound_coefficients:
   spacing_tolerance_mm: 0.05    # needle spacings this close count as the same
   needle_tolerance_mm: 0.2      # needle diameters this close need no warning
+  diffusivity_tolerance_percent: 5  # a coefficient file made for a thermal diffusivity further than this from the velocities' gives a warning
 
 # Quality control
 quality_calculation:

@@ -32,7 +32,9 @@ spacing (Burgess et al. 2001, 1.3 mm needles), and modelled coefficients
 for 7.5 to 8 mm spacing with 1.0 to 2.0 mm needles. For any other
 symmetrical probe, the companion package
 \href{https://github.com/neez777/sapfluxrwound}{sapfluxrwound} makes a
-coefficient file, and \code{code} holds the commands to run.
+coefficient file, and \code{code} holds the commands to run. For a \code{sapflow}
+object, the commands ask for coefficients at the thermal diffusivity its
+velocities were calculated with.
 }
 \examples{
 wound_coverage(5)$status

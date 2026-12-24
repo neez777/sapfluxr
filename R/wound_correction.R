@@ -26,8 +26,14 @@
 #' symmetrical probes, sapfluxrwound saves a coefficient file to give as
 #' `coefficients`; [wound_coverage()] says whether a probe needs one.
 #' `x$tree$wound` records the coefficients used (`coefficients`,
-#' `coefficients_source`), the spacing and the needle diameter. All the
-#' coefficients were made for wood with a thermal diffusivity of 0.0025 cm^2/s.
+#' `coefficients_source`), the spacing and the needle diameter.
+#'
+#' **Thermal diffusivity.** The coefficients in sapfluxr were made for wood with
+#' a thermal diffusivity of 0.0025 cm^2/s, and are not adjusted for the tree's.
+#' For another value, `sapfluxrwound::wound_coefficients(diffusivity = )` makes
+#' a coefficient file. There is a warning when a file's diffusivity is more than
+#' 5% (`wound_coefficients.diffusivity_tolerance_percent`) from the one the
+#' velocities were calculated with.
 #'
 #' **The Peclet number.** It compares the heat carried along by the sap with
 #' the heat spreading through the wood: \eqn{Pe = V_h x / k}, with \eqn{V_h}
@@ -164,7 +170,8 @@ correct_wound <- function(x,
   needle_mm <- needle_diameter %||% x$tree$probe$needle_diameter_mm %||% 1.3
   coefs <- wound_coefficients_for(
     diameter, vp$probe_spacing, needle_mm, coefficients,
-    tol = config_value(x, "wound_coefficients", default = wound_tolerances())
+    tol = config_value(x, "wound_coefficients", default = wound_tolerances()),
+    k = velocity_diffusivity(x)
   )
   if (math == "linear") {
     corrected <- coefs$B * ref_vh

@@ -21,7 +21,10 @@ file itself when given its path, so this is only needed to look at one.
 The file is a CSV text file with one row per wound width. It must have the
 columns \code{spacing_mm}, \code{needle_diameter_mm}, \code{wound_diameter_cm}, \code{b}, \code{c},
 \code{d} and \code{B_linear}. Lines starting with \verb{#} are comments. One file can hold
-coefficients for several probes.
+coefficients for several probes. Files from sapfluxrwound also have a
+\code{diffusivity_cm2_s} column, the thermal diffusivity of the wood they are
+for, and \code{\link[=correct_wound]{correct_wound()}} gives a warning when the velocities were
+calculated with a different one.
 }
 \examples{
 # A small file, as sapfluxrwound writes it

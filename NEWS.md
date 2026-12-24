@@ -240,6 +240,12 @@ bundled example.
 * `correct_wound()` warns when the published 5 and 6 mm tables, which are for
   1.3 mm needles, are used with needles more than 0.2 mm thicker or thinner.
   The results don't change.
+* `correct_wound()` warns when a coefficient file was made for a thermal
+  diffusivity more than 5% from the one the velocities were calculated with
+  (`wound_coefficients.diffusivity_tolerance_percent` in the settings). For
+  imported velocities that haven't been recalculated, that is the logger's. The
+  results don't change. When a probe needs a coefficient file, the commands
+  that sapfluxr shows for making one now ask for that diffusivity.
 * `plot_figure()` draws figures common in sap flow papers: the mean diel
   course, a date by time-of-day fingerprint, seasonal sap flow with its
   drivers, night over day flow, hysteresis against VPD, the HRM window of one

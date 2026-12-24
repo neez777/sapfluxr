@@ -301,7 +301,8 @@ modelled_wound_coefficients <- function(wound_diameter, spacing_mm, needle_mm) {
 
 #' Tolerances for matching coefficients to a probe
 #'
-#' @return List with `spacing_tolerance_mm` and `needle_tolerance_mm`.
+#' @return List with `spacing_tolerance_mm`, `needle_tolerance_mm` and
+#'   `diffusivity_tolerance_percent`.
 #' @keywords internal
 #' @noRd
 wound_tolerances <- function() get_analysis_param("wound_coefficients")
@@ -314,7 +315,9 @@ wound_tolerances <- function() get_analysis_param("wound_coefficients")
 #' for 7.5 to 8 mm spacing with 1.0 to 2.0 mm needles. For any other
 #' symmetrical probe, the companion package
 #' [sapfluxrwound](https://github.com/neez777/sapfluxrwound) makes a
-#' coefficient file, and `code` holds the commands to run.
+#' coefficient file, and `code` holds the commands to run. For a `sapflow`
+#' object, the commands ask for coefficients at the thermal diffusivity its
+#' velocities were calculated with.
 #'
 #' @param spacing Distance from the heater to each sensor needle, mm, or a
 #'   `sapflow` object, to check the probe spacing its velocities use.
@@ -342,8 +345,10 @@ wound_tolerances <- function() get_analysis_param("wound_coefficients")
 #' cat(vine$code, sep = "\n")
 wound_coverage <- function(spacing, needle_diameter = NULL) {
   tol <- wound_tolerances()
+  k <- NULL
   if (inherits(spacing, "sapflow")) {
     x <- spacing
+    k <- velocity_diffusivity(x)
     tol <- config_value(x, "wound_coefficients", default = tol)
     needle_diameter <- needle_diameter %||% x$tree$probe$needle_diameter_mm
     spacing_cm <- x$tree$velocity_parameters$probe_spacing %||%
@@ -355,26 +360,55 @@ wound_coverage <- function(spacing, needle_diameter = NULL) {
   }
   spacing <- positive_number(spacing, "spacing")
   needle <- positive_number(needle_diameter %||% 1.3, "needle_diameter")
-  match <- match_wound_coefficients(spacing, needle, tol)
+  match <- match_wound_coefficients(spacing, needle, tol, k)
   match[c("status", "message", "code")]
 }
+
+#' Thermal diffusivity the velocities were calculated with
+#'
+#' @param x A `sapflow` object.
+#' @return cm^2/s: the value [calc_velocity()] used; for imported velocities it
+#'   hasn't recalculated, the logger's; before pulses have been calculated, the
+#'   tree's. `NULL` when it isn't known.
+#' @keywords internal
+#' @noRd
+velocity_diffusivity <- function(x) {
+  k <- x$tree$velocity_parameters$k %||%
+    if (identical(x$capabilities$input_type, "velocity")) {
+      x$tree$device$k
+    } else {
+      x$tree$settings$derived$thermal_diffusivity_cm2_s
+    }
+  if (is.numeric(k) && length(k) == 1L && is.finite(k)) k else NULL
+}
+
+#' Format a thermal diffusivity for a message
+#'
+#' @param k Thermal diffusivity, cm^2/s.
+#' @return String with up to 3 significant digits.
+#' @keywords internal
+#' @noRd
+format_diffusivity <- function(k) format(signif(k, 3), scientific = FALSE)
 
 #' Match a probe geometry to the coefficients sapfluxr has
 #'
 #' @param spacing_mm,needle_mm Probe geometry, mm.
 #' @param tol Tolerances, as from `wound_tolerances()`.
+#' @param k Thermal diffusivity of the velocities, cm^2/s, for `code`, or
+#'   `NULL`.
 #' @return List with `status`, `message` and `code` (see [wound_coverage()]),
 #'   `table` (a published table's name, or `NULL`), and the `spacing_mm` and
 #'   `needle_mm` to read the coefficients at.
 #' @keywords internal
 #' @noRd
-match_wound_coefficients <- function(spacing_mm, needle_mm, tol = wound_tolerances()) {
+match_wound_coefficients <- function(spacing_mm, needle_mm, tol = wound_tolerances(),
+                                     k = NULL) {
   code <- c(
     'remotes::install_github("neez777/sapfluxrwound")',
-    sprintf("coefs <- sapfluxrwound::wound_coefficients(spacing = %s, needle_diameter = %s)",
-            format(round(spacing_mm, 2)), format(round(needle_mm, 2))),
-    sprintf('sapfluxrwound::save_wound_coefficients(coefs, "wound_%smm_needle_%smm.csv")',
-            format(round(spacing_mm, 2)), format(round(needle_mm, 2)))
+    paste("coefs <-", make_coefficients_call(spacing_mm, needle_mm, k)),
+    sprintf('sapfluxrwound::save_wound_coefficients(coefs, "wound_%smm_needle_%smm%s.csv")',
+            format(round(spacing_mm, 2)), format(round(needle_mm, 2)),
+            if (is.null(k)) "" else paste0("_k", format_diffusivity(k)))
   )
   sp <- paste(format(round(spacing_mm, 2)), "mm")
   nd <- paste(format(round(needle_mm, 2)), "mm")
@@ -429,6 +463,19 @@ match_wound_coefficients <- function(spacing_mm, needle_mm, tol = wound_toleranc
   ), spacing = at_spacing)
 }
 
+#' The sapfluxrwound call that makes coefficients for a probe
+#'
+#' @param spacing_mm,needle_mm Probe geometry, mm.
+#' @param k Thermal diffusivity, cm^2/s, or `NULL` to leave it out.
+#' @return R code, a single string.
+#' @keywords internal
+#' @noRd
+make_coefficients_call <- function(spacing_mm, needle_mm, k = NULL) {
+  sprintf("sapfluxrwound::wound_coefficients(spacing = %s, needle_diameter = %s%s)",
+          format(round(spacing_mm, 2)), format(round(needle_mm, 2)),
+          if (is.null(k)) "" else paste0(", diffusivity = ", format_diffusivity(k)))
+}
+
 #' Wound coefficients for a probe geometry
 #'
 #' Chooses the published Burgess et al. (2001) table for 5 mm and 6 mm needle
@@ -442,24 +489,27 @@ match_wound_coefficients <- function(spacing_mm, needle_mm, tol = wound_toleranc
 #'   wound_coefficient_choices() such as `"5mm"` or `"7.5mm"`, the path of a
 #'   coefficient file, or a table.
 #' @param tol Tolerances, as from `wound_tolerances()`.
+#' @param k Thermal diffusivity the velocities were calculated with, cm^2/s, or
+#'   `NULL` when unknown. Only checked against the user's own coefficients.
 #' @return List `b`, `c`, `d`, `B` and `info` (`coefficients`, `source`,
 #'   `spacing_mm`, `needle_diameter_mm`).
 #' @keywords internal
 #' @noRd
 wound_coefficients_for <- function(wound_diameter, spacing_cm, needle_mm,
-                                   coefficients = NULL, tol = wound_tolerances()) {
+                                   coefficients = NULL, tol = wound_tolerances(),
+                                   k = NULL) {
   if (is.data.frame(coefficients)) {
     return(own_wound_coefficients(wound_diameter, spacing_cm, needle_mm, coefficients,
-                                  tol = tol))
+                                  tol = tol, k = k))
   }
   if (is_coefficient_file(coefficients)) {
     return(own_wound_coefficients(wound_diameter, spacing_cm, needle_mm,
                                   read_wound_coefficients(coefficients),
-                                  name = basename(coefficients), tol = tol))
+                                  name = basename(coefficients), tol = tol, k = k))
   }
   choices <- wound_coefficient_choices()
   if (is.null(coefficients)) {
-    use <- match_wound_coefficients(spacing_cm * 10, needle_mm, tol)
+    use <- match_wound_coefficients(spacing_cm * 10, needle_mm, tol, k)
     how <- paste0("\n  ", paste(use$code, collapse = "\n  "),
                   "\nthen give the file to correct_wound(coefficients = ).")
     if (use$status == "not covered") {
@@ -524,7 +574,10 @@ is_coefficient_file <- function(coefficients) {
 #' The file is a CSV text file with one row per wound width. It must have the
 #' columns `spacing_mm`, `needle_diameter_mm`, `wound_diameter_cm`, `b`, `c`,
 #' `d` and `B_linear`. Lines starting with `#` are comments. One file can hold
-#' coefficients for several probes.
+#' coefficients for several probes. Files from sapfluxrwound also have a
+#' `diffusivity_cm2_s` column, the thermal diffusivity of the wood they are
+#' for, and [correct_wound()] gives a warning when the velocities were
+#' calculated with a different one.
 #'
 #' @param file Path of the file.
 #' @return A data frame.
@@ -573,15 +626,18 @@ read_wound_coefficients <- function(file) {
 #' @param spacing_cm Probe needle spacing, cm.
 #' @param needle_mm Probe needle diameter, mm.
 #' @param tbl Data frame with `wound_diameter_cm`, `b`, `c`, `d` and
-#'   `B_linear`, and optionally `spacing_mm` and `needle_diameter_mm`. With
-#'   coefficients for several probes, the nearest to this one is used.
+#'   `B_linear`, and optionally `spacing_mm`, `needle_diameter_mm` and
+#'   `diffusivity_cm2_s`. With coefficients for several probes, the nearest to
+#'   this one is used.
 #' @param name Name recorded for the coefficients.
 #' @param tol Tolerances, as from `wound_tolerances()`.
+#' @param k Thermal diffusivity the velocities were calculated with, cm^2/s, or
+#'   `NULL` when unknown.
 #' @return List `b`, `c`, `d`, `B` and `info`.
 #' @keywords internal
 #' @noRd
 own_wound_coefficients <- function(wound_diameter, spacing_cm, needle_mm, tbl,
-                                   name = "table", tol = wound_tolerances()) {
+                                   name = "table", tol = wound_tolerances(), k = NULL) {
   what <- if (name == "table") "The `coefficients` table" else paste0("\"", name, "\"")
   cols <- c("wound_diameter_cm", "b", "c", "d", "B_linear")
   missing <- setdiff(cols, names(tbl))
@@ -611,6 +667,7 @@ own_wound_coefficients <- function(wound_diameter, spacing_cm, needle_mm, tbl,
                       what, found$needle_diameter_mm, round(needle_mm, 2)), call. = FALSE)
     }
   }
+  warn_wound_diffusivity(tbl$diffusivity_cm2_s, k, what, spacing_mm, needle_mm, tol)
 
   ok <- vapply(tbl[cols], function(v) is.numeric(v) && !anyNA(v) && all(is.finite(v)),
                logical(1))
@@ -632,4 +689,33 @@ own_wound_coefficients <- function(wound_diameter, spacing_cm, needle_mm, tbl,
                    spacing_mm = found$spacing_mm,
                    needle_diameter_mm = found$needle_diameter_mm)
   out
+}
+
+#' Warn when coefficients are for a different thermal diffusivity
+#'
+#' Says nothing when either diffusivity is unknown.
+#'
+#' @param file_k The coefficients' `diffusivity_cm2_s` column, or `NULL` when
+#'   they have none.
+#' @param k Thermal diffusivity the velocities were calculated with, cm^2/s, or
+#'   `NULL` when unknown.
+#' @param what The coefficients, as named in messages.
+#' @param spacing_mm,needle_mm Probe geometry, mm.
+#' @param tol Tolerances, as from `wound_tolerances()`.
+#' @return `NULL`, invisibly.
+#' @keywords internal
+#' @noRd
+warn_wound_diffusivity <- function(file_k, k, what, spacing_mm, needle_mm, tol) {
+  if (is.null(k) || !is.numeric(file_k)) return(invisible(NULL))
+  file_k <- unique(file_k[is.finite(file_k)])
+  other <- file_k[abs(100 * (file_k / k - 1)) > tol$diffusivity_tolerance_percent + 1e-9]
+  if (length(other) > 0L) {
+    # The correction is smaller in wood that spreads heat faster.
+    warning(what, " is for wood with a thermal diffusivity of ", format_diffusivity(other[1]),
+            " cm^2/s, but the velocities were calculated with ", format_diffusivity(k),
+            ", so the correction will be too ", if (other[1] > k) "small" else "large",
+            ". Make coefficients that match with ",
+            make_coefficients_call(spacing_mm, needle_mm, k), ".", call. = FALSE)
+  }
+  invisible(NULL)
 }

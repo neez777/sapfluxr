@@ -199,6 +199,20 @@ file. Give the file to `correct_wound()`, which checks it against the probe:
 x <- correct_wound(x, coefficients = "wound_7mm_needle_1.3mm.csv")
 ```
 
+**Other thermal diffusivities.** The coefficients in sapfluxr are for wood with
+k = 0.0025 cm^2/s, and `correct_wound()` doesn't adjust them for the tree's
+value. sapfluxrwound makes coefficients for another value. Use the one the
+velocities were calculated with:
+
+```{r wound-diffusivity, eval = FALSE}
+coefs <- sapfluxrwound::wound_coefficients(spacing = 5, diffusivity = 0.0020)
+sapfluxrwound::save_wound_coefficients(coefs, "wound_5mm_k0.002.csv")
+x <- correct_wound(x, coefficients = "wound_5mm_k0.002.csv")
+```
+
+There is a warning when the two differ by more than 5%. `wound_coverage(x)`
+puts the right value in the commands it gives.
+
 **The wound width.** Give a fixed width in cm with `wound_diameter`, or let
 the tree file set it. There the wound starts at the drill bit's width plus
 `wound_addition_mm` on each side (1.3 mm + 2 x 0.3 mm = 0.19 cm for the

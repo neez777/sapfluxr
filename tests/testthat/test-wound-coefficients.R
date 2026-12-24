@@ -171,6 +171,85 @@ test_that("correct_wound() reads a coefficient file and picks the probe's rows",
                  "is for 1.3 mm needles, but the probe's are 2 mm")
 })
 
+test_that("coefficients for a different thermal diffusivity give a warning", {
+  # As sapfluxrwound writes them: 12 mm at 0.0025, 7 mm at 0.0020 cm^2/s.
+  tbl <- read_wound_coefficients(coefficient_file())
+  tbl$diffusivity_cm2_s <- ifelse(tbl$spacing_mm == 12, 0.0025, 0.0020)
+  path <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(tbl, path, row.names = FALSE)
+  correct <- function(x, coefficients = path) {
+    correct_wound(x, wound_diameter = 0.25, coefficients = coefficients)
+  }
+  with_k <- function(x, k) {
+    x$tree$velocity_parameters$k <- k
+    x
+  }
+
+  # Velocities calculated with 0.0025. Only this probe's rows count, and the
+  # warning doesn't change the result.
+  expect_warning(y <- correct(probe_at(0.7)), paste0(
+    "diffusivity of 0.002 cm\\^2/s, but the velocities were calculated with 0.0025, ",
+    "so the correction will be too large.*",
+    "wound_coefficients\\(spacing = 7, needle_diameter = 1.27, diffusivity = 0.0025\\)"
+  ))
+  expect_equal(velocity(y)$vh_wound_cm_hr, raw * 1.9)
+  expect_no_warning(correct(probe_at(1.2)))
+  expect_warning(correct(probe_at(0.7), tbl), "The `coefficients` table is for wood")
+
+  # Up to 5% apart is close enough, unless the setting says otherwise.
+  expect_no_warning(correct(with_k(probe_at(0.7), 0.0020)))
+  expect_no_warning(correct(with_k(probe_at(0.7), 0.0020 / 1.049)))
+  expect_warning(correct(with_k(probe_at(0.7), 0.0020 / 1.051)), "calculated with 0.0019,")
+  strict <- with_k(probe_at(0.7), 0.0020 / 1.049)
+  strict$config$wound_coefficients$diffusivity_tolerance_percent <- 1
+  expect_warning(correct(strict), "calculated with 0.00191,")
+
+  # sapfluxr's own coefficients never warn.
+  expect_no_warning(correct(with_k(probe_at(0.5), 0.0020), NULL))
+  expect_no_warning(correct(with_k(probe_at(0.75), 0.0020), "8mm"))
+})
+
+test_that("imported velocities are checked against the logger's thermal diffusivity", {
+  own <- data.frame(wound_diameter_cm = c(0.2, 0.3), b = 1.9, c = 0, d = 0, B_linear = 2,
+                    diffusivity_cm2_s = 0.0030)
+  v <- make_velocity(n = 6)
+  v$temp_ratio <- exp(v$vh_raw_cm_hr * 0.5 / (0.0030 * 3600))
+  start <- function(logger_k) {
+    attr(v, "sapfluxr_device") <- list(k = logger_k, probe_spacing = 0.5)
+    sapflow(velocity = v, probe = "symmetrical", site = list(tz = "UTC"),
+            tree = load_tree("generic", overrides = list(thermal_diffusivity_cm2_s = 0.0020)))
+  }
+  correct <- function(x) correct_wound(x, wound_diameter = 0.2, coefficients = own)
+
+  # The logger used 0.0030, as the coefficients do; the tree's is another matter.
+  seen <- testthat::capture_warnings(correct(start(0.0030)))
+  expect_length(seen, 1L)
+  expect_match(seen, "logger's thermal diffusivity")
+  # Recalculated with the tree's, they no longer match.
+  expect_warning(correct(calc_velocity(start(0.0030))),
+                 "diffusivity of 0.003 cm\\^2/s, but the velocities were calculated with 0.002, .*too small")
+  # An unknown one is not guessed.
+  expect_no_warning(correct(start(NULL)))
+  expect_no_warning(correct(start(NA_real_)))
+})
+
+test_that("the commands for a missing file ask for the velocities' diffusivity", {
+  x <- probe_at(0.7)
+  x$tree$velocity_parameters$k <- 0.00204
+  code <- wound_coverage(x)$code
+  expect_match(code[2], "needle_diameter = 1.27, diffusivity = 0.00204)", fixed = TRUE)
+  expect_match(code[3], '"wound_7mm_needle_1.27mm_k0.00204.csv"', fixed = TRUE)
+  expect_error(correct_wound(x, wound_diameter = 0.2), "diffusivity = 0.00204")
+  expect_no_match(wound_coverage(7)$code, "diffusivity")
+  expect_match(wound_coverage(7)$code[3], '"wound_7mm_needle_1.3mm.csv"', fixed = TRUE)
+
+  # Before the velocities are calculated, the tree's value is the one they'll get.
+  pulses <- sapflow(pulses = example_heat_pulse, probe = "symmetrical", tree = "generic",
+                    site = list(tz = "UTC"))
+  expect_equal(sapfluxr:::velocity_diffusivity(pulses),
+               pulses$tree$settings$derived$thermal_diffusivity_cm2_s)
+})
+
 test_that("a script names the coefficient file by its full path", {
   path <- coefficient_file()
   withr::local_dir(dirname(path))

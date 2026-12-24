@@ -84,8 +84,14 @@ diameters of 1.0 to 2.0 mm (2 s pulse), interpolated in between. For other
 symmetrical probes, sapfluxrwound saves a coefficient file to give as
 \code{coefficients}; \code{\link[=wound_coverage]{wound_coverage()}} says whether a probe needs one.
 \code{x$tree$wound} records the coefficients used (\code{coefficients},
-\code{coefficients_source}), the spacing and the needle diameter. All the
-coefficients were made for wood with a thermal diffusivity of 0.0025 cm^2/s.
+\code{coefficients_source}), the spacing and the needle diameter.
+
+\strong{Thermal diffusivity.} The coefficients in sapfluxr were made for wood with
+a thermal diffusivity of 0.0025 cm^2/s, and are not adjusted for the tree's.
+For another value, \code{sapfluxrwound::wound_coefficients(diffusivity = )} makes
+a coefficient file. There is a warning when a file's diffusivity is more than
+5\% (\code{wound_coefficients.diffusivity_tolerance_percent}) from the one the
+velocities were calculated with.
 
 \strong{The Peclet number.} It compares the heat carried along by the sap with
 the heat spreading through the wood: \eqn{Pe = V_h x / k}, with \eqn{V_h}
