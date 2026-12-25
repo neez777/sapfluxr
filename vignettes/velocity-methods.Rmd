@@ -180,6 +180,13 @@ and volume (or its dry and fresh densities) are there. Otherwise it is
 0.0025 cm^2^ s^-1^, the nominal value of Burgess et al. (2001). `load_tree()`
 shows which was used.
 
+From a wood sample, k is the wood's thermal conductivity divided by its density
+and specific heat (Burgess et al. 2001). The conductivity is calculated with the
+equation of Vandegehuchte & Steppe (2012), which separates the water bound in
+the cell walls from the free water. The water content at fibre saturation, where
+the cell walls are full and there is no free water, comes from Roderick & Berry
+(2001).
+
 Check that the probe matches the installed one. The `"symmetrical"` preset has
 needles 0.5 cm from the heater and `"symmetrical_6mm"` has them 0.6 cm away
 (`list_presets()` lists them all). HRM and MHR velocities scale with the
@@ -229,4 +236,8 @@ Lopez-Bernal A., Alcantara E., Testi L. & Villalobos F.J. (2010) Spatial sap flo
 
 Marshall D.C. (1958) Measurement of sap flow in conifers by heat transport. *Plant Physiology* 33, 385-396. <https://doi.org/10.1104/pp.33.6.385>
 
+Roderick M.L. & Berry S.L. (2001) Linking wood density with tree growth and environment: a theoretical analysis based on the motion of water. *New Phytologist* 149, 473-485. <https://doi.org/10.1046/j.1469-8137.2001.00054.x>
+
 Savitzky A. & Golay M.J.E. (1964) Smoothing and differentiation of data by simplified least squares procedures. *Analytical Chemistry* 36, 1627-1639. <https://doi.org/10.1021/ac60214a047>
+
+Vandegehuchte M.W. & Steppe K. (2012) Improving sap flux density measurements by correctly determining thermal diffusivity, differentiating between bound and unbound water. *Tree Physiology* 32, 930-942. <https://doi.org/10.1093/treephys/tps034>
