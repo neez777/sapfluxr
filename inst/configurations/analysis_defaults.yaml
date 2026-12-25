@@ -16,7 +16,9 @@ physical_constants:
   sap_conductivity_w_m_k: 0.5984       # water at 20 degrees C
   cell_wall_density_kg_m3: 1530
   dry_wood_specific_heat_j_kg_k: 1200  # at 20 degrees C
-  dry_wood_conductivity_coef: 0.04186  # Siau (1984): K = coef * (21 - 20 * void fraction)
+  # Siau (1971), as given by Vandegehuchte & Steppe (2012):
+  # K = coef * (21 - 20 * void fraction)
+  dry_wood_conductivity_coef: 0.04186
 
 # Wound width where the tree file doesn't give it
 wound:

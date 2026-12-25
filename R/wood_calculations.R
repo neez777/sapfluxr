@@ -5,8 +5,14 @@
 #' From the fresh and oven-dry weights and the fresh volume, or the dry and
 #' fresh densities, calculates the moisture content, the thermal diffusivity
 #' along the grain and the factor that converts heat velocity to sap flux
-#' density (Burgess et al. 2001; Barrett et al. 1995). With both, the weights
-#' and volume are used.
+#' density. With both, the weights and volume are used.
+#'
+#' The diffusivity is the thermal conductivity over the density times the
+#' specific heat, and the specific heat is that of the dry wood and sap by
+#' weight (Burgess et al. 2001). The conductivity is that of Vandegehuchte &
+#' Steppe (2012), who keep the water bound in the cell walls apart from the free
+#' water, with the water content at fibre saturation from Roderick & Berry
+#' (2001). The sap flux density factor is that of Barrett et al. (1995).
 #'
 #' @param wood The `wood` section of the tree settings.
 #' @param constants The `physical_constants` of the analysis settings.
@@ -24,6 +30,15 @@
 #'   & Bleby T.M. (2001) An improved heat pulse method to measure low and
 #'   reverse rates of sap flow in woody plants. *Tree Physiology* 21, 589-598.
 #'   \doi{10.1093/treephys/21.9.589}
+#'
+#' Roderick M.L. & Berry S.L. (2001) Linking wood density with tree growth and
+#'   environment: a theoretical analysis based on the motion of water. *New
+#'   Phytologist* 149, 473-485. \doi{10.1046/j.1469-8137.2001.00054.x}
+#'
+#' Vandegehuchte M.W. & Steppe K. (2012) Improving sap flux density measurements
+#'   by correctly determining thermal diffusivity, differentiating between bound
+#'   and unbound water. *Tree Physiology* 32, 930-942.
+#'   \doi{10.1093/treephys/tps034}
 #'
 #' @keywords internal
 #' @noRd
